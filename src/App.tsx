@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, useCallback } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import Sidebar from './components/Sidebar';
 import FeatureCard from './components/FeatureCard';
@@ -9,16 +9,54 @@ import TesterMatchHub from './components/TesterMatchHub';
 import AppIconGuideModal from './components/AppIconGuideModal';
 import AndroidBuildSyncGuideModal from './components/AndroidBuildSyncGuideModal';
 import DailyFortuneView from './components/DailyFortuneView';
+import TarotView from './components/TarotView';
+import SajuAutoReportView from './components/SajuAutoReportView';
 import AdBillboard from './components/AdBillboard';
 import SiteMembershipCheckoutModal from './components/SiteMembershipCheckoutModal';
-import { FEATURES } from './types';
+import HeroVideoModal, { HeroVideoData } from './components/HeroVideoModal';
+import { PWAInstallButton, OfflineIndicator } from './components/PWAInstallButton';
+import sajuHeroShowcaseImg from './assets/images/saju_hero_showcase_1795837135613.jpg';
+import tarotEditorialImg from './assets/images/tarot_editorial_color_1795960594765.jpg';
+import { FEATURES, SIDEBAR_ITEMS } from './types';
 import {
   fetchMembershipStatus,
+  getMembershipHeaders,
   notifyMembershipChanged,
+  setStoredAdminToken,
   setStoredMembershipOrderId,
   TrialStatus
 } from './utils/membershipClient';
-import { Key, Shield, X, Eye, EyeOff, CheckCircle, AlertCircle, Cpu, Search, Sun, Sparkles, Home, Lock, Unlock, CreditCard, Crown } from 'lucide-react';
+import { useAppIconVersion } from './utils/iconVersion';
+import {
+  Key,
+  Shield,
+  X,
+  Eye,
+  EyeOff,
+  CheckCircle,
+  AlertCircle,
+  Cpu,
+  Search,
+  Sun,
+  Sparkles,
+  Home,
+  Lock,
+  Unlock,
+  CreditCard,
+  Crown,
+  Volume2,
+  VolumeX,
+  Edit3,
+  FileCheck2,
+  Menu,
+  Image as ImageIcon,
+  Layers,
+  ArrowRight,
+  ChevronLeft,
+  ChevronRight,
+  MessageCircle,
+  Mic2
+} from 'lucide-react';
 
 const CATEGORY_TABS = [
   { id: 'all', label: '전체' },
@@ -28,8 +66,46 @@ const CATEGORY_TABS = [
   { id: 'business', label: '웹·개발' }
 ];
 
+const VALID_VIEW_IDS = new Set([
+  'dashboard',
+  'daily-fortune',
+  'tarot',
+  'saju-auto-report',
+  'admin-dashboard',
+  'ad-board',
+  'tester-hub',
+  ...FEATURES.map((f) => f.id)
+]);
+
+function getInitialViewId(): string {
+  if (typeof window === 'undefined') return 'dashboard';
+  try {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get('admin') === 'true' || params.get('admin') === '1') {
+      return 'admin-dashboard';
+    }
+    const hashId = window.location.hash.replace(/^#/, '').trim();
+    if (hashId && VALID_VIEW_IDS.has(hashId)) {
+      return hashId;
+    }
+  } catch {
+    // ignore URL read errors
+  }
+  return 'dashboard';
+}
+
 export default function App() {
-  const [activeId, setActiveId] = useState('dashboard');
+  const iconVersion = useAppIconVersion();
+  const [initialViewId] = useState<string>(() => getInitialViewId());
+  const [activeId, setActiveId] = useState<string>(initialViewId);
+  const [navHistory, setNavHistory] = useState<string[]>([initialViewId]);
+  const [navIndex, setNavIndex] = useState<number>(0);
+  const navStateRef = useRef<{ stack: string[]; index: number }>({
+    stack: [initialViewId],
+    index: 0
+  });
+  const modalHistoryPushedRef = useRef(false);
+  const mainRef = useRef<HTMLElement | null>(null);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
   const [isAssetModalOpen, setIsAssetModalOpen] = useState(false);
   const [isIconGuideOpen, setIsIconGuideOpen] = useState(false);
@@ -43,19 +119,272 @@ export default function App() {
   const [verifiedAdminPassword, setVerifiedAdminPassword] = useState('');
   const [pendingLockTarget, setPendingLockTarget] = useState<'tester-hub' | 'ad-board' | null>(null);
   const [lockPasswordInput, setLockPasswordInput] = useState('');
+  const [lockNeedsSetup, setLockNeedsSetup] = useState(false);
   const [lockAuthError, setLockAuthError] = useState('');
   const [lockAuthLoading, setLockAuthLoading] = useState(false);
   const [showLockPassword, setShowLockPassword] = useState(false);
   const [isSiteCheckoutOpen, setIsSiteCheckoutOpen] = useState(false);
-  const [siteCheckoutInitialMode, setSiteCheckoutInitialMode] = useState<'checkout' | 'lookup'>('checkout');
+  const [siteCheckoutInitialMode, setSiteCheckoutInitialMode] = useState<'checkout' | 'lookup' | 'admin'>('checkout');
   const [upgradeReason, setUpgradeReason] = useState<'exhausted' | 'voluntary' | null>(null);
   const [upgradeFeatureTitle, setUpgradeFeatureTitle] = useState<string | undefined>(undefined);
   const [trialStatus, setTrialStatus] = useState<TrialStatus>({
-    freeTrialLimit: 3,
+    hasWebDevPass: false,
+    freeTrialLimit: 2,
     freeUsed: 0,
-    freeRemaining: 3,
+    freeRemaining: 2,
     membership: null
   });
+  const [heroVideo, setHeroVideo] = useState<HeroVideoData>({
+    mediaType: 'video',
+    mediaUrl: '/promo-any1-16x9.mp4',
+    title: ''
+  });
+  const [isHeroVideoModalOpen, setIsHeroVideoModalOpen] = useState(false);
+  const [heroVideoMuted, setHeroVideoMuted] = useState(true);
+  const [heroVideoError, setHeroVideoError] = useState(false);
+  const [activePromoScene, setActivePromoScene] = useState<0 | 1 | 2>(0);
+  const [dailyFortuneTab, setDailyFortuneTab] = useState<'daily' | 'compat'>('daily');
+  const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
+
+  const anyModalOpen = Boolean(
+    isMobileMenuOpen ||
+      isAuthModalOpen ||
+      isAssetModalOpen ||
+      isIconGuideOpen ||
+      isBuildSyncGuideOpen ||
+      pendingLockTarget ||
+      isSiteCheckoutOpen ||
+      isHeroVideoModalOpen
+  );
+  const anyModalOpenRef = useRef(anyModalOpen);
+  anyModalOpenRef.current = anyModalOpen;
+
+  const closeAllModals = useCallback(() => {
+    setIsMobileMenuOpen(false);
+    setIsAuthModalOpen(false);
+    setIsAssetModalOpen(false);
+    setIsIconGuideOpen(false);
+    setIsBuildSyncGuideOpen(false);
+    setPendingLockTarget(null);
+    setIsSiteCheckoutOpen(false);
+    setUpgradeReason(null);
+    setUpgradeFeatureTitle(undefined);
+    setIsHeroVideoModalOpen(false);
+  }, []);
+
+  const scrollMainToTop = useCallback(() => {
+    try {
+      mainRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch {
+      // ignore scroll errors
+    }
+  }, []);
+
+  const buildHistoryUrl = (viewId: string) => {
+    const base = window.location.pathname + window.location.search;
+    return viewId === 'dashboard' ? base : `${base}#${viewId}`;
+  };
+
+  const navigateTo = useCallback(
+    (nextId: string) => {
+      if (!VALID_VIEW_IDS.has(nextId)) return;
+      const { stack, index } = navStateRef.current;
+      const currentId = stack[index];
+      if (currentId === nextId) {
+        if (modalHistoryPushedRef.current) {
+          modalHistoryPushedRef.current = false;
+          try {
+            if (window.history.state?.any1Modal) {
+              window.history.replaceState(
+                { any1Nav: true, idx: index, activeId: currentId },
+                '',
+                buildHistoryUrl(currentId)
+              );
+            }
+          } catch {
+            // ignore history replace errors
+          }
+        }
+        scrollMainToTop();
+        return;
+      }
+
+      const trimmed = stack.slice(0, index + 1);
+      const nextStack = [...trimmed, nextId];
+      const nextIndex = nextStack.length - 1;
+      navStateRef.current = { stack: nextStack, index: nextIndex };
+      setNavHistory(nextStack);
+      setNavIndex(nextIndex);
+      setActiveId(nextId);
+
+      try {
+        const stateObj = { any1Nav: true, idx: nextIndex, activeId: nextId };
+        const nextUrl = buildHistoryUrl(nextId);
+        if (modalHistoryPushedRef.current || window.history.state?.any1Modal) {
+          modalHistoryPushedRef.current = false;
+          window.history.replaceState(stateObj, '', nextUrl);
+        } else {
+          window.history.pushState(stateObj, '', nextUrl);
+        }
+      } catch {
+        // ignore history API errors
+      }
+      scrollMainToTop();
+    },
+    [scrollMainToTop]
+  );
+
+  const handleGoBack = useCallback(() => {
+    const { stack, index } = navStateRef.current;
+    if (index <= 0) return;
+    const nextIndex = index - 1;
+    const targetId = stack[nextIndex];
+    navStateRef.current = { stack, index: nextIndex };
+    setNavIndex(nextIndex);
+    setActiveId(targetId);
+    scrollMainToTop();
+    try {
+      if (window.history.state?.any1Nav || window.history.state?.any1Modal) {
+        window.history.back();
+      }
+    } catch {
+      // ignore history back errors
+    }
+  }, [scrollMainToTop]);
+
+  const handleGoForward = useCallback(() => {
+    const { stack, index } = navStateRef.current;
+    if (index >= stack.length - 1) return;
+    const nextIndex = index + 1;
+    const targetId = stack[nextIndex];
+    navStateRef.current = { stack, index: nextIndex };
+    setNavIndex(nextIndex);
+    setActiveId(targetId);
+    scrollMainToTop();
+    try {
+      window.history.forward();
+    } catch {
+      // ignore history forward errors
+    }
+  }, [scrollMainToTop]);
+
+  const canGoBack = navIndex > 0;
+  const canGoForward = navIndex < navHistory.length - 1;
+
+  // Sync open drawers/modals with browser history so mobile hardware Back closes overlays first
+  useEffect(() => {
+    if (anyModalOpen) {
+      if (!modalHistoryPushedRef.current) {
+        modalHistoryPushedRef.current = true;
+        try {
+          const { stack, index } = navStateRef.current;
+          window.history.pushState(
+            { any1Modal: true, baseIdx: index, baseId: stack[index] || 'dashboard' },
+            ''
+          );
+        } catch {
+          // ignore history push errors
+        }
+      }
+    } else if (modalHistoryPushedRef.current) {
+      modalHistoryPushedRef.current = false;
+      try {
+        if (window.history.state?.any1Modal) {
+          window.history.back();
+        }
+      } catch {
+        // ignore history back errors
+      }
+    }
+  }, [anyModalOpen]);
+
+  // Listen to browser / mobile hardware Back & Forward (popstate)
+  useEffect(() => {
+    try {
+      if (!window.history.state?.any1Nav && !window.history.state?.any1Modal) {
+        const { stack, index } = navStateRef.current;
+        const currentId = stack[index] || 'dashboard';
+        window.history.replaceState(
+          { any1Nav: true, idx: index, activeId: currentId },
+          '',
+          buildHistoryUrl(currentId)
+        );
+      }
+    } catch {
+      // ignore history replace errors
+    }
+
+    const handlePopState = (event: PopStateEvent) => {
+      if (anyModalOpenRef.current) {
+        modalHistoryPushedRef.current = false;
+        closeAllModals();
+        return;
+      }
+
+      const state = event.state;
+      if (state?.any1Nav && typeof state.idx === 'number') {
+        const { stack } = navStateRef.current;
+        if (state.idx >= 0 && state.idx < stack.length) {
+          const targetId = stack[state.idx];
+          navStateRef.current = { stack, index: state.idx };
+          setNavIndex(state.idx);
+          setActiveId(targetId);
+          scrollMainToTop();
+          return;
+        }
+        if (typeof state.activeId === 'string' && VALID_VIEW_IDS.has(state.activeId)) {
+          const nextStack = [state.activeId];
+          navStateRef.current = { stack: nextStack, index: 0 };
+          setNavHistory(nextStack);
+          setNavIndex(0);
+          setActiveId(state.activeId);
+          scrollMainToTop();
+          return;
+        }
+      }
+
+      const hashId = window.location.hash.replace(/^#/, '').trim();
+      const fallbackId = hashId && VALID_VIEW_IDS.has(hashId) ? hashId : 'dashboard';
+      const { stack, index } = navStateRef.current;
+      if (index > 0 && stack[index - 1] === fallbackId) {
+        const nextIndex = index - 1;
+        navStateRef.current = { stack, index: nextIndex };
+        setNavIndex(nextIndex);
+        setActiveId(fallbackId);
+        scrollMainToTop();
+      } else if (stack[index] !== fallbackId) {
+        const nextStack = [...stack.slice(0, index + 1), fallbackId];
+        const nextIndex = nextStack.length - 1;
+        navStateRef.current = { stack: nextStack, index: nextIndex };
+        setNavHistory(nextStack);
+        setNavIndex(nextIndex);
+        setActiveId(fallbackId);
+        scrollMainToTop();
+      }
+    };
+
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [closeAllModals, scrollMainToTop]);
+
+  useEffect(() => {
+    let active = true;
+    fetch('/api/hero-video')
+      .then((res) => res.json())
+      .then((data) => {
+        if (active && data?.success && data.video) {
+          setHeroVideo(data.video);
+          setHeroVideoError(false);
+        }
+      })
+      .catch(() => {
+        // Silent fallback
+      });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   // Sync visitor trial quota & active paid membership with server
   useEffect(() => {
@@ -72,6 +401,8 @@ export default function App() {
       const detail = (ev as CustomEvent).detail || {};
       setTrialStatus((prev) => ({
         ...prev,
+        isAdmin: detail.isAdmin ?? prev.isAdmin,
+        hasWebDevPass: detail.hasWebDevPass ?? prev.hasWebDevPass,
         freeTrialLimit: detail.freeTrialLimit ?? prev.freeTrialLimit,
         freeUsed: detail.freeUsed ?? prev.freeUsed,
         freeRemaining: detail.freeRemaining ?? prev.freeRemaining
@@ -84,7 +415,7 @@ export default function App() {
       const detail = (ev as CustomEvent).detail || {};
       setUpgradeReason(detail.reason === 'exhausted' ? 'exhausted' : 'voluntary');
       setUpgradeFeatureTitle(detail.featureTitle);
-      setSiteCheckoutInitialMode('checkout');
+      setSiteCheckoutInitialMode(detail.reason === 'admin' ? 'admin' : 'checkout');
       setIsSiteCheckoutOpen(true);
     };
 
@@ -109,23 +440,68 @@ export default function App() {
     return () => window.removeEventListener('beforeinstallprompt', handleBeforeInstall);
   }, []);
   
-  // Load initial API key from localStorage
+  const isValidGeminiKeyFormat = (val: string) => /^AIza[0-9A-Za-z_-]{20,}$/.test(val.trim());
+
+  // Load initial API key from localStorage (clean up non-AIza placeholders if accidentally saved)
   const [savedApiKey, setSavedApiKey] = useState(() => {
-    return localStorage.getItem('any1_custom_gemini_api_key') || '';
+    const stored = localStorage.getItem('any1_custom_gemini_api_key') || '';
+    if (stored && !/^AIza[0-9A-Za-z_-]{20,}$/.test(stored.trim())) {
+      localStorage.removeItem('any1_custom_gemini_api_key');
+      return '';
+    }
+    return stored.trim();
   });
   
   const [inputApiKey, setInputApiKey] = useState(savedApiKey);
   const [showKey, setShowKey] = useState(false);
+  const [apiKeyError, setApiKeyError] = useState('');
+  const [adminAiKeyConfigured, setAdminAiKeyConfigured] = useState(false);
+  const [adminAiKeyMasked, setAdminAiKeyMasked] = useState('');
+  const [adminAiKeySaving, setAdminAiKeySaving] = useState(false);
 
   // Keep input synchronized if saved key changes
   useEffect(() => {
     setInputApiKey(savedApiKey);
+    setApiKeyError('');
   }, [savedApiKey]);
 
-  // 1. Initial visitor tracking trigger (once per session)
+  useEffect(() => {
+    if (!trialStatus.isAdmin) {
+      setAdminAiKeyConfigured(false);
+      setAdminAiKeyMasked('');
+      return;
+    }
+    fetch('/api/admin/ai-config', { headers: getMembershipHeaders() })
+      .then((r) => (r.ok ? r.json() : null))
+      .then((d) => {
+        if (d?.success) {
+          setAdminAiKeyConfigured(Boolean(d.configured));
+          setAdminAiKeyMasked(d.maskedKey || '');
+        }
+      })
+      .catch(() => {});
+  }, [trialStatus.isAdmin]);
+
+  // 1. Initial visitor tracking trigger (once per session, hidden from customers)
   useEffect(() => {
     const hasLogged = sessionStorage.getItem('any1_session_logged');
     if (hasLogged) return;
+
+    const getOrCreateVisitorId = () => {
+      try {
+        let vid = localStorage.getItem('any1_visitor_id');
+        if (!vid || vid.length < 6) {
+          vid =
+            typeof crypto !== 'undefined' && typeof crypto.randomUUID === 'function'
+              ? crypto.randomUUID()
+              : `v_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 10)}`;
+          localStorage.setItem('any1_visitor_id', vid);
+        }
+        return vid;
+      } catch {
+        return '';
+      }
+    };
 
     const logVisit = async () => {
       try {
@@ -135,6 +511,8 @@ export default function App() {
             'Content-Type': 'application/json',
           },
           body: JSON.stringify({
+            visitorId: getOrCreateVisitorId(),
+            isSiteEntry: true,
             userAgent: navigator.userAgent,
             referrer: document.referrer || 'Direct',
             featureAccess: 'Dashboard Home (최초 방문)'
@@ -154,16 +532,19 @@ export default function App() {
   useEffect(() => {
     try {
       const params = new URLSearchParams(window.location.search);
-      if (params.get('admin') === 'true' || params.get('admin') === '1') {
-        setActiveId('admin-dashboard');
-      }
 
       const tossStatus = params.get('tossStatus');
       if (tossStatus === 'success') {
         const paymentKey = params.get('paymentKey');
         const orderId = params.get('orderId');
         const amount = params.get('amount');
-        window.history.replaceState({}, document.title, window.location.pathname);
+        const { stack, index } = navStateRef.current;
+        const curr = stack[index] || 'dashboard';
+        window.history.replaceState(
+          { any1Nav: true, idx: index, activeId: curr },
+          document.title,
+          window.location.pathname + window.location.hash
+        );
 
         if (paymentKey && orderId && amount) {
           fetch('/api/payments/toss-confirm', {
@@ -196,7 +577,13 @@ export default function App() {
         }
       } else if (tossStatus === 'fail') {
         const failMsg = params.get('message') || '결제가 취소되었거나 실패했습니다.';
-        window.history.replaceState({}, document.title, window.location.pathname);
+        const { stack, index } = navStateRef.current;
+        const curr = stack[index] || 'dashboard';
+        window.history.replaceState(
+          { any1Nav: true, idx: index, activeId: curr },
+          document.title,
+          window.location.pathname + window.location.hash
+        );
         setPaymentBanner({ type: 'error', message: failMsg });
       }
     } catch (e) {
@@ -206,22 +593,32 @@ export default function App() {
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.altKey) && e.shiftKey && (e.key === 'A' || e.key === 'a')) {
         e.preventDefault();
-        setActiveId(prev => (prev === 'admin-dashboard' ? 'dashboard' : 'admin-dashboard'));
+        const { stack, index } = navStateRef.current;
+        const current = stack[index] || 'dashboard';
+        navigateTo(current === 'admin-dashboard' ? 'dashboard' : 'admin-dashboard');
       }
     };
     window.addEventListener('keydown', handleKeyDown);
     return () => window.removeEventListener('keydown', handleKeyDown);
-  }, []);
+  }, [navigateTo]);
 
   // 2. Active feature tracking trigger on navigation
   useEffect(() => {
     if (activeId && activeId !== 'dashboard' && activeId !== 'admin-dashboard') {
       const activeF = FEATURES.find(f => f.id === activeId);
       if (activeF) {
+        let visitorId = '';
+        try {
+          visitorId = localStorage.getItem('any1_visitor_id') || '';
+        } catch {
+          visitorId = '';
+        }
         fetch('/api/admin/track-visit', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
+            visitorId,
+            isSiteEntry: false,
             featureAccess: `${activeF.title} (기능 화면 진입)`,
             referrer: 'Sidebar Navigation'
           })
@@ -232,38 +629,95 @@ export default function App() {
 
   const activeFeature = FEATURES.find(f => f.id === activeId);
 
-  const handleSaveKey = () => {
+  const handleSaveKey = async () => {
+    if (!trialStatus.isAdmin) return;
     const trimmed = inputApiKey.trim();
-    if (trimmed) {
-      localStorage.setItem('any1_custom_gemini_api_key', trimmed);
-      setSavedApiKey(trimmed);
-    } else {
-      localStorage.removeItem('any1_custom_gemini_api_key');
-      setSavedApiKey('');
+    if (trimmed && !isValidGeminiKeyFormat(trimmed)) {
+      setApiKeyError('유효한 Gemini API 키는 "AIza"로 시작하는 25자 이상 문자열입니다.');
+      return;
     }
-    setIsAuthModalOpen(false);
+    setAdminAiKeySaving(true);
+    setApiKeyError('');
+    try {
+      const res = await fetch('/api/admin/ai-config', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...getMembershipHeaders()
+        },
+        body: JSON.stringify({ apiKey: trimmed })
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.success) {
+        setApiKeyError(data?.error || '관리자 API 키 저장 중 오류가 발생했습니다.');
+        return;
+      }
+      setAdminAiKeyConfigured(Boolean(data.configured));
+      setAdminAiKeyMasked(data.maskedKey || '');
+      if (trimmed) {
+        localStorage.setItem('any1_custom_gemini_api_key', trimmed);
+        setSavedApiKey(trimmed);
+      } else {
+        localStorage.removeItem('any1_custom_gemini_api_key');
+        setSavedApiKey('');
+      }
+      setIsAuthModalOpen(false);
+    } catch {
+      setApiKeyError('서버와 통신하지 못했습니다.');
+    } finally {
+      setAdminAiKeySaving(false);
+    }
   };
 
-  const handleClearKey = () => {
+  const handleClearKey = async () => {
+    if (!trialStatus.isAdmin) return;
+    setAdminAiKeySaving(true);
+    try {
+      await fetch('/api/admin/ai-config', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...getMembershipHeaders()
+        },
+        body: JSON.stringify({ apiKey: '' })
+      });
+    } catch {
+      // ignore
+    } finally {
+      setAdminAiKeySaving(false);
+    }
     localStorage.removeItem('any1_custom_gemini_api_key');
     setSavedApiKey('');
     setInputApiKey('');
+    setAdminAiKeyConfigured(false);
+    setAdminAiKeyMasked('');
+    setApiKeyError('');
     setIsAuthModalOpen(false);
   };
 
-  const handleOpenProtectedSection = (target: 'tester-hub' | 'ad-board') => {
+  const handleOpenProtectedSection = async (target: 'tester-hub' | 'ad-board') => {
     if (target === 'tester-hub' && isTesterHubUnlocked) {
-      setActiveId('tester-hub');
+      navigateTo('tester-hub');
       return;
     }
     if (target === 'ad-board' && isAdBoardUnlocked) {
-      setActiveId('ad-board');
+      navigateTo('ad-board');
       return;
     }
     setLockPasswordInput('');
     setLockAuthError('');
+    setLockNeedsSetup(false);
     setShowLockPassword(false);
     setPendingLockTarget(target);
+    try {
+      const res = await fetch('/api/admin/auth-status');
+      const data = await res.json();
+      if (res.ok && data.needsSetup) {
+        setLockNeedsSetup(true);
+      }
+    } catch {
+      // ignore probe errors
+    }
   };
 
   const handleVerifyProtectedPassword = async (e: React.FormEvent) => {
@@ -273,18 +727,30 @@ export default function App() {
       setLockAuthError('비밀번호를 입력해 주세요.');
       return;
     }
+    if (lockNeedsSetup && lockPasswordInput.trim().length < 6) {
+      setLockAuthError('보안을 위해 최소 6자 이상의 비밀번호를 등록해 주세요.');
+      return;
+    }
     setLockAuthLoading(true);
     setLockAuthError('');
     try {
-      const res = await fetch('/api/admin/verify', {
+      const endpoint = lockNeedsSetup ? '/api/admin/setup-password' : '/api/admin/verify';
+      const payload = lockNeedsSetup
+        ? { newPassword: lockPasswordInput.trim() }
+        : { password: lockPasswordInput };
+      const res = await fetch(endpoint, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password: lockPasswordInput })
+        body: JSON.stringify(payload)
       });
       const data = await res.json();
       if (res.ok && data.success) {
         const target = pendingLockTarget;
-        setVerifiedAdminPassword(lockPasswordInput);
+        if (data.token) {
+          setStoredAdminToken(data.token);
+        }
+        setVerifiedAdminPassword(lockNeedsSetup ? lockPasswordInput.trim() : lockPasswordInput);
+        setLockNeedsSetup(false);
         if (target === 'ad-board') {
           setIsAdBoardUnlocked(true);
         } else {
@@ -292,8 +758,9 @@ export default function App() {
         }
         setPendingLockTarget(null);
         setLockPasswordInput('');
-        setActiveId(target);
+        navigateTo(target);
       } else {
+        if (data.needsSetup) setLockNeedsSetup(true);
         setLockAuthError(data.error || '비밀번호가 일치하지 않습니다.');
       }
     } catch {
@@ -305,37 +772,174 @@ export default function App() {
 
   return (
     <div className="flex min-h-screen bg-bg-dark font-sans text-text-light selection:bg-neon selection:text-bg-dark">
-      <Sidebar activeId={activeId} onSelect={setActiveId} />
-      
-      <main className="flex-grow flex flex-col h-screen overflow-y-auto">
-        {/* Header */}
-        <header className="h-16 sm:h-20 border-b border-border-dark bg-bg-dark/80 backdrop-blur-md sticky top-0 z-10 flex items-center justify-between px-4 sm:px-10 gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            <div className={`w-2 h-2 rounded-full shrink-0 animate-pulse ${savedApiKey ? 'bg-neon' : 'bg-lime-400'}`} />
-            <span className="text-xs font-black tracking-wider text-white flex items-center gap-2 truncate">
-              ANY1 AI
-              {savedApiKey ? (
-                <span className="text-[10px] text-neon bg-neon/10 border border-neon/25 px-2 py-0.5 font-bold rounded shrink-0">개인 키 연결됨</span>
-              ) : (
-                <span className="text-[10px] text-lime-300 bg-lime-500/10 border border-lime-500/25 px-2 py-0.5 font-bold rounded shrink-0 hidden sm:inline-flex">
-                  실시간 AI 서비스
-                </span>
-              )}
-            </span>
+      <Sidebar activeId={activeId} onSelect={navigateTo} />
+
+      {/* Mobile Navigation Drawer */}
+      <AnimatePresence>
+        {isMobileMenuOpen && (
+          <div className="fixed inset-0 z-50 lg:hidden flex">
+            <motion.div
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="fixed inset-0 bg-black/75 backdrop-blur-sm"
+            />
+            <motion.aside
+              initial={{ x: -280 }}
+              animate={{ x: 0 }}
+              exit={{ x: -280 }}
+              transition={{ duration: 0.2 }}
+              className="relative w-72 max-w-[82vw] h-full bg-[#060B16] border-r border-border-dark flex flex-col p-6 z-10 overflow-y-auto"
+            >
+              <div className="flex items-center justify-between mb-6">
+                <div className="flex items-center gap-3">
+                  <img src={`/icon-192.png?v=${iconVersion}`} className="w-9 h-9 rounded-xl border border-neon/40 object-cover" alt="ANY1 AI" />
+                  <span className="text-base font-extrabold tracking-tight text-white">ANY1 AI</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="p-2 text-text-light/60 hover:text-white cursor-pointer"
+                  aria-label="메뉴 닫기"
+                >
+                  <X size={18} />
+                </button>
+              </div>
+              <div className="mb-4">
+                <PWAInstallButton deferredPrompt={deferredPrompt} />
+              </div>
+              <nav className="space-y-1 flex-grow">
+                {SIDEBAR_ITEMS.map((item) => {
+                  const isActive = activeId === item.id;
+                  return (
+                    <button
+                      key={item.id}
+                      type="button"
+                      onClick={() => {
+                        setIsMobileMenuOpen(false);
+                        navigateTo(item.id);
+                      }}
+                      className={`w-full flex items-center gap-3 px-3.5 py-3 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                        isActive
+                          ? 'bg-neon text-bg-dark font-bold'
+                          : 'text-text-light/75 hover:text-neon hover:bg-white/[0.04]'
+                      }`}
+                    >
+                      <item.icon size={15} className="shrink-0" />
+                      <span className="truncate">{item.label}</span>
+                    </button>
+                  );
+                })}
+              </nav>
+              <div className="pt-4 mt-4 border-t border-border-dark flex items-center justify-between gap-3 text-[11px]">
+                <a
+                  href="/privacy.html"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="text-text-light/55 hover:text-neon underline"
+                >
+                  개인정보처리방침
+                </a>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setIsMobileMenuOpen(false);
+                    navigateTo('admin-dashboard');
+                  }}
+                  className="text-text-light/40 hover:text-neon transition-colors cursor-pointer"
+                >
+                  관리자 콘솔
+                </button>
+              </div>
+            </motion.aside>
           </div>
-          <div className="flex gap-2 sm:gap-3 text-[11px] font-bold items-center shrink-0">
+        )}
+      </AnimatePresence>
+      
+      <main ref={mainRef} className="flex-grow flex flex-col min-h-screen overflow-y-auto">
+        {/* Header */}
+        <header className="h-16 border-b border-border-dark bg-[#070D19]/95 backdrop-blur-md sticky top-0 z-20 flex items-center justify-between px-3 sm:px-8 lg:px-10 gap-2">
+          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+            <button
+              type="button"
+              onClick={() => setIsMobileMenuOpen(true)}
+              className="lg:hidden p-2 text-text-light/80 hover:text-neon border border-border-dark rounded-lg cursor-pointer shrink-0"
+              aria-label="전체 메뉴 열기"
+            >
+              <Menu size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={() => navigateTo('dashboard')}
+              className="flex items-center gap-1.5 sm:gap-2 text-sm sm:text-base font-extrabold tracking-tight text-white hover:text-neon transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+            >
+              <img
+                src={`/icon-192.png?v=${iconVersion}`}
+                alt="ANY1 AI"
+                className="lg:hidden w-7 h-7 rounded-lg border border-neon/40 object-cover shrink-0"
+              />
+              <span>ANY1 AI</span>
+            </button>
+
+            {/* Universal Back & Forward Buttons on Every Page */}
+            <div
+              className={`${activeId === 'dashboard' ? 'hidden sm:flex' : 'flex'} items-center gap-1 ml-0.5 sm:ml-1 shrink-0`}
+              role="group"
+              aria-label="이전·다음 페이지 이동"
+            >
+              <button
+                type="button"
+                onClick={handleGoBack}
+                disabled={!canGoBack}
+                title="뒤로가기 (이전 화면)"
+                aria-label="뒤로가기"
+                className={`p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg border text-xs font-semibold flex items-center gap-1 transition-colors shrink-0 ${
+                  canGoBack
+                    ? 'bg-[#0D172B] hover:bg-[#13213D] text-white hover:text-neon border-border-dark hover:border-neon/50 cursor-pointer'
+                    : 'bg-[#09101E] text-text-light/25 border-border-dark/60 cursor-not-allowed'
+                }`}
+              >
+                <ChevronLeft size={15} />
+                <span className="hidden xl:inline">뒤로</span>
+              </button>
+              <button
+                type="button"
+                onClick={handleGoForward}
+                disabled={!canGoForward}
+                title="앞으로가기 (다음 화면)"
+                aria-label="앞으로가기"
+                className={`hidden sm:flex p-1.5 sm:px-2.5 sm:py-1.5 rounded-lg border text-xs font-semibold items-center gap-1 transition-colors shrink-0 ${
+                  canGoForward
+                    ? 'bg-[#0D172B] hover:bg-[#13213D] text-white hover:text-neon border-border-dark hover:border-neon/50 cursor-pointer'
+                    : 'bg-[#09101E] text-text-light/25 border-border-dark/60 cursor-not-allowed'
+                }`}
+              >
+                <span className="hidden xl:inline">앞으로</span>
+                <ChevronRight size={15} />
+              </button>
+            </div>
+          </div>
+
+          <div className="flex gap-2 text-xs font-semibold items-center shrink-0 min-w-0">
             {activeId !== 'dashboard' && (
               <button
-                onClick={() => setActiveId('dashboard')}
-                className="px-3 py-1.5 text-text-light/80 hover:text-neon border border-border-dark hover:border-neon/40 rounded-md transition-colors flex items-center gap-1.5 cursor-pointer"
+                type="button"
+                onClick={() => navigateTo('dashboard')}
+                className="px-2.5 sm:px-3 py-2 text-text-light/85 hover:text-neon bg-[#0D172B] border border-border-dark hover:border-neon/45 rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
               >
                 <Home size={13} />
-                <span>홈</span>
+                <span className="hidden sm:inline">홈</span>
               </button>
             )}
+            <PWAInstallButton deferredPrompt={deferredPrompt} isAdmin={Boolean(trialStatus.isAdmin)} />
             <button
-              onClick={() => setActiveId('daily-fortune')}
-              className="px-3 py-1.5 bg-neon/10 hover:bg-neon/20 text-neon border border-neon/30 rounded-md transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              type="button"
+              onClick={() => {
+                setDailyFortuneTab('daily');
+                navigateTo('daily-fortune');
+              }}
+              className="hidden md:flex px-3 py-2 bg-[#0D172B] hover:bg-[#13213D] text-neon border border-neon/35 rounded-lg transition-colors items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
             >
               <Sun size={13} />
               <span>오늘의 운세</span>
@@ -345,61 +949,55 @@ export default function App() {
               onClick={() => {
                 setUpgradeReason('voluntary');
                 setUpgradeFeatureTitle(undefined);
-                setSiteCheckoutInitialMode(trialStatus.membership?.active ? 'lookup' : 'checkout');
+                setSiteCheckoutInitialMode(
+                  trialStatus.isAdmin
+                    ? 'admin'
+                    : trialStatus.membership?.active
+                      ? 'lookup'
+                      : 'checkout'
+                );
                 setIsSiteCheckoutOpen(true);
               }}
-              className={`px-3 py-1.5 border rounded-md transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
-                trialStatus.membership?.active
-                  ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border-emerald-500/40'
-                  : 'bg-amber-400/15 hover:bg-amber-400/25 text-amber-300 border-amber-400/40'
+              className={`px-3 sm:px-3.5 py-2 border rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 font-bold ${
+                trialStatus.isAdmin
+                  ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border-emerald-400/45'
+                  : trialStatus.membership?.active
+                    ? 'bg-emerald-500/15 hover:bg-emerald-500/25 text-emerald-300 border-emerald-500/40'
+                    : 'bg-neon hover:bg-[#f2d488] text-bg-dark border-neon'
               }`}
             >
-              {trialStatus.membership?.active ? <Crown size={13} /> : <CreditCard size={13} />}
-              <span>
-                {trialStatus.membership?.active
-                  ? '유료 이용권 사용 중'
-                  : savedApiKey
-                    ? '이용권 결제'
+              {trialStatus.isAdmin ? (
+                <Shield size={13} />
+              ) : trialStatus.membership?.active ? (
+                <Crown size={13} />
+              ) : (
+                <CreditCard size={13} />
+              )}
+              <span className="hidden sm:inline">
+                {trialStatus.isAdmin
+                  ? '관리자 프리 (무제한)'
+                  : trialStatus.membership?.active
+                    ? '이용권 활성 중'
                     : `이용권 결제 · 무료 ${trialStatus.freeRemaining}회`}
               </span>
+              <span className="sm:hidden">
+                {trialStatus.isAdmin
+                  ? '관리자'
+                  : trialStatus.membership?.active
+                    ? '이용권'
+                    : `무료 ${trialStatus.freeRemaining}회`}
+              </span>
             </button>
-            <button 
-              onClick={() => setIsAuthModalOpen(true)}
-              className={`px-3 py-1.5 transition-colors font-bold rounded-md flex items-center gap-1.5 border cursor-pointer whitespace-nowrap shrink-0 ${
-                savedApiKey 
-                  ? 'bg-neon/10 text-neon border-neon/50 hover:bg-neon hover:text-bg-dark' 
-                  : 'bg-white/5 text-text-light/75 border-border-dark hover:border-neon/40 hover:text-white'
-              }`}
-            >
-              <Key size={12} />
-              <span className="hidden sm:inline">{savedApiKey ? 'API 키 관리' : 'AI 설정'}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleOpenProtectedSection('ad-board')}
-              title="광고판 · 홍보 영상 관리 (관리자 전용)"
-              className={`px-2.5 py-1.5 transition-colors font-bold rounded-md flex items-center gap-1 border cursor-pointer whitespace-nowrap shrink-0 ${
-                activeId === 'ad-board'
-                  ? 'bg-neon text-bg-dark border-neon'
-                  : 'bg-transparent text-text-light/40 hover:text-neon border-transparent hover:border-border-dark'
-              }`}
-            >
-              {isAdBoardUnlocked ? <Unlock size={11} /> : <Lock size={11} />}
-              <span>광고판</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleOpenProtectedSection('tester-hub')}
-              title="테스터 매칭 마이페이지 (관리자 전용)"
-              className={`px-2.5 py-1.5 transition-colors font-bold rounded-md flex items-center gap-1 border cursor-pointer whitespace-nowrap shrink-0 ${
-                activeId === 'tester-hub'
-                  ? 'bg-neon text-bg-dark border-neon'
-                  : 'bg-transparent text-text-light/40 hover:text-neon border-transparent hover:border-border-dark'
-              }`}
-            >
-              {isTesterHubUnlocked ? <Unlock size={11} /> : <Lock size={11} />}
-              <span>품앗이</span>
-            </button>
+            {trialStatus.isAdmin && activeId !== 'admin-dashboard' && (
+              <button
+                type="button"
+                onClick={() => navigateTo('admin-dashboard')}
+                className="hidden sm:flex px-3 py-2 bg-[#0D172B] hover:bg-[#13213D] text-neon border border-neon/35 rounded-lg transition-colors items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0"
+              >
+                <Shield size={13} />
+                <span>관리자 콘솔</span>
+              </button>
+            )}
           </div>
         </header>
  
@@ -437,87 +1035,421 @@ export default function App() {
                 exit={{ opacity: 0 }}
                 className="flex flex-col flex-1"
               >
-                {/* Hero section */}
-                <section className="px-6 sm:px-10 py-10 sm:py-14 border-b border-border-dark flex flex-col md:flex-row justify-between items-start md:items-center gap-8">
-                  <div className="max-w-3xl">
-                    <span className="text-[11px] tracking-[0.2em] font-bold text-neon uppercase mb-3 block">
-                      한국형 정밀 만세력 · AI 성우 · 실생활 비서
-                    </span>
-                    <h1 className="text-5xl sm:text-7xl lg:text-[84px] leading-[0.9] font-black italic tracking-tighter uppercase mb-5">
-                      ANY1 <span className="text-neon">AI</span>
-                    </h1>
-                    <p className="text-text-light/70 text-sm sm:text-base max-w-xl leading-relaxed font-medium mb-6">
-                      천문 만세력 기반 오늘의 운세·궁합·정밀 사주·작명부터 AI 성우 음성 낭독, 쉬운 문서 요약과 맞춤 여행 비서까지 누구나 바로 쓸 수 있는 실용 AI 플랫폼입니다.
-                    </p>
-                    <div className="flex flex-wrap gap-3">
+                {/* Hero Section: Deep Navy & Champagne Gold Editorial Split */}
+                <section className="navy-gold-hero px-6 sm:px-10 py-8 sm:py-12 border-b border-border-dark">
+                  <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
+                    {/* Left Column: Headline, Value Copy & Action Controls */}
+                    <div className="lg:col-span-7 flex flex-col justify-between gap-6">
+                      <div className="space-y-5">
+                        <p className="text-xs sm:text-[13px] font-semibold text-neon tracking-wide">
+                          천문 만세력 정밀 사주 · AI 타로 리딩 · 프리미엄 라이프 스튜디오
+                        </p>
+
+                        <h1
+                          className="font-serif font-bold text-white leading-[1.18] tracking-tight"
+                          style={{
+                            fontSize: 'clamp(2rem, 3.8vw, 3.25rem)',
+                            textWrap: 'balance'
+                          }}
+                        >
+                          타고난 사주와 오늘의 흐름,
+                          <br />
+                          <span className="text-neon">가장 우아하고 정확하게</span>
+                        </h1>
+
+                        <p className="text-text-light/75 text-sm sm:text-base max-w-xl leading-relaxed">
+                          한국 표준시 기반 정통 만세력과 사주 분석부터 직관 타로 카드, 6부 장문 PDF 사주 리포트, AI 성우 낭독까지 한 곳에서 바로 경험해 보세요.
+                        </p>
+
+                        {/* Primary & Secondary Action Row */}
+                        <div className="flex flex-wrap gap-3 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => navigateTo('saju')}
+                            className="min-h-[44px] px-6 py-3 bg-neon hover:bg-[#f2d488] text-bg-dark font-extrabold text-xs sm:text-sm rounded-xl transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 shadow-[0_8px_24px_rgba(230,194,109,0.22)]"
+                          >
+                            <Sparkles size={15} />
+                            <span>내 정밀 사주 바로 보기</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setDailyFortuneTab('daily');
+                              navigateTo('daily-fortune');
+                            }}
+                            className="min-h-[44px] px-5 py-3 bg-[#0D172B] hover:bg-[#13213D] text-white border border-border-dark hover:border-neon/50 font-bold text-xs sm:text-sm rounded-xl transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
+                          >
+                            <Sun size={15} className="text-neon" />
+                            <span>오늘의 운세 &amp; 궁합 (무료)</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => navigateTo('saju-auto-report')}
+                            className="min-h-[44px] px-5 py-3 bg-[#0D172B] hover:bg-[#13213D] text-neon border border-neon/40 hover:border-neon font-bold text-xs sm:text-sm rounded-xl transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
+                          >
+                            <FileCheck2 size={15} />
+                            <span>AI 사주 자동 리포트 (PDF)</span>
+                          </button>
+                        </div>
+
+                        {/* Secondary Account & Payment Links */}
+                        <div className="flex flex-wrap items-center gap-3 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUpgradeReason('voluntary');
+                              setUpgradeFeatureTitle(undefined);
+                              setSiteCheckoutInitialMode('checkout');
+                              setIsSiteCheckoutOpen(true);
+                            }}
+                            className="min-h-[40px] px-4 py-2 bg-[#111D35] hover:bg-[#162646] text-neon border border-neon/30 font-bold text-xs rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                          >
+                            <CreditCard size={13} />
+                            <span>유료 이용권 · 카드/계좌결제</span>
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setUpgradeReason(null);
+                              setUpgradeFeatureTitle(undefined);
+                              setSiteCheckoutInitialMode('lookup');
+                              setIsSiteCheckoutOpen(true);
+                            }}
+                            className="min-h-[40px] px-4 py-2 bg-[#0D172B] hover:bg-[#13213D] text-text-light/85 border border-border-dark font-semibold text-xs rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                          >
+                            <Search size={13} className="text-neon" />
+                            <span>결제 · 이용권 조회</span>
+                          </button>
+                          {trialStatus.isAdmin && (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setUpgradeReason('voluntary');
+                                setUpgradeFeatureTitle(undefined);
+                                setSiteCheckoutInitialMode('admin');
+                                setIsSiteCheckoutOpen(true);
+                              }}
+                              className="min-h-[40px] px-4 py-2 bg-[#0D172B] hover:bg-[#13213D] text-emerald-300 border border-emerald-500/30 font-semibold text-xs rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+                            >
+                              <Shield size={13} />
+                              <span>관리자 프리 적용 중</span>
+                            </button>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Bottom Left: Clean 4-Pillar Saju Monitor Strip (Inspired by YouTube Studio Aesthetic) */}
+                      <div className="space-y-3 pt-2">
+                        <div className="bg-[#0B1426] border border-border-dark rounded-xl p-4 sm:p-5">
+                          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+                            <span className="text-xs font-bold text-white">
+                              정밀 사주팔자 · 4주 8자 실시간 분석 예시
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() => navigateTo('saju-auto-report')}
+                              className="text-xs font-semibold text-neon hover:underline flex items-center gap-1 cursor-pointer"
+                            >
+                              <span>내 사주표 뽑아보기</span>
+                              <ArrowRight size={13} />
+                            </button>
+                          </div>
+                          <div className="grid grid-cols-4 gap-2 sm:gap-3 text-center">
+                            {[
+                              { label: '시주 (時柱)', stem: '壬', branch: '寅', kr: '임인' },
+                              { label: '일주 (日柱)', stem: '庚', branch: '戌', kr: '경술' },
+                              { label: '월주 (月柱)', stem: '己', branch: '亥', kr: '기해' },
+                              { label: '년주 (年柱)', stem: '丙', branch: '午', kr: '병오' }
+                            ].map((pillar) => (
+                              <button
+                                key={pillar.label}
+                                type="button"
+                                onClick={() => navigateTo('saju')}
+                                className="bg-[#070D19] hover:bg-[#101C35] border border-border-dark hover:border-neon/60 rounded-lg py-2.5 px-2 transition-colors cursor-pointer"
+                              >
+                                <div className="text-[10px] font-medium text-text-light/55 mb-1">
+                                  {pillar.label}
+                                </div>
+                                <div className="font-serif text-lg sm:text-xl font-bold text-neon leading-tight">
+                                  {pillar.stem}{pillar.branch}
+                                </div>
+                                <div className="text-[11px] text-text-light/70 mt-0.5 tabular-nums">
+                                  {pillar.kr}
+                                </div>
+                              </button>
+                            ))}
+                          </div>
+                        </div>
+
+                        <p className="text-xs text-text-light/60 leading-relaxed">
+                          <span className="text-emerald-300 font-semibold">상시 무료</span> 오늘의 운세·궁합
+                          <span className="mx-1.5 text-text-light/25">·</span>
+                          <span className="text-emerald-300 font-semibold">무료(일 5회)</span> 글쓰기·여행
+                          <span className="mx-1.5 text-text-light/25">·</span>
+                          <span className="text-neon font-semibold">통합 2회 무료</span> 사주·타로·작명·관상·AI 성우
+                          <span className="mx-1.5 text-text-light/25">·</span>
+                          <span className="text-amber-300 font-semibold">5만 원 전용</span> 웹 제작 도우미
+                          {trialStatus.isAdmin ? (
+                            <span className="text-emerald-300 font-semibold ml-2">
+                              (관리자 무제한 적용 중)
+                            </span>
+                          ) : (
+                            !trialStatus.membership?.active && (
+                              <span className="text-white font-semibold ml-2 tabular-nums">
+                                (남은 무료 체험 {trialStatus.freeRemaining}/{trialStatus.freeTrialLimit}회)
+                              </span>
+                            )
+                          )}
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Right Column: Replaceable 16:9 Showcase Image/Video + Tarot Editorial Card */}
+                    <div className="lg:col-span-5 flex flex-col justify-between gap-4">
+                      {/* 1. Replaceable Main Visual Showcase Space */}
+                      <div className="relative w-full aspect-video rounded-2xl border border-neon/35 bg-[#0B1426] overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.55)] group">
+                        {heroVideo.mediaUrl && !heroVideoError ? (
+                          (() => {
+                            const ytMatch = heroVideo.mediaUrl.match(
+                              /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/shorts\/|youtube\.com\/embed\/)([A-Za-z0-9_-]{11})/i
+                            );
+                            const ytId = ytMatch?.[1] || null;
+                            if (ytId) {
+                              return (
+                                <iframe
+                                  key={heroVideo.mediaUrl}
+                                  src={`https://www.youtube.com/embed/${ytId}?autoplay=1&mute=1&loop=1&playlist=${ytId}&playsinline=1&rel=0`}
+                                  title={heroVideo.title || 'ANY1 AI 대표 미디어'}
+                                  className="w-full h-full"
+                                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+                                  allowFullScreen
+                                />
+                              );
+                            }
+                            if (heroVideo.mediaType === 'image') {
+                              return (
+                                <img
+                                  key={heroVideo.mediaUrl}
+                                  src={heroVideo.mediaUrl}
+                                  alt={heroVideo.title || 'ANY1 AI 사주 타로 대표 이미지'}
+                                  referrerPolicy="no-referrer"
+                                  onError={() => setHeroVideoError(true)}
+                                  className="w-full h-full object-cover"
+                                />
+                              );
+                            }
+                            return (
+                              <video
+                                key={heroVideo.mediaUrl}
+                                src={heroVideo.mediaUrl}
+                                autoPlay
+                                loop
+                                muted={heroVideoMuted}
+                                playsInline
+                                preload="auto"
+                                onLoadedData={() => setHeroVideoError(false)}
+                                onError={() => setHeroVideoError(true)}
+                                onTimeUpdate={(e) => {
+                                  const v = e.currentTarget;
+                                  if (!v.duration || Number.isNaN(v.duration)) return;
+                                  const ratio = v.currentTime / v.duration;
+                                  const nextScene: 0 | 1 | 2 =
+                                    ratio < 0.333 ? 0 : ratio < 0.667 ? 1 : 2;
+                                  setActivePromoScene((prev) => (prev === nextScene ? prev : nextScene));
+                                }}
+                                className="w-full h-full object-cover"
+                              />
+                            );
+                          })()
+                        ) : (
+                          <img
+                            src={sajuHeroShowcaseImg}
+                            alt="ANY1 AI 정밀 만세력 및 천문 나침반 쇼케이스"
+                            referrerPolicy="no-referrer"
+                            className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500"
+                          />
+                        )}
+
+                        {/* Interactive Video Click Hotspot matching the visible promo slide */}
+                        {heroVideo.mediaUrl && !heroVideoError && heroVideo.mediaType === 'video' && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (activePromoScene === 1) {
+                                setDailyFortuneTab('compat');
+                                navigateTo('daily-fortune');
+                              } else if (activePromoScene === 2) {
+                                navigateTo('tts');
+                              } else {
+                                navigateTo('saju');
+                              }
+                            }}
+                            aria-label={
+                              activePromoScene === 1
+                                ? '우리 궁합 카톡 공유 카드 바로가기'
+                                : activePromoScene === 2
+                                  ? 'AI 보이스 스튜디오 바로가기'
+                                  : '무료로 지금 바로 정밀 사주 보기'
+                            }
+                            className="absolute inset-0 z-[5] cursor-pointer bg-transparent focus:outline-none"
+                          />
+                        )}
+
+                        {/* Scrim & Bottom Editorial Caption for Images; dynamic scene CTA for Video */}
+                        {heroVideo.mediaUrl && !heroVideoError && heroVideo.mediaType === 'video' ? (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              if (activePromoScene === 1) {
+                                setDailyFortuneTab('compat');
+                                navigateTo('daily-fortune');
+                              } else if (activePromoScene === 2) {
+                                navigateTo('tts');
+                              } else {
+                                navigateTo('saju');
+                              }
+                            }}
+                            className="absolute bottom-3 right-3 px-3.5 py-2 bg-neon/95 hover:bg-[#f2d488] text-bg-dark text-xs font-extrabold rounded-xl shadow-lg transition-colors cursor-pointer whitespace-nowrap z-10 flex items-center gap-1"
+                          >
+                            <span>
+                              {activePromoScene === 1
+                                ? '카톡 공유 카드'
+                                : activePromoScene === 2
+                                  ? 'AI 보이스 시작'
+                                  : '무료로 지금 바로 보기'}
+                            </span>
+                            <ArrowRight size={12} />
+                          </button>
+                        ) : heroVideo.mediaType !== 'youtube' && (
+                          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#050A14]/95 via-[#050A14]/55 to-transparent px-4 sm:px-5 pt-10 pb-4 flex items-end justify-between gap-3 pointer-events-none">
+                            <div className="min-w-0">
+                              <div className="text-[11px] font-semibold text-neon truncate">
+                                {heroVideo.title || '천문 만세력 & AI 사주 분석 스튜디오'}
+                              </div>
+                              <div className="text-xs sm:text-sm font-bold text-white truncate mt-0.5">
+                                생년월일시 입력으로 10초 만에 6부 종합 리포트 확인
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => navigateTo('saju')}
+                              className="pointer-events-auto px-3.5 py-2 bg-neon hover:bg-[#f2d488] text-bg-dark text-xs font-extrabold rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                            >
+                              사주 시작
+                            </button>
+                          </div>
+                        )}
+
+                        {/* Mute Toggle when custom video */}
+                        {heroVideo.mediaUrl && !heroVideoError && heroVideo.mediaType === 'video' && (
+                          <button
+                            type="button"
+                            onClick={() => setHeroVideoMuted((prev) => !prev)}
+                            title={heroVideoMuted ? '소리 켜기' : '음소거'}
+                            aria-label={heroVideoMuted ? '소리 켜기' : '음소거'}
+                            className="absolute top-3 left-3 p-2 rounded-lg bg-[#070D19]/80 hover:bg-neon hover:text-bg-dark text-white border border-white/15 backdrop-blur-sm transition-colors cursor-pointer z-10"
+                          >
+                            {heroVideoMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
+                          </button>
+                        )}
+
+                        {/* Admin 1-Click Image/Video Swap Trigger (only shown when signed in as Admin) */}
+                        {trialStatus.isAdmin && (
+                          <button
+                            type="button"
+                            onClick={() => setIsHeroVideoModalOpen(true)}
+                            title="대표 이미지·영상 교체 (관리자 전용)"
+                            aria-label="대표 이미지·영상 교체"
+                            className="absolute top-3 right-3 px-3 py-1.5 rounded-lg bg-[#070D19]/85 hover:bg-neon hover:text-bg-dark text-white/90 border border-white/15 backdrop-blur-sm text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer z-10"
+                          >
+                            {verifiedAdminPassword ? <Edit3 size={12} /> : <ImageIcon size={12} className="text-neon" />}
+                            <span>이미지·영상 교체</span>
+                          </button>
+                        )}
+                      </div>
+
+                      {/* 1-B. Interactive Promo Quick-Action Strip (Free View / Kakao Share Card / AI Voice) */}
+                      <div className="grid grid-cols-3 gap-2">
+                        <button
+                          type="button"
+                          onClick={() => navigateTo('saju')}
+                          className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-[11px] sm:text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                            activePromoScene === 0
+                              ? 'bg-neon text-bg-dark border-neon shadow-[0_6px_18px_rgba(230,194,109,0.25)]'
+                              : 'bg-[#0B1426] hover:bg-[#111E38] text-white border-border-dark hover:border-neon/50'
+                          }`}
+                        >
+                          <Sparkles size={13} className="shrink-0" />
+                          <span className="truncate">무료로 지금 바로 보기</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setDailyFortuneTab('compat');
+                            navigateTo('daily-fortune');
+                          }}
+                          className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-[11px] sm:text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                            activePromoScene === 1
+                              ? 'bg-[#FEE500] text-[#191919] border-[#FEE500] shadow-[0_6px_18px_rgba(254,229,0,0.22)]'
+                              : 'bg-[#0B1426] hover:bg-[#111E38] text-[#FEE500] border-[#FEE500]/35 hover:border-[#FEE500]'
+                          }`}
+                        >
+                          <MessageCircle size={13} className="shrink-0" />
+                          <span className="truncate">카톡 공유 카드</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => navigateTo('tts')}
+                          className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-[11px] sm:text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                            activePromoScene === 2
+                              ? 'bg-neon text-bg-dark border-neon shadow-[0_6px_18px_rgba(230,194,109,0.25)]'
+                              : 'bg-[#0B1426] hover:bg-[#111E38] text-neon border-neon/35 hover:border-neon'
+                          }`}
+                        >
+                          <Mic2 size={13} className="shrink-0" />
+                          <span className="truncate">AI 보이스</span>
+                        </button>
+                      </div>
+
+                      {/* 2. Tarot Spotlight Editorial Card (Animated Tarot Showcase Video) */}
                       <button
                         type="button"
-                        onClick={() => setActiveId('daily-fortune')}
-                        className="px-5 py-3 bg-neon hover:bg-cyan-300 text-bg-dark font-black text-xs rounded-xl transition-all shadow-[0_0_20px_rgba(0,243,255,0.28)] flex items-center gap-2 cursor-pointer"
+                        onClick={() => navigateTo('tarot')}
+                        className="w-full bg-[#0B1426] hover:bg-[#101C35] border border-border-dark hover:border-neon/65 rounded-2xl p-3.5 sm:p-4 flex items-center gap-4 text-left transition-all group cursor-pointer"
                       >
-                        <Sun size={15} />
-                        <span>오늘의 운세 &amp; 궁합 바로 보기</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => setActiveId('saju')}
-                        className="px-5 py-3 bg-white/5 hover:bg-white/10 text-white border border-border-dark hover:border-neon/50 font-bold text-xs rounded-xl transition-all flex items-center gap-2 cursor-pointer"
-                      >
-                        <Sparkles size={15} className="text-neon" />
-                        <span>평생 정밀 사주 보기</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setUpgradeReason('voluntary');
-                          setUpgradeFeatureTitle(undefined);
-                          setSiteCheckoutInitialMode('checkout');
-                          setIsSiteCheckoutOpen(true);
-                        }}
-                        className="px-5 py-3 bg-amber-400/15 hover:bg-amber-400/25 text-amber-200 border border-amber-400/45 font-black text-xs rounded-xl transition-all flex items-center gap-2 cursor-pointer"
-                      >
-                        <CreditCard size={15} className="text-amber-300" />
-                        <span>유료 이용권 · 카드/계좌결제</span>
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setUpgradeReason(null);
-                          setUpgradeFeatureTitle(undefined);
-                          setSiteCheckoutInitialMode('lookup');
-                          setIsSiteCheckoutOpen(true);
-                        }}
-                        className="px-4 py-3 bg-white/5 hover:bg-white/10 text-text-light/80 hover:text-white border border-border-dark font-bold text-xs rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
-                      >
-                        <Search size={14} className="text-neon" />
-                        <span>결제 · 이용권 인증</span>
+                        <div className="w-32 sm:w-40 aspect-video rounded-xl overflow-hidden border border-neon/25 bg-[#070D19] shrink-0">
+                          <video
+                            src="/tarot-showcase.mp4"
+                            poster={tarotEditorialImg}
+                            autoPlay
+                            loop
+                            muted
+                            playsInline
+                            preload="metadata"
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
+                        </div>
+                        <div className="min-w-0 flex-grow space-y-1">
+                          <div className="flex items-center gap-1.5 text-[11px] font-semibold text-neon">
+                            <Layers size={12} />
+                            <span>직관 타로 · 78장 아카이브</span>
+                          </div>
+                          <h2 className="text-sm sm:text-base font-bold text-white group-hover:text-neon transition-colors truncate">
+                            오늘의 타로 카드 직접 뽑기
+                          </h2>
+                          <p className="text-xs text-text-light/65 line-clamp-2 leading-relaxed">
+                            연애·속마음·이직·금전 고민을 떠올리고 카드를 뽑아 쉬운 현대어로 바로 풀이받으세요.
+                          </p>
+                        </div>
+                        <ArrowRight size={16} className="text-neon shrink-0 group-hover:translate-x-0.5 transition-transform" />
                       </button>
                     </div>
-                    <p className="text-[11px] text-text-light/55 mt-3.5 leading-relaxed">
-                      <span className="text-emerald-300 font-bold">상시 무료:</span> 오늘의 운세 &amp; 궁합 ·{' '}
-                      <span className="text-amber-300 font-bold">무료 3회 체험 후 유료 전환:</span> 정밀 사주·작명·관상·풍수·AI 성우·문서요약·여행비서
-                      {!trialStatus.membership?.active && !savedApiKey && (
-                        <span className="text-neon font-bold ml-1.5">
-                          (현재 무료 체험 {trialStatus.freeRemaining}/{trialStatus.freeTrialLimit}회 남음)
-                        </span>
-                      )}
-                    </p>
-                  </div>
-                  <div className="relative w-36 h-36 sm:w-44 sm:h-44 flex items-center justify-center shrink-0 self-center md:self-auto">
-                    <img 
-                      src="/icon.svg" 
-                      className="w-36 h-36 sm:w-44 sm:h-44 rounded-3xl shadow-[0_0_50px_rgba(0,243,255,0.25)] border border-white/10" 
-                      alt="ANY1 AI" 
-                    />
                   </div>
                 </section>
 
-                {/* Live Video & Copy Ad Billboard */}
-                <AdBillboard mode="dashboard" />
-
                 {/* Category Filter and Quick Search Controls */}
-                <div className="px-10 py-6 border-b border-border-dark bg-white/[0.01] flex flex-col md:flex-row gap-4 items-stretch md:items-center justify-between">
-                  {/* Category Pills */}
+                <div className="px-6 sm:px-10 py-5 border-b border-border-dark bg-[#091121] flex flex-col md:flex-row gap-4 items-stretch md:items-center justify-between">
+                  {/* Category Filter Tabs */}
                   <div className="flex flex-wrap gap-2 items-center">
                     {CATEGORY_TABS.map((tab) => {
                       const count = tab.id === 'all' 
@@ -527,16 +1459,17 @@ export default function App() {
                       return (
                         <button
                           key={tab.id}
+                          type="button"
                           onClick={() => setSelectedCategory(tab.id)}
-                          className={`px-3 py-1.5 text-[10px] font-black uppercase tracking-wider rounded-sm transition-all flex items-center gap-1.5 border ${
+                          className={`px-3.5 py-2 text-xs font-semibold rounded-lg transition-colors flex items-center gap-2 border cursor-pointer whitespace-nowrap shrink-0 ${
                             isActive
-                              ? 'bg-neon text-bg-dark border-neon shadow-[0_0_12px_rgba(0,243,255,0.25)]'
-                              : 'bg-bg-dark text-text-light/50 border-border-dark hover:border-neon/40 hover:text-white'
+                              ? 'bg-neon text-bg-dark border-neon font-bold'
+                              : 'bg-[#0D172B] text-text-light/70 border-border-dark hover:border-neon/45 hover:text-white'
                           }`}
                         >
                           <span>{tab.label}</span>
-                          <span className={`text-[8px] px-1 py-0.2 rounded font-mono ${
-                            isActive ? 'bg-bg-dark text-neon' : 'bg-white/5 text-text-light/40'
+                          <span className={`text-[11px] font-mono tabular-nums ${
+                            isActive ? 'text-bg-dark/80' : 'text-text-light/45'
                           }`}>
                             {count}
                           </span>
@@ -547,18 +1480,20 @@ export default function App() {
 
                   {/* Search Bar */}
                   <div className="relative min-w-[240px] max-w-xs">
-                    <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-light/30" />
+                    <Search size={14} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-text-light/40" />
                     <input
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
-                      placeholder="기능 및 키워드 검색..."
-                      className="w-full bg-bg-dark border border-border-dark pl-9 pr-3 py-2 text-xs text-text-light placeholder:text-text-light/25 font-mono outline-none focus:border-neon rounded-sm"
+                      placeholder="사주, 타로, 음성 기능 검색..."
+                      className="w-full bg-[#070D19] border border-border-dark pl-9 pr-8 py-2 text-xs text-text-light placeholder:text-text-light/35 outline-none focus:border-neon rounded-lg"
                     />
                     {searchQuery && (
                       <button 
+                        type="button"
                         onClick={() => setSearchQuery('')}
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-[10px] text-text-light/40 hover:text-neon"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 text-xs text-text-light/45 hover:text-neon cursor-pointer"
+                        aria-label="검색어 지우기"
                       >
                         ✕
                       </button>
@@ -566,7 +1501,7 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* Grid Section */}
+                {/* Feature Cards Grid */}
                 {(() => {
                   const filtered = FEATURES.filter(feature => {
                     const matchesCat = 
@@ -589,12 +1524,13 @@ export default function App() {
                   if (filtered.length === 0) {
                     return (
                       <div className="p-16 text-center border-b border-border-dark">
-                        <p className="text-text-light/40 text-sm mb-4 font-mono">
-                          검색어 "{searchQuery}"에 해당하는 AI 기능이 없습니다.
+                        <p className="text-text-light/55 text-sm mb-4">
+                          검색어 "{searchQuery}"에 해당하는 기능이 없습니다.
                         </p>
                         <button
+                          type="button"
                           onClick={() => { setSelectedCategory('all'); setSearchQuery(''); }}
-                          className="px-4 py-2 bg-neon/10 border border-neon/30 text-neon text-xs font-bold uppercase rounded-sm hover:bg-neon hover:text-bg-dark transition-all"
+                          className="px-4 py-2 bg-neon text-bg-dark text-xs font-bold rounded-lg hover:bg-[#f2d488] transition-colors cursor-pointer"
                         >
                           전체 기능 보기
                         </button>
@@ -603,29 +1539,24 @@ export default function App() {
                   }
 
                   return (
-                    <div className="p-10 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-0 border-b border-border-dark">
-                      {filtered.map((feature, idx) => (
-                        <motion.div
-                          key={feature.id}
-                          initial={{ opacity: 0 }}
-                          animate={{ opacity: 1 }}
-                          transition={{ delay: idx * 0.015 }}
-                          className="border border-border-dark -ml-[1px] -mt-[1px]"
-                        >
+                    <div className="px-6 sm:px-10 py-8 border-b border-border-dark">
+                      <div className="max-w-7xl mx-auto grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4 sm:gap-5">
+                        {filtered.map((feature) => (
                           <FeatureCard 
+                            key={feature.id}
                             feature={feature} 
-                            onClick={(id) => setActiveId(id)} 
+                            onClick={(id) => navigateTo(id)} 
                           />
-                        </motion.div>
-                      ))}
+                        ))}
+                      </div>
                     </div>
                   );
                 })()}
 
-                {/* Footer Section */}
-                <footer className="mt-auto py-6 border-t border-border-dark flex flex-col sm:flex-row items-center justify-between gap-4 px-6 sm:px-10 text-[11px] text-text-light/40">
+                {/* Quiet Footer */}
+                <footer className="mt-auto py-6 border-t border-border-dark flex flex-col sm:flex-row items-center justify-between gap-4 px-6 sm:px-10 text-xs text-text-light/45 bg-[#060B16]">
                   <div className="flex items-center gap-3">
-                    <span className="font-semibold text-text-light/60">any1.ai</span>
+                    <span className="font-bold text-text-light/70">ANY1 AI</span>
                     <span>&copy; 2026 All rights reserved.</span>
                   </div>
                   <div className="flex flex-wrap items-center gap-4 sm:gap-6">
@@ -633,20 +1564,20 @@ export default function App() {
                       href="/privacy.html" 
                       target="_blank" 
                       rel="noopener noreferrer" 
-                      className="text-neon/80 hover:text-neon underline underline-offset-4 transition-colors"
+                      className="text-neon/85 hover:text-neon underline underline-offset-4 transition-colors"
                     >
-                      개인정보처리방침 (Privacy Policy)
+                      개인정보처리방침
                     </a>
                     <span className="text-text-light/20">|</span>
                     <span>문의: tolgate3803@gmail.com</span>
                     <span className="text-text-light/20">|</span>
-                    <span 
-                      onClick={() => setActiveId('admin-dashboard')}
-                      className="text-neon/60 font-mono text-[10px] cursor-pointer hover:text-neon transition-colors select-none"
-                      title="Admin Operations"
+                    <button
+                      type="button"
+                      onClick={() => navigateTo('admin-dashboard')}
+                      className="text-text-light/55 hover:text-neon transition-colors cursor-pointer"
                     >
-                      v1.0.0 Stable
-                    </span>
+                      관리자 콘솔
+                    </button>
                   </div>
                 </footer>
               </motion.div>
@@ -669,7 +1600,7 @@ export default function App() {
                         type="button"
                         onClick={() => {
                           setIsAdBoardUnlocked(false);
-                          setActiveId('dashboard');
+                          navigateTo('dashboard');
                         }}
                         className="px-3 py-1.5 text-[11px] font-bold text-text-light/70 hover:text-neon border border-border-dark hover:border-neon/40 rounded-lg flex items-center gap-1.5 cursor-pointer"
                       >
@@ -680,12 +1611,12 @@ export default function App() {
                     <AdBillboard
                       mode="page"
                       adminPassword={verifiedAdminPassword}
-                      onBackToDashboard={() => setActiveId('dashboard')}
+                      onBackToDashboard={() => navigateTo('dashboard')}
                     />
                   </div>
                 ) : (
                   <div className="max-w-md mx-auto my-auto p-6 w-full">
-                    <div className="bg-[#0d0f12] border border-border-dark rounded-2xl p-6 text-center space-y-4">
+                    <div className="bg-[#0B1426] border border-border-dark rounded-2xl p-6 text-center space-y-4">
                       <div className="w-12 h-12 rounded-xl bg-neon/10 border border-neon/40 flex items-center justify-center text-neon mx-auto">
                         <Lock size={20} />
                       </div>
@@ -696,7 +1627,7 @@ export default function App() {
                       <div className="flex gap-2 justify-center pt-1">
                         <button
                           type="button"
-                          onClick={() => setActiveId('dashboard')}
+                          onClick={() => navigateTo('dashboard')}
                           className="px-4 py-2 border border-border-dark text-xs font-bold text-text-light/70 hover:text-white rounded-lg cursor-pointer"
                         >
                           홈으로 돌아가기
@@ -704,7 +1635,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => handleOpenProtectedSection('ad-board')}
-                          className="px-4 py-2 bg-neon hover:bg-white text-bg-dark text-xs font-black rounded-lg cursor-pointer"
+                          className="px-4 py-2 bg-neon hover:bg-[#f2d488] text-bg-dark text-xs font-extrabold rounded-xl cursor-pointer transition-colors"
                         >
                           비밀번호 입력하기
                         </button>
@@ -721,7 +1652,36 @@ export default function App() {
                 exit={{ opacity: 0, scale: 1.01 }}
                 className="p-6 sm:p-10 flex-grow"
               >
-                <DailyFortuneView onOpenFullSaju={() => setActiveId('saju')} />
+                <DailyFortuneView
+                  onOpenFullSaju={() => navigateTo('saju')}
+                  initialTab={dailyFortuneTab}
+                />
+              </motion.div>
+            ) : activeId === 'tarot' ? (
+              <motion.div
+                key="tarot"
+                initial={{ opacity: 0, scale: 0.99 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 1.01 }}
+                className="p-6 sm:p-10 flex-grow"
+              >
+                <TarotView
+                  onBackToDashboard={() => navigateTo('dashboard')}
+                  customApiKey={trialStatus.isAdmin ? savedApiKey : ''}
+                />
+              </motion.div>
+            ) : activeId === 'saju-auto-report' ? (
+              <motion.div
+                key="saju-auto-report"
+                initial={{ opacity: 0, scale: 0.99 }}
+                animate={{ opacity: 1, scale: 1 }}
+                exit={{ opacity: 0, scale: 1.01 }}
+                className="p-6 sm:p-10 flex-grow"
+              >
+                <SajuAutoReportView
+                  onBackToDashboard={() => navigateTo('dashboard')}
+                  customApiKey={trialStatus.isAdmin ? savedApiKey : ''}
+                />
               </motion.div>
             ) : activeId === 'tester-hub' ? (
               <motion.div
@@ -742,7 +1702,7 @@ export default function App() {
                         type="button"
                         onClick={() => {
                           setIsTesterHubUnlocked(false);
-                          setActiveId('dashboard');
+                          navigateTo('dashboard');
                         }}
                         className="px-3 py-1.5 text-[11px] font-bold text-text-light/70 hover:text-neon border border-border-dark hover:border-neon/40 rounded-lg flex items-center gap-1.5 cursor-pointer"
                       >
@@ -751,13 +1711,13 @@ export default function App() {
                       </button>
                     </div>
                     <TesterMatchHub
-                      onBackToDashboard={() => setActiveId('dashboard')}
+                      onBackToDashboard={() => navigateTo('dashboard')}
                       onOpenBuildSyncGuide={() => setIsBuildSyncGuideOpen(true)}
                     />
                   </>
                 ) : (
                   <div className="max-w-md mx-auto my-auto p-6 w-full">
-                    <div className="bg-[#0d0f12] border border-border-dark rounded-2xl p-6 text-center space-y-4">
+                    <div className="bg-[#0B1426] border border-border-dark rounded-2xl p-6 text-center space-y-4">
                       <div className="w-12 h-12 rounded-xl bg-neon/10 border border-neon/40 flex items-center justify-center text-neon mx-auto">
                         <Lock size={20} />
                       </div>
@@ -768,7 +1728,7 @@ export default function App() {
                       <div className="flex gap-2 justify-center pt-1">
                         <button
                           type="button"
-                          onClick={() => setActiveId('dashboard')}
+                          onClick={() => navigateTo('dashboard')}
                           className="px-4 py-2 border border-border-dark text-xs font-bold text-text-light/70 hover:text-white rounded-lg cursor-pointer"
                         >
                           홈으로 돌아가기
@@ -776,7 +1736,7 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => handleOpenProtectedSection('tester-hub')}
-                          className="px-4 py-2 bg-neon hover:bg-white text-bg-dark text-xs font-black rounded-lg cursor-pointer"
+                          className="px-4 py-2 bg-neon hover:bg-[#f2d488] text-bg-dark text-xs font-extrabold rounded-xl cursor-pointer transition-colors"
                         >
                           비밀번호 입력하기
                         </button>
@@ -794,10 +1754,19 @@ export default function App() {
                 className="p-6 md:p-10 flex-grow"
               >
                 <AdminDashboard
-                  onBack={() => setActiveId('dashboard')}
+                  onBack={() => navigateTo('dashboard')}
                   onOpenIconGuide={() => setIsIconGuideOpen(true)}
                   onOpenBuildSync={() => setIsBuildSyncGuideOpen(true)}
                   onOpenAssets={() => setIsAssetModalOpen(true)}
+                  onOpenAiKeyModal={() => setIsAuthModalOpen(true)}
+                  onOpenTesterHub={() => {
+                    setIsTesterHubUnlocked(true);
+                    navigateTo('tester-hub');
+                  }}
+                  onOpenHeroVideo={(verifiedPass) => {
+                    if (verifiedPass) setVerifiedAdminPassword(verifiedPass);
+                    setIsHeroVideoModalOpen(true);
+                  }}
                 />
               </motion.div>
             ) : (
@@ -814,11 +1783,13 @@ export default function App() {
                     title={activeFeature.title}
                     description={activeFeature.description}
                     suggestions={activeFeature.suggestions}
-                    customApiKey={savedApiKey}
+                    customApiKey={trialStatus.isAdmin ? savedApiKey : ''}
                     onApiKeyChange={(key) => {
-                      if (key) {
-                        localStorage.setItem('any1_custom_gemini_api_key', key);
-                        setSavedApiKey(key);
+                      if (!trialStatus.isAdmin) return;
+                      const trimmed = (key || '').trim();
+                      if (trimmed && isValidGeminiKeyFormat(trimmed)) {
+                        localStorage.setItem('any1_custom_gemini_api_key', trimmed);
+                        setSavedApiKey(trimmed);
                       } else {
                         localStorage.removeItem('any1_custom_gemini_api_key');
                         setSavedApiKey('');
@@ -850,115 +1821,156 @@ export default function App() {
               initial={{ opacity: 0, scale: 0.95, y: 10 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 10 }}
-              className="relative w-full max-w-lg bg-bg-dark border border-border-dark p-6 rounded shadow-2xl z-10 font-mono"
+              className="relative w-full max-w-lg bg-[#0B1426] border border-border-dark p-6 sm:p-7 rounded-2xl shadow-2xl z-10 font-sans"
             >
-              {/* Corner Accents */}
-              <div className="absolute top-0 left-0 w-2 h-2 border-t border-l border-neon" />
-              <div className="absolute top-0 right-0 w-2 h-2 border-t border-r border-neon" />
-              <div className="absolute bottom-0 left-0 w-2 h-2 border-b border-l border-neon" />
-              <div className="absolute bottom-0 right-0 w-2 h-2 border-b border-r border-neon" />
-
               <div className="flex justify-between items-start mb-6">
                 <div>
-                  <span className="text-[10px] text-neon uppercase tracking-widest font-black flex items-center gap-1.5 mb-1">
-                    <Shield size={12} /> AI 엔진 설정
+                  <span className="text-[11px] text-neon uppercase tracking-widest font-bold flex items-center gap-1.5 mb-1">
+                    <Shield size={12} /> 관리자 전용 AI 엔진 설정
                   </span>
-                  <h3 className="text-lg font-black text-text-light tracking-wide">
-                    AI 서비스 연결 관리 (선택 사항)
+                  <h3 className="text-lg font-extrabold text-white tracking-tight">
+                    {trialStatus.isAdmin ? '서버 Gemini API 키 관리 (관리자 전용)' : '관리자 인증이 필요합니다'}
                   </h3>
                 </div>
                 <button 
                   onClick={() => setIsAuthModalOpen(false)}
-                  className="text-text-light/40 hover:text-neon transition-colors p-1"
+                  className="text-text-light/50 hover:text-neon transition-colors p-1.5 rounded-lg hover:bg-white/5 cursor-pointer"
                 >
                   <X size={18} />
                 </button>
               </div>
 
-              {/* Status Indicator */}
-              <div className="mb-6 p-4 border border-border-dark/80 bg-white/[0.01] rounded-sm text-xs space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-[10px] text-text-light/40 font-bold uppercase">현재 연결 상태:</span>
-                  {savedApiKey ? (
-                    <span className="text-[10px] px-2 py-0.5 bg-neon/15 border border-neon/30 text-neon font-black rounded-sm flex items-center gap-1">
-                      <Cpu size={10} /> 개인 키 연결됨
-                    </span>
-                  ) : (
-                    <span className="text-[10px] px-2 py-0.5 bg-lime-500/15 border border-lime-500/30 text-lime-400 font-black rounded-sm flex items-center gap-1">
-                      <CheckCircle size={10} /> 기본 AI 서비스 가동 중
-                    </span>
-                  )}
-                </div>
-                <p className="text-[11px] text-text-light/70 leading-relaxed font-sans">
-                  {savedApiKey ? (
-                    "입력하신 개인 Gemini API 키로 모든 AI 기능이 연결되어 있습니다."
-                  ) : (
-                    "별도 설정 없이도 오늘의 운세·정밀 사주·궁합·작명·성우 음성 변환 등 모든 기본 기능을 바로 이용하실 수 있습니다. 개인 Gemini API 키가 있으신 경우 아래에 선택 등록할 수 있습니다."
-                  )}
-                </p>
-              </div>
-
-              {/* Input section */}
-              <div className="space-y-4">
-                <div className="space-y-1.5">
-                  <label className="text-[10px] uppercase font-bold text-text-light/60 flex items-center justify-between">
-                    <span>Personal Gemini API Key</span>
-                    <a 
-                      href="https://aistudio.google.com/app/apikey" 
-                      target="_blank" 
-                      rel="noopener noreferrer"
-                      className="text-neon hover:underline text-[9px] lowercase tracking-normal"
-                    >
-                      Get key from Google AI Studio ↗
-                    </a>
-                  </label>
-                  <div className="relative">
-                    <input
-                      type={showKey ? 'text' : 'password'}
-                      value={inputApiKey}
-                      onChange={(e) => setInputApiKey(e.target.value)}
-                      placeholder="AIzaSy..."
-                      className="w-full bg-bg-dark border border-border-dark px-4 py-3 text-xs text-text-light placeholder:text-text-light/20 outline-none focus:border-neon font-mono rounded-sm pr-12"
-                    />
+              {!trialStatus.isAdmin ? (
+                <div className="space-y-5 font-sans">
+                  <div className="p-5 border border-amber-400/30 bg-amber-400/5 rounded-xl text-center space-y-3">
+                    <div className="w-11 h-11 rounded-xl bg-amber-400/15 border border-amber-400/40 flex items-center justify-center text-amber-300 mx-auto">
+                      <Lock size={20} />
+                    </div>
+                    <h4 className="text-sm font-black text-white">
+                      API 키 설정은 관리자만 접근할 수 있습니다
+                    </h4>
+                    <p className="text-xs text-text-light/70 leading-relaxed">
+                      일반 방문자는 개인 API 키를 등록하거나 결제를 우회할 수 없습니다. 관리자 비밀번호 인증 후 서버 AI 키를 등록하면 모든 유료·체험 이용자에게 자동으로 적용됩니다.
+                    </p>
+                  </div>
+                  <div className="flex gap-2.5">
                     <button
                       type="button"
-                      onClick={() => setShowKey(!showKey)}
-                      className="absolute right-3 top-1/2 -translate-y-1/2 text-text-light/30 hover:text-neon transition-colors"
+                      onClick={() => setIsAuthModalOpen(false)}
+                      className="flex-1 py-3 border border-border-dark text-text-light/70 hover:text-white text-xs font-bold rounded-lg cursor-pointer"
                     >
-                      {showKey ? <EyeOff size={16} /> : <Eye size={16} />}
+                      닫기
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsAuthModalOpen(false);
+                        setUpgradeReason('voluntary');
+                        setUpgradeFeatureTitle(undefined);
+                        setSiteCheckoutInitialMode('admin');
+                        setIsSiteCheckoutOpen(true);
+                      }}
+                      className="flex-1 py-3 bg-neon hover:bg-[#f2d488] text-bg-dark text-xs font-extrabold rounded-xl cursor-pointer flex items-center justify-center gap-1.5"
+                    >
+                      <Shield size={14} />
+                      <span>관리자 비밀번호 인증</span>
                     </button>
                   </div>
                 </div>
-
-                <div className="p-3.5 border border-yellow-500/15 bg-yellow-500/[0.02] text-[10.5px] text-yellow-500/75 leading-relaxed font-sans rounded-sm space-y-1">
-                  <div className="font-bold flex items-center gap-1 text-[11px] uppercase tracking-wide">
-                    <AlertCircle size={12} className="shrink-0" /> 클라이언트 사이드 보안 안내
+              ) : (
+                <>
+                  {/* Status Indicator */}
+                  <div className="mb-6 p-4 border border-border-dark bg-[#070D19] rounded-xl text-xs space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs text-text-light/55 font-bold">현재 연결 상태</span>
+                      {adminAiKeyConfigured || savedApiKey ? (
+                        <span className="text-[11px] px-2.5 py-0.5 bg-neon/15 border border-neon/30 text-neon font-bold rounded-lg flex items-center gap-1">
+                          <Cpu size={11} /> 관리자 서버 키 활성화됨 {adminAiKeyMasked ? `(${adminAiKeyMasked})` : ''}
+                        </span>
+                      ) : (
+                        <span className="text-[11px] px-2.5 py-0.5 bg-emerald-500/15 border border-emerald-500/30 text-emerald-300 font-bold rounded-lg flex items-center gap-1">
+                          <CheckCircle size={11} /> 기본 AI 서비스 가동 중
+                        </span>
+                      )}
+                    </div>
+                    <p className="text-xs text-text-light/70 leading-relaxed">
+                      관리자 계정으로 인증되었습니다. 아래에 서버용 Gemini API 키를 저장하시면 방문자 브라우저에 키를 노출하지 않고도 전체 유료·체험 고객에게 실시간 Gemini AI가 작동합니다.
+                    </p>
                   </div>
-                  <p>
-                    입력하신 개인 키는 서버의 데이터베이스에 절대 저장되거나 영구 기록되지 않습니다. 브라우저의 전용 안전 영역(<code className="bg-white/5 px-1 font-mono text-[9px]">localStorage</code>)에 암호화 보관되며, AI 서비스 호출 시에만 종단간 보안 통신망(HTTPS)을 통해 일회성으로 안전하게 연동됩니다.
-                  </p>
-                </div>
 
-                {/* Buttons */}
-                <div className="flex gap-3 pt-2">
-                  {savedApiKey && (
-                    <button
-                      type="button"
-                      onClick={handleClearKey}
-                      className="flex-1 py-3 border border-red-500/25 text-red-400 hover:bg-red-500/10 text-xs font-bold transition-all rounded-sm uppercase tracking-wider"
-                    >
-                      Clear Key
-                    </button>
-                  )}
-                  <button
-                    type="button"
-                    onClick={handleSaveKey}
-                    className="flex-1 py-3 bg-neon text-bg-dark hover:bg-white text-xs font-black transition-all rounded-sm uppercase tracking-widest"
-                  >
-                    Save & Activate
-                  </button>
-                </div>
-              </div>
+                  {/* Input section */}
+                  <div className="space-y-4">
+                    <div className="space-y-1.5">
+                      <label className="text-xs font-bold text-text-light/70 flex items-center justify-between">
+                        <span>Admin Server Gemini API Key</span>
+                        <a 
+                          href="https://aistudio.google.com/app/apikey" 
+                          target="_blank" 
+                          rel="noopener noreferrer"
+                          className="text-neon hover:underline text-[11px]"
+                        >
+                          Google AI Studio에서 키 발급 ↗
+                        </a>
+                      </label>
+                      <div className="relative">
+                        <input
+                          type={showKey ? 'text' : 'password'}
+                          value={inputApiKey}
+                          onChange={(e) => {
+                            setInputApiKey(e.target.value);
+                            if (apiKeyError) setApiKeyError('');
+                          }}
+                          placeholder="AIzaSy... (관리자 전용 서버 보관)"
+                          className="w-full bg-[#070D19] border border-border-dark px-4 py-3 text-xs text-white placeholder:text-text-light/25 outline-none focus:border-neon font-mono rounded-xl pr-12"
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowKey(!showKey)}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-text-light/35 hover:text-neon transition-colors cursor-pointer"
+                        >
+                          {showKey ? <EyeOff size={16} /> : <Eye size={16} />}
+                        </button>
+                      </div>
+                      {apiKeyError && (
+                        <div className="p-2.5 rounded-xl bg-red-500/10 border border-red-500/30 text-xs text-red-300">
+                          {apiKeyError}
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="p-3.5 border border-emerald-500/25 bg-emerald-500/[0.05] text-[11px] text-emerald-200/85 leading-relaxed rounded-xl space-y-1">
+                      <div className="font-bold flex items-center gap-1.5 text-xs">
+                        <Shield size={12} className="shrink-0" /> 관리자 전용 서버 보안 보관 안내
+                      </div>
+                      <p>
+                        저장된 키는 서버 내부 설정에만 안전하게 보관되며 일반 방문자에게 절대 노출되지 않습니다. 방문자는 전체 서비스 통합 무료 2회 체험 후 유료 이용권 결제를 통해서만 이용할 수 있습니다.
+                      </p>
+                    </div>
+
+                    {/* Buttons */}
+                    <div className="flex gap-3 pt-2">
+                      {(savedApiKey || adminAiKeyConfigured) && (
+                        <button
+                          type="button"
+                          disabled={adminAiKeySaving}
+                          onClick={handleClearKey}
+                          className="flex-1 py-3 border border-red-500/25 text-red-400 hover:bg-red-500/10 text-xs font-bold transition-all rounded-xl cursor-pointer disabled:opacity-50"
+                        >
+                          키 초기화
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        disabled={adminAiKeySaving}
+                        onClick={handleSaveKey}
+                        className="flex-1 py-3 bg-neon text-bg-dark hover:bg-[#f2d488] text-xs font-extrabold transition-all rounded-xl cursor-pointer disabled:opacity-50"
+                      >
+                        {adminAiKeySaving ? '저장 중...' : '저장하고 활성화'}
+                      </button>
+                    </div>
+                  </div>
+                </>
+              )}
             </motion.div>
           </div>
         )}
@@ -982,20 +1994,14 @@ export default function App() {
               initial={{ opacity: 0, scale: 0.95, y: 15 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 15 }}
-              className="relative w-full max-w-4xl max-h-[90vh] overflow-y-auto bg-[#080b11] border border-border-dark p-6 sm:p-8 rounded-2xl shadow-2xl z-10 custom-scrollbar my-auto"
+              className="relative w-full max-w-4xl max-h-[90vh] overflow-y-auto bg-[#0B1426] border border-border-dark p-6 sm:p-8 rounded-2xl shadow-2xl z-10 custom-scrollbar my-auto"
             >
-              {/* Corner Accents */}
-              <div className="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-neon" />
-              <div className="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-neon" />
-              <div className="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-neon" />
-              <div className="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-neon" />
-
               <div className="flex justify-between items-start mb-6 pb-4 border-b border-border-dark">
                 <div>
-                  <span className="text-[10px] text-neon uppercase tracking-widest font-black flex items-center gap-1.5 mb-1">
+                  <span className="text-[11px] text-neon uppercase tracking-widest font-bold flex items-center gap-1.5 mb-1">
                     <Shield size={12} /> Google Play Console Asset Package
                   </span>
-                  <h3 className="text-xl font-black text-white tracking-wide">
+                  <h3 className="text-xl font-extrabold text-white tracking-tight">
                     구글 플레이 스토어 필수 그래픽 에셋 다운로드 센터
                   </h3>
                 </div>
@@ -1018,6 +2024,7 @@ export default function App() {
         isOpen={isIconGuideOpen}
         onClose={() => setIsIconGuideOpen(false)}
         deferredPrompt={deferredPrompt}
+        isAdmin={Boolean(trialStatus.isAdmin)}
       />
 
       {/* Android Studio & Play Console Build Sync Guide Modal */}
@@ -1041,7 +2048,7 @@ export default function App() {
               initial={{ opacity: 0, scale: 0.95, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95, y: 12 }}
-              className="relative w-full max-w-sm bg-[#0d0f12] border border-border-dark p-6 rounded-2xl shadow-2xl z-10 space-y-5"
+              className="relative w-full max-w-sm bg-[#0B1426] border border-border-dark p-6 rounded-2xl shadow-2xl z-10 space-y-5"
             >
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-3">
@@ -1049,11 +2056,15 @@ export default function App() {
                     <Lock size={18} />
                   </div>
                   <div>
-                    <h3 className="text-sm font-black text-white">비공개 관리자 인증</h3>
+                    <h3 className="text-sm font-black text-white">
+                      {lockNeedsSetup ? '관리자 초기 비밀번호 등록' : '비공개 관리자 인증'}
+                    </h3>
                     <p className="text-[11px] text-text-light/55 mt-0.5">
-                      {pendingLockTarget === 'ad-board'
-                        ? '광고판 · 홍보 영상 관리 입장 비밀번호 입력'
-                        : '테스터 매칭 마이페이지(품앗이) 입장 비밀번호 입력'}
+                      {lockNeedsSetup
+                        ? '서버 초기화로 등록된 비밀번호가 없습니다. 사용할 새 비밀번호(6자 이상)를 등록하세요.'
+                        : pendingLockTarget === 'ad-board'
+                          ? '광고판 · 홍보 영상 관리 입장 비밀번호 입력'
+                          : '테스터 매칭 마이페이지(품앗이) 입장 비밀번호 입력'}
                     </p>
                   </div>
                 </div>
@@ -1074,8 +2085,8 @@ export default function App() {
                     autoFocus
                     value={lockPasswordInput}
                     onChange={(e) => setLockPasswordInput(e.target.value)}
-                    placeholder="관리자 비밀번호 입력"
-                    className="w-full bg-black/60 border border-border-dark focus:border-neon px-3.5 py-2.5 pr-10 text-sm text-white rounded-lg outline-none font-mono"
+                    placeholder={lockNeedsSetup ? '새 관리자 비밀번호 입력 (6자 이상)' : '관리자 비밀번호 입력'}
+                    className="w-full bg-[#070D19] border border-border-dark focus:border-neon px-3.5 py-2.5 pr-10 text-sm text-white rounded-xl outline-none font-mono"
                   />
                   <button
                     type="button"
@@ -1105,7 +2116,7 @@ export default function App() {
                   <button
                     type="submit"
                     disabled={lockAuthLoading}
-                    className="flex-1 py-2.5 bg-neon hover:bg-white text-bg-dark text-xs font-black rounded-lg transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="flex-1 py-2.5 bg-neon hover:bg-[#f2d488] text-bg-dark text-xs font-extrabold rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Unlock size={13} />
                     <span>{lockAuthLoading ? '확인 중...' : '입장하기'}</span>
@@ -1129,6 +2140,21 @@ export default function App() {
         upgradeReason={upgradeReason}
         upgradeFeatureTitle={upgradeFeatureTitle}
       />
+
+      {/* Hero Video Showcase Editor Modal */}
+      <HeroVideoModal
+        isOpen={isHeroVideoModalOpen}
+        onClose={() => setIsHeroVideoModalOpen(false)}
+        currentVideo={heroVideo}
+        initialAdminPassword={verifiedAdminPassword}
+        onSaved={(nextVideo, verifiedPass) => {
+          setHeroVideo(nextVideo);
+          setHeroVideoError(false);
+          if (verifiedPass) setVerifiedAdminPassword(verifiedPass);
+        }}
+      />
+
+      <OfflineIndicator />
     </div>
   );
 }

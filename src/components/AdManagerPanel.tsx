@@ -46,9 +46,7 @@ function extractYoutubeIdClient(url: string): string | null {
 }
 
 export default function AdManagerPanel({ adminPassword, onAdsUpdated }: AdManagerPanelProps) {
-  const [password, setPassword] = useState(
-    () => adminPassword || localStorage.getItem('any1_admin_password') || ''
-  );
+  const [password, setPassword] = useState(() => adminPassword || '');
   const [isUnlocked, setIsUnlocked] = useState(false);
   const [authError, setAuthError] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
@@ -101,7 +99,6 @@ export default function AdManagerPanel({ adminPassword, onAdsUpdated }: AdManage
       const data = await res.json();
       if (res.ok && data.success) {
         setIsUnlocked(true);
-        localStorage.setItem('any1_admin_password', passToUse);
         setAds(data.ads || []);
         notifyParent(data.ads || []);
         return true;
@@ -124,7 +121,7 @@ export default function AdManagerPanel({ adminPassword, onAdsUpdated }: AdManage
   };
 
   useEffect(() => {
-    const initialPass = adminPassword || localStorage.getItem('any1_admin_password') || '';
+    const initialPass = adminPassword || '';
     if (initialPass) {
       setPassword(initialPass);
       void loadAllAds(initialPass, true);
@@ -414,13 +411,13 @@ export default function AdManagerPanel({ adminPassword, onAdsUpdated }: AdManage
   if (!isUnlocked) {
     return (
       <div className="max-w-md mx-auto py-8 px-4">
-        <div className="bg-[#0d0f12] border border-border-dark p-6 rounded-xl space-y-5">
+        <div className="bg-[#0B1426] border border-border-dark p-6 rounded-2xl space-y-5">
           <div className="flex items-center gap-3">
             <div className="w-11 h-11 rounded-xl bg-neon/10 border border-neon/40 flex items-center justify-center text-neon shrink-0">
               <Lock size={20} />
             </div>
             <div>
-              <h3 className="text-base font-black text-white">광고판 관리자 잠금 해제</h3>
+              <h3 className="text-base font-extrabold text-white">광고판 관리자 잠금 해제</h3>
               <p className="text-xs text-text-light/60 mt-0.5">
                 아무나 광고를 바꾸지 못하도록 관리자 비밀번호 확인 후 바로 수정할 수 있습니다.
               </p>
@@ -444,12 +441,12 @@ export default function AdManagerPanel({ adminPassword, onAdsUpdated }: AdManage
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="관리자 비밀번호 입력"
-                className="w-full bg-black/50 border border-border-dark px-3.5 py-2.5 text-sm text-white rounded-lg outline-none focus:border-neon font-mono"
+                className="w-full bg-[#070D19] border border-border-dark px-3.5 py-2.5 text-sm text-white rounded-xl outline-none focus:border-neon font-mono"
               />
             </div>
 
             {authError && (
-              <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-lg text-xs text-red-300 flex items-center gap-2">
+              <div className="p-3 bg-red-500/10 border border-red-500/30 rounded-xl text-xs text-red-300 flex items-center gap-2">
                 <AlertCircle size={14} className="shrink-0" />
                 <span>{authError}</span>
               </div>
@@ -458,7 +455,7 @@ export default function AdManagerPanel({ adminPassword, onAdsUpdated }: AdManage
             <button
               type="submit"
               disabled={authLoading}
-              className="w-full py-3 bg-neon hover:bg-white text-bg-dark text-xs font-black rounded-lg transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full py-3 bg-neon hover:bg-[#f2d488] text-bg-dark text-xs font-extrabold rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               {authLoading ? (
                 <>
@@ -485,7 +482,7 @@ export default function AdManagerPanel({ adminPassword, onAdsUpdated }: AdManage
       {/* Add / Edit Ad Form */}
       <form
         onSubmit={handleSaveAd}
-        className="bg-[#0d0f12] border border-border-dark p-5 sm:p-6 rounded-xl space-y-6"
+        className="bg-[#0B1426] border border-border-dark p-5 sm:p-6 rounded-2xl space-y-6"
       >
         <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border-dark pb-4">
           <div className="flex items-center gap-3">
@@ -842,7 +839,7 @@ export default function AdManagerPanel({ adminPassword, onAdsUpdated }: AdManage
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="방문자에게 보여주고 싶은 안내 문구, 전화번호, 이벤트 내용을 자유롭게 적어주세요."
-              className="w-full bg-black/50 border border-border-dark px-3.5 py-2.5 text-xs text-white rounded-lg outline-none focus:border-neon leading-relaxed"
+              className="w-full bg-[#070D19] border border-border-dark px-3.5 py-2.5 text-xs text-white rounded-xl outline-none focus:border-neon leading-relaxed"
             />
           </div>
 
@@ -855,7 +852,7 @@ export default function AdManagerPanel({ adminPassword, onAdsUpdated }: AdManage
               value={tickerText}
               onChange={(e) => setTickerText(e.target.value)}
               placeholder="예: 오늘만 특별 할인 진행 중 · 문의 010-0000-0000"
-              className="w-full bg-black/50 border border-border-dark px-3.5 py-2.5 text-xs text-white rounded-lg outline-none focus:border-neon"
+              className="w-full bg-[#070D19] border border-border-dark px-3.5 py-2.5 text-xs text-white rounded-xl outline-none focus:border-neon"
             />
           </div>
 
@@ -868,7 +865,7 @@ export default function AdManagerPanel({ adminPassword, onAdsUpdated }: AdManage
               value={linkUrl}
               onChange={(e) => setLinkUrl(e.target.value)}
               placeholder="예: https://youtube.com/... 또는 홈페이지 주소"
-              className="w-full bg-black/50 border border-border-dark px-3.5 py-2.5 text-xs text-white rounded-lg outline-none focus:border-neon font-mono"
+              className="w-full bg-[#070D19] border border-border-dark px-3.5 py-2.5 text-xs text-white rounded-xl outline-none focus:border-neon font-mono"
             />
           </div>
 
@@ -881,7 +878,7 @@ export default function AdManagerPanel({ adminPassword, onAdsUpdated }: AdManage
               value={linkLabel}
               onChange={(e) => setLinkLabel(e.target.value)}
               placeholder="예: 자세히 보기, 상담 신청하기"
-              className="w-full bg-black/50 border border-border-dark px-3.5 py-2.5 text-xs text-white rounded-lg outline-none focus:border-neon"
+              className="w-full bg-[#070D19] border border-border-dark px-3.5 py-2.5 text-xs text-white rounded-xl outline-none focus:border-neon"
             />
           </div>
         </div>
@@ -900,7 +897,7 @@ export default function AdManagerPanel({ adminPassword, onAdsUpdated }: AdManage
           <button
             type="submit"
             disabled={saving || uploading}
-            className="px-6 py-3 bg-neon hover:bg-white text-bg-dark text-xs font-black rounded-lg transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap"
+            className="px-6 py-3 bg-neon hover:bg-[#f2d488] text-bg-dark text-xs font-extrabold rounded-xl transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap"
           >
             {saving ? (
               <>
@@ -935,15 +932,15 @@ export default function AdManagerPanel({ adminPassword, onAdsUpdated }: AdManage
       </form>
 
       {/* Registered Ads List */}
-      <div className="bg-[#0d0f12] border border-border-dark p-5 sm:p-6 rounded-xl space-y-4">
+      <div className="bg-[#0B1426] border border-border-dark p-5 sm:p-6 rounded-2xl space-y-4">
         <div className="flex items-center justify-between gap-3 border-b border-border-dark pb-3">
-          <h4 className="text-sm font-black text-white">
+          <h4 className="text-sm font-bold text-white">
             등록된 광고 목록 ({ads.length}개)
           </h4>
           <button
             type="button"
             onClick={() => void loadAllAds(password, true)}
-            className="px-3 py-1.5 text-xs font-bold text-text-light/70 hover:text-neon border border-border-dark rounded-lg flex items-center gap-1.5 cursor-pointer"
+            className="px-3 py-1.5 text-xs font-bold text-text-light/70 hover:text-neon border border-border-dark rounded-xl flex items-center gap-1.5 cursor-pointer"
           >
             <RefreshCw size={12} className={loadingAds ? 'animate-spin' : ''} />
             <span>새로고침</span>
@@ -961,8 +958,8 @@ export default function AdManagerPanel({ adminPassword, onAdsUpdated }: AdManage
                 key={item.id}
                 className={`p-4 rounded-xl border transition-colors flex flex-col md:flex-row md:items-center justify-between gap-4 ${
                   item.isActive
-                    ? 'bg-black/40 border-border-dark'
-                    : 'bg-black/20 border-border-dark/60 opacity-65'
+                    ? 'bg-[#070D19] border-border-dark'
+                    : 'bg-[#070D19]/60 border-border-dark/60 opacity-65'
                 }`}
               >
                 <div className="space-y-1.5 min-w-0 flex-1">
@@ -983,7 +980,7 @@ export default function AdManagerPanel({ adminPassword, onAdsUpdated }: AdManage
                       {item.isActive ? '노출 중' : '숨김 상태'}
                     </span>
                   </div>
-                  <div className="text-sm font-black text-white truncate">
+                  <div className="text-sm font-extrabold text-white truncate">
                     {item.title || '(제목 없음)'}
                   </div>
                   {item.description && (
@@ -994,7 +991,7 @@ export default function AdManagerPanel({ adminPassword, onAdsUpdated }: AdManage
                       href={item.linkUrl}
                       target="_blank"
                       rel="noopener noreferrer"
-                      className="inline-flex items-center gap-1 text-[11px] text-cyan-300 hover:underline font-mono truncate max-w-full"
+                      className="inline-flex items-center gap-1 text-[11px] text-neon hover:underline font-mono truncate max-w-full"
                     >
                       <ExternalLink size={11} />
                       <span className="truncate">{item.linkUrl}</span>

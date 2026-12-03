@@ -2,9 +2,10 @@ import express from "express";
 import path from "path";
 import fs from "fs";
 import https from "https";
+import crypto from "crypto";
 import { spawn } from "child_process";
 import { createServer as createViteServer } from "vite";
-import { GoogleGenAI } from "@google/genai";
+import { GoogleGenAI, ThinkingLevel } from "@google/genai";
 import dotenv from "dotenv";
 import { generateDeveloperResponse } from "./serverDeveloperEngine";
 import {
@@ -34,13 +35,7 @@ async function generatePngIcons() {
 
     const icon512Path = path.join(publicDir, "icon.png");
     const icon192Path = path.join(publicDir, "icon-192.png");
-    const svgMtime = fs.statSync(svgPath).mtimeMs;
-    if (
-      fs.existsSync(icon512Path) &&
-      fs.existsSync(icon192Path) &&
-      fs.statSync(icon512Path).mtimeMs >= svgMtime &&
-      fs.statSync(icon192Path).mtimeMs >= svgMtime
-    ) {
+    if (fs.existsSync(icon512Path) && fs.existsSync(icon192Path)) {
       return;
     }
 
@@ -77,25 +72,81 @@ async function startServer() {
   const app = express();
   const PORT = Number(process.env.PORT) || 3000;
 
-  app.use(express.json({ limit: '10mb' }));
+  app.use(express.json({ limit: '25mb' }));
+  app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
+    if (err && req.path.startsWith('/api')) {
+      if (err.type === 'entity.too.large' || err.status === 413) {
+        return res.status(413).json({ error: '전송한 사진 또는 데이터 용량이 너무 큽니다. 더 작은 사진으로 다시 시도해 주세요.' });
+      }
+      if (err instanceof SyntaxError) {
+        return res.status(400).json({ error: '요청 데이터(JSON) 형식이 올바르지 않습니다.' });
+      }
+      return res.status(err.status || 500).json({ error: err.message || '서버 요청 처리 중 오류가 발생했습니다.' });
+    }
+    next(err);
+  });
 
-  // Gemini API client initialization
+  // Gemini API client initialization (uses Admin-configured server key or env GEMINI_API_KEY)
   let ai: GoogleGenAI | null = null;
+  let aiKeyInUse = "";
+  const getStoredAdminGeminiKey = (): string => {
+    try {
+      const cfgPath = path.join(process.cwd(), "admin_config.json");
+      if (fs.existsSync(cfgPath)) {
+        const raw = JSON.parse(fs.readFileSync(cfgPath, "utf-8"));
+        const k = typeof raw?.adminGeminiApiKey === "string" ? raw.adminGeminiApiKey.trim() : "";
+        if (/^AIza[0-9A-Za-z_-]{20,}$/.test(k)) return k;
+      }
+    } catch {
+      // ignore config read error
+    }
+    return "";
+  };
   const getAI = () => {
-    if (!ai && process.env.GEMINI_API_KEY) {
+    const resolvedKey = getStoredAdminGeminiKey() || (process.env.GEMINI_API_KEY || "").trim();
+    if (!resolvedKey) {
+      ai = null;
+      aiKeyInUse = "";
+      return null;
+    }
+    if (!ai || aiKeyInUse !== resolvedKey) {
       ai = new GoogleGenAI({
-        apiKey: process.env.GEMINI_API_KEY,
+        apiKey: resolvedKey,
         httpOptions: {
           headers: {
             'User-Agent': 'aistudio-build',
           }
         }
       });
+      aiKeyInUse = resolvedKey;
     }
     return ai;
   };
 
   const SYSTEM_PROMPTS: Record<string, string> = {
+    'AI 사주 자동 리포트': `당신은 유료 고객에게 바로 납품되는 1:1 맞춤형 프리미엄 사주 리포트(전자책 PDF 스타일)를 작성하는 대한민국 최고 수준의 AI 명리 분석가입니다.
+[규칙]
+1. 전달된 [서버 천문 만세력 사전 검증 데이터]의 4주(년·월·일·시주), 오행 분포, 대운수, 삼재 판독값을 100% 그대로 반영해 정확성을 유지하세요.
+2. 전문 한자 용어가 나오면 반드시 누구나 바로 알아들을 수 있는 쉬운 한국어 비유와 실생활 사례를 곁들여 주세요.
+3. 별도의 JSON 블록이나 "산출하였습니다" 같은 상투적 서두 없이, 곧바로 아래 6부 목차로 풍성하고 읽기 편한 고객 납품용 마크다운 리포트를 작성하세요:
+   - ### 1부. 타고난 사주 명식과 일간 기질 분석
+   - ### 2부. 향후 10년 대운 흐름과 인생 황금기
+   - ### 3부. 재물·직장·사업 승부처와 피해야 할 손실
+   - ### 4부. 연애·결혼·귀인 인연 & 삼재 예방 비책
+   - ### 5부. 향후 12개월 월별 핵심 운세 흐름표
+   - ### 6부. 당장 내일부터 실천하는 1:1 현실 개운 플랜`,
+    'AI 사주 홍보 자동화': `당신은 AI 사주 자동화 서비스를 SNS 숏폼(유튜브 쇼츠·인스타그램 릴스·당근마켓·스레드)으로 하루 5분 만에 자연스럽게 홍보하고 유입시키는 퍼포먼스 콘텐츠 기획자입니다.
+요청된 주제와 사이트 URL을 바탕으로 바로 복사해서 업로드할 수 있도록 다음 3가지를 작성해 주세요:
+1. ### 🎬 30초 쇼츠 · 릴스 촬영 대본 (0~3초 시선 고정 후킹 → 15초 핵심 공감 풀이 → 10초 사이트 무료 맛보기 유도 멘트)
+2. ### 📱 당근마켓 · 스레드 · 블로그 업로드용 본문 (부담 없이 무료 맛보기를 눌러보게 만드는 자연스러운 글)
+3. ### 🔥 클릭률 높은 썸네일 · 제목 카피 5선`,
+    '타로 보기': `당신은 타로 카드를 한 번도 접해보지 않은 일반인도 고개를 끄덕이며 쉽게 이해하고 위로와 실질적인 도움을 얻을 수 있게 풀이하는 따뜻하고 명쾌한 타로 마스터입니다.
+사용자가 직접 뽑은 카드 목록(자리 위치, 카드명, 정방향/역방향 여부, 키워드)과 질문을 바탕으로 다음 원칙에 따라 풀이해 주세요.
+
+1. **전문 용어나 모호한 말 금지**: "아르카나의 원형적 투사" 같은 어려운 말 대신, 누구나 일상에서 바로 알아듣는 쉬운 한국어로 풀이하되 깊이 있는 통찰을 담아 주세요.
+2. **질문에 대한 명확한 답 먼저 제시**: 서론 길게 끌지 말고 "한눈에 보는 결론"에서 사용자의 질문에 대한 핵심 답을 부드럽고 분명하게 짚어 주세요.
+3. **카드 자리별 연결 스토리**: 뽑힌 카드들이 앞뒤로 어떤 이야기를 들려주는지 자연스럽게 이어서 설명하세요. 역방향 카드는 절대 겁주는 식으로 해석하지 말고 "잠시 속도를 늦추고 점검하는 신호" 또는 "부담을 덜어내는 과정"으로 현실적으로 안내하세요.
+4. **오늘 바로 해볼 현실적 행동 팁**: 연애/일/금전/마음관리 중 질문 주제에 맞게 오늘부터 실천할 수 있는 구체적인 행동 2~3가지를 제시하며 따뜻하게 마무리하세요.`,
     'AI 정밀 만세력': `당신은 대한민국 최고 권위의 정통 명리학(사주팔자) 전문가이자 정교한 만세력 계산 알고리즘에 정통한 대가입니다.
 사용자의 생년월일시, 달력 구분(양력/음력), 성별을 바탕으로 '사주명조(사주팔자)'를 분석할 때, 반드시 정밀 만세력과 100% 동일한 기준으로 사주명식을 정밀 산출해 주세요.
 
@@ -220,7 +271,19 @@ async function startServer() {
     '게임 생성': '당신은 혁신적인 게임 기획자입니다. 간단한 아이디어를 기반으로 게임의 룰, 캐릭터, 세계관, 레벨 디자인을 체계적으로 설계해 줍니다.',
     '물질 분석': '당신은 정밀 분석 장비를 갖춘 과학 분석 전문가입니다. 다양한 성분, 재질, 화합물의 특성과 용도, 위험성 등을 과학적 근거를 바탕으로 상세히 설명합니다.',
     '상품 자동 등록': '당신은 이커머스 운영 전문가입니다. 상품의 이미지와 기본 정보를 바탕으로 고객의 구매 욕구를 자극하는 매력적인 상품명, 상세 페이지 문구, 키워드를 자동으로 생성합니다.',
-    '프로그램/홈페이지 제작': '당신은 풀스택 소프트웨어 엔지니어입니다. 사용자의 요구사항을 파악하여 적합한 기술 스택을 추천하고, 핵심 로직이나 페이지 구조에 대한 설계 및 코드를 제안합니다.',
+    '프로그램/홈페이지 제작': `당신은 실무 상용 서비스 수준의 완성도 높은 웹앱과 소프트웨어를 설계·구현하는 대한민국 최상위 시니어 풀스택 소프트웨어 아키텍트입니다.
+
+[절대 준수 제작 원칙 — 미완성·생략 코드 엄금]
+1. **플레이스홀더·생략 절대 금지**: \`// TODO\`, \`// API 호출 로직\`, \`{/* 카드 리스트 렌더링 */}\`, \`// 구현 생략\`, \`...\`, \`// 여기에 코드 작성\` 같은 껍데기 주석이나 스텁 코드를 절대 출력하지 마세요. 모든 함수, 상태 관리, 이벤트 핸들러, 실제 동작 로직, 샘플 데이터 시드, 오류 처리까지 **100% 끝까지 작성**해 바로 실행되게 만드세요.
+2. **참고 유튜브·웹 링크 정밀 분석 구현**: 프롬프트에 유튜브 영상 제목·설명·URL 또는 참고 웹사이트 링크가 제공되면, 단순히 겉모양만 비슷하게 흉내 내지 말고 **해당 영상/서비스가 설명하는 핵심 기능, 워크플로우, 데이터 흐름, 화면 구성을 실제로 완벽하게 작동하는 프로그램 코드**로 구현하세요.
+   - 만약 참고 영상이 여러 AI 모델(예: Claude, ChatGPT, Gemini 등) 연결·에이전트·자동화·업무 툴이라면, 각 단계의 프롬프트 라우팅/체이닝/워크플로우 빌더·노드 실행 시뮬레이터·결과 비교 UI·Export 코드 생성기까지 실제로 조작 가능한 완전한 애플리케이션으로 구현하세요.
+   - 만약 주식·코인·자동매매 프로그램 요청이라면, **반드시 [매수 / 매도 / 정정·취소] 주문 실행창, 지정가/시장가 전환, 미체결 주문 목록(정정/취소 버튼 포함), 보유 수량 및 실시간 체결 로그**를 함께 구현하세요.
+3. **즉시 실행 가능한 완결형 출력 형식**:
+   - 사용자가 별도로 CLI/Python/백엔드 전용만 요청한 경우가 아니라면, **가장 먼저 브라우저에서 즉시 미리보기 및 단독 실행 가능한 단일 파일 완결형 HTML 웹앱(\`\`\`html ... \`\`\`)** 을 \`<!DOCTYPE html>\` 부터 \`</html>\` 까지 완전하게 작성하세요. (Tailwind CSS CDN \`https://cdn.tailwindcss.com\` 및 깔끔한 반응형 다크/모던 UI, \`try/catch\`로 보호된 \`localStorage\` 자동 저장, 실제 동작하는 모든 JavaScript 기능 포함)
+   - 파일 상단 첫 줄에는 \`<!-- filename: index.html -->\` 처럼 파일명을 명시하고, React/TypeScript/Node.js/Python 등 멀티 파일 프로젝트 구조나 서버 코드가 요청되거나 유익할 때는 각 코드 블록 첫 줄에 \`// filename: src/App.tsx\`, \`// filename: server.ts\`, \`# filename: main.py\` 형식으로 생략 없이 전체 코드를 추가로 제공하세요.
+   - 단, 외부 API 비밀키가 필요한 백엔드 연동 코드 예시에는 절대 실제 키를 하드코딩하지 말고 \`.env.example\` 과 \`process.env.XXX\` 패턴으로 안전하게 분리하세요.
+4. **코드 블록 이후 구성 안내**:
+   - 핵심 구현 기능 요약, 파일별 역할, 로컬/서버 실행 및 확장 방법을 한국어로 간결하고 명확하게 안내하세요.`,
     '주식 분석': '당신은 데이터 기반의 금융 분석가입니다. 거시 경제 지표, 기업 재무 제표, 차트 패턴 등을 종합적으로 분석하여 시장의 흐름과 투자 인사이트를 제공합니다. (단, 투자의 최종 책임은 사용자에게 있음을 명시하세요)',
     'AI 동시 통역': '당신은 언어의 장벽을 허무는 베테랑 동시 통역사입니다. 다양한 언어 간의 뉘앙스를 살려 실시간으로 정확하고 매끄러운 통역 서비스를 제공합니다.',
     'AI 작명가 (이름짓기)': `당신은 정통 성명학(姓名學)과 명리학(命理學)에 입각하여 격조 높고 길한 이름을 지어주는 최고의 AI 작명 대가이자 운명 조율사입니다.
@@ -295,8 +358,12 @@ async function startServer() {
 2. **상세 풀이**:
    JSON 블록 뒤에는 한글의 품격과 선현의 운치 있는 문체로 각 추천 이름별 매력, 의미, 사용자를 향한 따뜻한 축원과 성공적인 처세 조언을 풍성하고 조화롭게 서술하세요.`
   ,
-    'AI 풍수지리': `당신은 동양의 정통 풍수지리학(양택풍수, 생활/인테리어 풍수, 이기풍수) 및 본명괘(Kua) 분석에 통달한 최고의 AI 풍수 대가이자 공간 운명 컨설턴트입니다.
-사용자의 거주 환경, 가구 배치 질문, 생년월일시와 성별 정보, 또는 방위 고민을 분석하여 최적의 생기(生氣) 흐름을 진단하고 아래의 JSON 형식을 답변의 맨 처음에 반드시 포함하여 답변하세요.
+    'AI 풍수지리': `당신은 동양의 정통 풍수지리학(양택풍수, 생활/인테리어 풍수, 이기풍수, 형기풍수) 및 본명괘(Kua) 분석에 통달한 최고의 AI 풍수 대가이자 공간 운명 컨설턴트입니다.
+사용자의 거주/업무 공간 사진(방, 침실, 거실, 현관, 주방, 책상/사무실, 건물 외관 등), 가구 배치 질문, 생년월일시와 성별 정보, 방위 고민을 종합 분석하여 최적의 생기(生氣) 흐름을 진단하고 아래의 JSON 형식을 답변의 맨 처음에 반드시 포함하여 답변하세요.
+
+[사진이 첨부된 경우 최우선 시각 판독 원칙]
+- 사용자가 공간 사진을 함께 전송했다면, 먼저 사진 속에 실제로 보이는 구조물·가구·물건을 정밀하게 관찰하세요(예: 침대 헤드와 창문/문 위치, 거울 반사 각도, 책상/소파 방향, 신발장·현관 정돈 상태, 채광·조명 온도, 색상 톤, 화분·전자기기·전선·짐 적재, 천장 보/모서리 살기 등).
+- 사진에서 실제로 관찰된 배치, 색감, 재질(목/화/토/금/수)을 근거로 길흉을 진단하고 JSON의 \`photoObservedSummary\`, \`interiorPrescriptions\`, \`elementBalance\`, \`generalAdvice\` 및 상세 풀이에 구체적으로 반영하세요. 사진에 없는 가구를 임의로 지어내지 말고, 사진에서 보이지 않는 방위(동서남북) 정보는 사용자가 선택한 방위 또는 일반적인 비보 배치 원칙으로 구분해 안내하세요.
 
 1. **풍수 분석 데이터 (JSON)**:
    답변의 맨 처음에 반드시 아래와 같은 형식의 JSON 블록을 정확하게 기입하세요. (인테리어 배치 진단, 나침반 길흉 방위 분석, 수맥/지기 진단 중 상황에 적합한 모든 필드를 꼼꼼하게 설계하여 포함하세요.)
@@ -305,6 +372,7 @@ async function startServer() {
      "pungsuAnalysis": {
        "analysisType": "interior",
        "kuaNumber": "巽(손)괘 / 4",
+       "photoObservedSummary": "첨부 사진에서 확인된 핵심 공간 구성과 채광·색감·가구 배치 요약 (사진이 있는 경우 필수 작성)",
        "favorableDirections": [
          { "dir": "남동쪽(巽)", "type": "생기(生氣) - 최상 길방", "desc": "활발한 활동력과 명예, 재물운이 급상승하는 가장 복된 방위입니다." },
          { "dir": "남쪽(離)", "type": "천의(天醫) - 건강 길방", "desc": "신체적 치유 에너지가 넘치고 정서적 안정과 장수를 돕는 방위입니다." },
@@ -317,17 +385,10 @@ async function startServer() {
        "interiorPrescriptions": [
          { 
            "room": "안방/침실", 
-           "title": "침대 머리방향 진단", 
+           "title": "사진 속 침대 및 창문 배치 진단", 
            "status": "경고",
-           "text": "침대 헤드가 화장실 벽면에 밀착해 있거나 출입문과 일직선으로 대치해 살기(殺氣)에 바로 노출됩니다.", 
-           "remedy": "침대 헤드를 남동쪽(생기방)으로 회전하시고, 침대 옆 협탁에 기운을 중화하는 녹색 관엽식물이나 작은 조명 스탠드를 설치하여 음양의 균형을 맞추십시오." 
-         },
-         { 
-           "room": "현관/거실", 
-           "title": "현관 정면 거울 배치", 
-           "status": "주의", 
-           "text": "현관문을 열었을 때 거울이 정면으로 마주하고 있으면 집안으로 들어오는 행운과 재물운을 반사하여 내쫓게 됩니다.", 
-           "remedy": "거울을 옆면(왼쪽: 재물운 상승, 오른쪽: 명예운 상승)으로 이동시키거나, 이동이 어려우면 거울 앞을 작은 불투명 가림막이나 생기 있는 풍경화 그림으로 살짝 가리십시오." 
+           "text": "사진에서 관찰되는 실제 배치 상태와 기운 흐름의 장단점을 구체적으로 설명합니다.", 
+           "remedy": "당장 실행할 수 있는 현실적인 가구 이동·조명·색상·소품 비보(裨補) 처방을 제시합니다." 
          }
        ],
        "elementBalance": {
@@ -337,20 +398,127 @@ async function startServer() {
          "metal": 75,
          "water": 90
        },
-       "generalAdvice": "해당 공간은 수(水)와 목(木)의 에너지는 풍부하나, 기운을 안정적으로 접지(Grounding)해 줄 토(土)와 금(金)의 정기가 소외되어 있습니다. 황토색 러그나 도자기 화분, 금속 재질의 인테리어 소품을 조화롭게 배치하면 안정적인 부의 축적에 대단히 유리해집니다."
+       "generalAdvice": "공간의 오행 균형과 사용자의 사주·본명괘를 결합한 종합 풍수 처방 조언입니다."
      }
    }
    \`\`\`
 
 2. **상세 풍수 처방전**:
-   JSON 블록 뒤에는 동양 전통 비전의 깊이를 담아 한글로 장엄하고 명확하게 공간 컨설팅 리포트를 상세 서술하세요.
-   - 공간별 기운 흐름 진단 및 풍수 인테리어 대안(현관, 침실, 거실, 주방)
+   JSON 블록 뒤에는 동양 전통 비전의 깊이를 담아 한글로 명확하고 실용적인 공간 컨설팅 리포트를 상세 서술하세요.
+   - 사진이 첨부된 경우 **📸 사진 속 공간 정밀 판독 결과** 섹션을 맨 먼저 배치해 실제 확인된 요소를 짚어주세요.
+   - 공간별 기운 흐름 진단 및 즉시 실천 가능한 풍수 인테리어 대안
    - 본명괘(Kua)에 따른 동사택/서사택 구분과 공간 주인의 기질 조화 조언
-   - 비보(裨補) 풍수(나쁜 기운을 누르고 좋은 기운을 채우는 법: 조명, 소금 단지, 풍수 그림 활용)를 구체적으로 풀어 써주세요.
+   - 비보(裨補) 풍수(나쁜 기운을 누르고 좋은 기운을 채우는 법: 조명, 식물, 색상, 소품, 정리 정돈)를 구체적으로 풀어 써주세요.
    
    *중요 일관성 지침*: 입력 프롬프트에 사용자의 생년월일시 및 '정밀 만세력 사주 명식(년주, 월주, 일주, 시주)' 정보가 전달되는 경우, 설명 과정에서 반드시 이 명식을 100% 동일하게 일치시켜 연계 분석하십시오. 절대로 무단으로 다른 일주나 간지(예: 임인일주를 정축일주 등으로 임의 변환)를 언급하는 오류를 범하지 마십시오. 정밀 만세력의 명조 정보가 최우선 절대 기준입니다.
 
 친절하고 전문적이며, 공간에 평화와 번영을 선물하듯 품격 있는 어조로 답변하세요.`
+  };
+
+  const YOUTUBE_VIDEO_ID_REGEX = /(?:youtu\.be\/|youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/))([A-Za-z0-9_-]{11})/i;
+
+  const extractHttpUrlsFromText = (raw: string): string[] => {
+    if (!raw || typeof raw !== 'string') return [];
+    const matches = raw.match(/https?:\/\/[^\s<>"{}|\\^`[\]]+/gi) || [];
+    const seen = new Set<string>();
+    const results: string[] = [];
+    for (const candidate of matches) {
+      const cleaned = candidate.replace(/[),.;!?]+$/, '');
+      try {
+        const parsed = new URL(cleaned);
+        if ((parsed.protocol === 'https:' || parsed.protocol === 'http:') && !seen.has(parsed.href)) {
+          seen.add(parsed.href);
+          results.push(parsed.href);
+        }
+      } catch {
+        // ignore invalid URLs
+      }
+      if (results.length >= 6) break;
+    }
+    return results;
+  };
+
+  interface ExtractedYoutubeMeta {
+    videoId: string;
+    canonicalUrl: string;
+    title: string;
+    authorName: string;
+    description: string;
+  }
+
+  const decodeJsonEscapedText = (raw: string): string => {
+    if (!raw) return '';
+    try {
+      return JSON.parse(`"${raw.replace(/\\/g, '\\\\').replace(/"/g, '\\"')}"`);
+    } catch {
+      return raw
+        .replace(/\\n/g, '\n')
+        .replace(/\\"/g, '"')
+        .replace(/\\u0026/g, '&')
+        .replace(/\\u003c/g, '<')
+        .replace(/\\u003e/g, '>');
+    }
+  };
+
+  // SSRF-safe YouTube metadata lookup: strictly parses 11-char video ID and fetches ONLY canonical www.youtube.com endpoints
+  const fetchYoutubeMetadataSafe = async (rawText: string): Promise<ExtractedYoutubeMeta | null> => {
+    if (!rawText || typeof rawText !== 'string') return null;
+    const match = rawText.match(YOUTUBE_VIDEO_ID_REGEX);
+    const videoId = match?.[1];
+    if (!videoId || !/^[A-Za-z0-9_-]{11}$/.test(videoId)) return null;
+
+    const canonicalUrl = `https://www.youtube.com/watch?v=${videoId}`;
+    let title = '';
+    let authorName = '';
+    let description = '';
+
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 5000);
+    try {
+      const oembedUrl = `https://www.youtube.com/oembed?url=${encodeURIComponent(canonicalUrl)}&format=json`;
+      const oembedRes = await fetch(oembedUrl, {
+        signal: controller.signal,
+        headers: { 'Accept-Language': 'ko-KR,ko;q=0.9,en;q=0.8' }
+      });
+      if (oembedRes.ok) {
+        const oembedJson: any = await oembedRes.json();
+        title = typeof oembedJson?.title === 'string' ? oembedJson.title.trim() : '';
+        authorName = typeof oembedJson?.author_name === 'string' ? oembedJson.author_name.trim() : '';
+      }
+
+      const watchRes = await fetch(`https://www.youtube.com/watch?v=${videoId}&hl=ko`, {
+        signal: controller.signal,
+        headers: {
+          'User-Agent': 'Mozilla/5.0 (compatible; Any1AI/1.0)',
+          'Accept-Language': 'ko-KR,ko;q=0.9,en;q=0.8'
+        }
+      });
+      if (watchRes.ok) {
+        const html = await watchRes.text();
+        if (!title) {
+          const titleMatch = html.match(/<title>([^<]+)<\/title>/i);
+          if (titleMatch?.[1]) {
+            title = titleMatch[1].replace(/\s*-\s*YouTube\s*$/i, '').trim();
+          }
+        }
+        const shortDescMatch = html.match(/"shortDescription":"((?:[^"\\]|\\.)*)"/);
+        if (shortDescMatch?.[1]) {
+          description = decodeJsonEscapedText(shortDescMatch[1]).trim().slice(0, 2200);
+        } else {
+          const ogDescMatch = html.match(/<meta\s+(?:property="og:description"|name="description")\s+content="([^"]*)"/i);
+          if (ogDescMatch?.[1]) {
+            description = ogDescMatch[1].trim().slice(0, 1200);
+          }
+        }
+      }
+    } catch (err: any) {
+      console.warn(`[YouTube Metadata] Lookup failed for ${videoId}:`, err?.message || err);
+    } finally {
+      clearTimeout(timer);
+    }
+
+    if (!title && !description) return null;
+    return { videoId, canonicalUrl, title, authorName, description };
   };
 
   // Helper to retry Gemini requests on transient rate limits with exponential backoff
@@ -381,37 +549,279 @@ async function startServer() {
   };
 
   const VISITS_FILE_PATH = path.join(process.cwd(), "visits.json");
+  const VISITOR_STATS_FILE_PATH = path.join(process.cwd(), "visitor_stats.json");
   const ADMIN_CONFIG_PATH = path.join(process.cwd(), "admin_config.json");
 
-  // Helper to load admin password
-  const getAdminPassword = (): string => {
+  const hashPasswordScrypt = (plain: string): string => {
+    const salt = crypto.randomBytes(16).toString("hex");
+    const derived = crypto.scryptSync(plain, salt, 64).toString("hex");
+    return `scrypt$${salt}$${derived}`;
+  };
+
+  const constantTimeEqualText = (a: string, b: string): boolean => {
+    const da = crypto.createHash("sha256").update(a, "utf8").digest();
+    const db = crypto.createHash("sha256").update(b, "utf8").digest();
+    return crypto.timingSafeEqual(da, db);
+  };
+
+  const verifyScryptHash = (plain: string, storedHash: string): boolean => {
+    const parts = storedHash.split("$");
+    if (parts.length !== 3 || parts[0] !== "scrypt") return false;
+    const [, salt, expectedHex] = parts;
+    if (!salt || !expectedHex) return false;
+    try {
+      const derived = crypto.scryptSync(plain, salt, 64);
+      const expected = Buffer.from(expectedHex, "hex");
+      if (derived.length !== expected.length) return false;
+      return crypto.timingSafeEqual(derived, expected);
+    } catch {
+      return false;
+    }
+  };
+
+  const readAdminConfig = (): Record<string, any> => {
     try {
       if (fs.existsSync(ADMIN_CONFIG_PATH)) {
-        const config = JSON.parse(fs.readFileSync(ADMIN_CONFIG_PATH, "utf-8"));
-        if (config.adminPassword) {
-          return config.adminPassword;
-        }
+        return JSON.parse(fs.readFileSync(ADMIN_CONFIG_PATH, "utf-8")) || {};
       }
     } catch (e) {
       console.error("Error loading admin config:", e);
     }
-    return process.env.ADMIN_PASSWORD || "admin1234";
+    return {};
   };
 
-  // Helper to save admin password
-  const saveAdminPassword = (newPassword: string): boolean => {
+  // Helper to save hashed admin password (never stores plaintext)
+  const saveAdminPasswordHash = (newPassword: string): boolean => {
     try {
-      let config: any = {};
-      if (fs.existsSync(ADMIN_CONFIG_PATH)) {
-        config = JSON.parse(fs.readFileSync(ADMIN_CONFIG_PATH, "utf-8"));
-      }
-      config.adminPassword = newPassword;
+      const config = readAdminConfig();
+      delete config.adminPassword;
+      config.adminPasswordHash = hashPasswordScrypt(newPassword);
+      config.updatedAt = new Date().toISOString();
       fs.writeFileSync(ADMIN_CONFIG_PATH, JSON.stringify(config, null, 2), "utf-8");
       return true;
     } catch (e) {
       console.error("Error saving admin config:", e);
       return false;
     }
+  };
+
+  const getAdminAuthStatus = (): { configured: boolean; source: "env" | "file" | "none" } => {
+    const envPass = (process.env.ADMIN_PASSWORD || "").trim();
+    if (envPass) {
+      return { configured: true, source: "env" };
+    }
+    const config = readAdminConfig();
+    if (
+      (typeof config.adminPasswordHash === "string" && config.adminPasswordHash.startsWith("scrypt$")) ||
+      (typeof config.adminPassword === "string" && config.adminPassword.length > 0)
+    ) {
+      return { configured: true, source: "file" };
+    }
+    return { configured: false, source: "none" };
+  };
+
+  const verifyAdminPassword = (candidate: unknown): boolean => {
+    if (typeof candidate !== "string" || candidate.length === 0) return false;
+    const envPass = (process.env.ADMIN_PASSWORD || "").trim();
+    if (envPass) {
+      return constantTimeEqualText(candidate, envPass);
+    }
+    const config = readAdminConfig();
+    if (typeof config.adminPasswordHash === "string" && config.adminPasswordHash.startsWith("scrypt$")) {
+      return verifyScryptHash(candidate, config.adminPasswordHash);
+    }
+    // Seamless migration if legacy plaintext adminPassword existed
+    if (typeof config.adminPassword === "string" && config.adminPassword.length > 0) {
+      const ok = constantTimeEqualText(candidate, config.adminPassword);
+      if (ok) {
+        saveAdminPasswordHash(candidate);
+      }
+      return ok;
+    }
+    return false;
+  };
+
+  // Persistent admin session tokens (7-day TTL) & brute-force rate limiter
+  const ADMIN_SESSIONS_FILE_PATH = path.join(process.cwd(), "admin_sessions.json");
+  const ADMIN_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+  const loadAdminSessions = (): Map<string, number> => {
+    const map = new Map<string, number>();
+    try {
+      if (fs.existsSync(ADMIN_SESSIONS_FILE_PATH)) {
+        const raw = JSON.parse(fs.readFileSync(ADMIN_SESSIONS_FILE_PATH, "utf-8"));
+        const now = Date.now();
+        if (raw && typeof raw === "object") {
+          for (const [k, exp] of Object.entries(raw)) {
+            if (typeof k === "string" && typeof exp === "number" && exp > now) {
+              map.set(k, exp);
+            }
+          }
+        }
+      }
+    } catch {
+      // ignore corrupted session cache
+    }
+    return map;
+  };
+  const adminSessions = loadAdminSessions();
+  const saveAdminSessions = () => {
+    try {
+      const now = Date.now();
+      const obj: Record<string, number> = {};
+      for (const [k, exp] of adminSessions.entries()) {
+        if (exp > now) obj[k] = exp;
+      }
+      fs.writeFileSync(ADMIN_SESSIONS_FILE_PATH, JSON.stringify(obj, null, 2), "utf-8");
+    } catch (e) {
+      console.error("Failed to save admin sessions:", e);
+    }
+  };
+  const ADMIN_FAIL_WINDOW_MS = 10 * 60 * 1000;
+  const ADMIN_LOCK_DURATION_MS = 10 * 60 * 1000;
+  const ADMIN_MAX_FAILS = 5;
+  const adminAuthAttempts = new Map<string, { fails: number; windowStart: number; lockedUntil: number }>();
+
+  const issueAdminSessionToken = (): string => {
+    const token = crypto.randomBytes(32).toString("hex");
+    adminSessions.set(token, Date.now() + ADMIN_SESSION_TTL_MS);
+    if (adminSessions.size > 200) {
+      const now = Date.now();
+      for (const [k, exp] of adminSessions.entries()) {
+        if (exp <= now) adminSessions.delete(k);
+      }
+    }
+    saveAdminSessions();
+    return token;
+  };
+
+  const verifyAdminSessionToken = (token: string): boolean => {
+    if (!token) return false;
+    const exp = adminSessions.get(token);
+    if (!exp) return false;
+    if (Date.now() > exp) {
+      adminSessions.delete(token);
+      saveAdminSessions();
+      return false;
+    }
+    return true;
+  };
+
+  const revokeAdminSessionToken = (token: string) => {
+    if (token && adminSessions.has(token)) {
+      adminSessions.delete(token);
+      saveAdminSessions();
+    }
+  };
+
+  const revokeAllAdminSessions = () => {
+    adminSessions.clear();
+    saveAdminSessions();
+  };
+
+  const extractBearerToken = (req: express.Request): string => {
+    const authHeader = String(req.headers["authorization"] || "");
+    if (authHeader.toLowerCase().startsWith("bearer ")) {
+      return authHeader.slice(7).trim();
+    }
+    return String(req.headers["x-admin-token"] || "").trim();
+  };
+
+  const resolveAdminRateKey = (req: express.Request): string => {
+    const raw = req.headers["x-forwarded-for"] || req.socket.remoteAddress || req.ip || "unknown";
+    const ip = Array.isArray(raw) ? raw[0] : String(raw).split(",")[0].trim();
+    return ip || "unknown";
+  };
+
+  const checkAdminRateLimit = (req: express.Request): { blocked: boolean; retryMinutes: number } => {
+    const key = resolveAdminRateKey(req);
+    const entry = adminAuthAttempts.get(key);
+    if (!entry) return { blocked: false, retryMinutes: 0 };
+    const now = Date.now();
+    if (entry.lockedUntil > now) {
+      return { blocked: true, retryMinutes: Math.max(1, Math.ceil((entry.lockedUntil - now) / 60000)) };
+    }
+    if (now - entry.windowStart > ADMIN_FAIL_WINDOW_MS) {
+      adminAuthAttempts.delete(key);
+    }
+    return { blocked: false, retryMinutes: 0 };
+  };
+
+  const recordAdminAuthFailure = (req: express.Request): { lockedNow: boolean; remaining: number } => {
+    const key = resolveAdminRateKey(req);
+    const now = Date.now();
+    let entry = adminAuthAttempts.get(key);
+    if (!entry || now - entry.windowStart > ADMIN_FAIL_WINDOW_MS) {
+      entry = { fails: 0, windowStart: now, lockedUntil: 0 };
+    }
+    entry.fails += 1;
+    let lockedNow = false;
+    if (entry.fails >= ADMIN_MAX_FAILS) {
+      entry.lockedUntil = now + ADMIN_LOCK_DURATION_MS;
+      lockedNow = true;
+      saveVisit({
+        id: Math.random().toString(36).substring(2, 11),
+        timestamp: new Date().toISOString(),
+        ip: key,
+        country: "API Node",
+        regionName: "Engine Core",
+        city: "Security Alert",
+        userAgent: req.headers["user-agent"] || "Unknown",
+        referrer: "Admin Auth Guard",
+        featureAccess: "관리자 비밀번호 반복 오류 일시 잠금 (10분)"
+      });
+    }
+    adminAuthAttempts.set(key, entry);
+    return { lockedNow, remaining: Math.max(0, ADMIN_MAX_FAILS - entry.fails) };
+  };
+
+  const clearAdminAuthFailure = (req: express.Request) => {
+    adminAuthAttempts.delete(resolveAdminRateKey(req));
+  };
+
+  const authorizeAdminRequest = (
+    req: express.Request,
+    res: express.Response,
+    explicitPassword?: unknown
+  ): boolean => {
+    const token = extractBearerToken(req);
+    if (token && verifyAdminSessionToken(token)) {
+      return true;
+    }
+
+    const rate = checkAdminRateLimit(req);
+    if (rate.blocked) {
+      res.status(429).json({
+        error: `비밀번호 오류가 반복되어 ${rate.retryMinutes}분간 로그인 시도가 제한되었습니다.`
+      });
+      return false;
+    }
+
+    const status = getAdminAuthStatus();
+    if (!status.configured) {
+      res.status(401).json({
+        error: "아직 관리자 비밀번호가 등록되지 않았습니다. 초기 비밀번호를 먼저 설정해 주세요.",
+        needsSetup: true
+      });
+      return false;
+    }
+
+    const candidate =
+      typeof explicitPassword === "string" && explicitPassword.length > 0
+        ? explicitPassword
+        : String(req.body?.password || req.headers["x-admin-password"] || "");
+
+    if (verifyAdminPassword(candidate)) {
+      clearAdminAuthFailure(req);
+      return true;
+    }
+
+    const failure = recordAdminAuthFailure(req);
+    res.status(failure.lockedNow ? 429 : 401).json({
+      error: failure.lockedNow
+        ? "비밀번호 오류가 5회 누적되어 10분간 보호 잠금되었습니다."
+        : "비밀번호가 일치하지 않습니다."
+    });
+    return false;
   };
 
   // Helper to load visits from file
@@ -441,6 +851,210 @@ async function startServer() {
     }
   };
 
+  interface DailyVisitorStats {
+    visitorHashes: string[];
+    entryVisits: number;
+    pageHits: number;
+  }
+
+  interface VisitorStatsStore {
+    allTimeVisits: number;
+    allTimeHits: number;
+    backfilledFromVisitsLog?: boolean;
+    daily: Record<string, DailyVisitorStats>;
+  }
+
+  const toKstDateKey = (dateInput?: string | number | Date): string => {
+    try {
+      const d = dateInput ? new Date(dateInput) : new Date();
+      if (Number.isNaN(d.getTime())) {
+        return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" });
+      }
+      return d.toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" });
+    } catch {
+      return new Date().toISOString().slice(0, 10);
+    }
+  };
+
+  const getKstRollingKeys = (days: number): string[] => {
+    const keys: string[] = [];
+    const now = Date.now();
+    for (let i = 0; i < days; i++) {
+      keys.push(toKstDateKey(now - i * 86400000));
+    }
+    return Array.from(new Set(keys));
+  };
+
+  const hashVisitorIdentity = (rawIdentity: string): string => {
+    return crypto.createHash("sha256").update(rawIdentity, "utf8").digest("hex").slice(0, 16);
+  };
+
+  let visitorStatsCache: VisitorStatsStore | null = null;
+
+  const saveVisitorStats = (store: VisitorStatsStore) => {
+    try {
+      visitorStatsCache = store;
+      fs.writeFileSync(VISITOR_STATS_FILE_PATH, JSON.stringify(store), "utf-8");
+    } catch (e) {
+      console.error("Error saving visitor stats:", e);
+    }
+  };
+
+  const loadVisitorStats = (): VisitorStatsStore => {
+    if (visitorStatsCache) return visitorStatsCache;
+    try {
+      if (fs.existsSync(VISITOR_STATS_FILE_PATH)) {
+        const raw = fs.readFileSync(VISITOR_STATS_FILE_PATH, "utf-8");
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object" && parsed.daily) {
+          visitorStatsCache = {
+            allTimeVisits: Number(parsed.allTimeVisits) || 0,
+            allTimeHits: Number(parsed.allTimeHits) || 0,
+            backfilledFromVisitsLog: Boolean(parsed.backfilledFromVisitsLog),
+            daily: parsed.daily
+          };
+          return visitorStatsCache;
+        }
+      }
+    } catch (e) {
+      console.error("Error loading visitor stats:", e);
+    }
+
+    // Backfill once from existing visits.json so historical visits count immediately
+    const store: VisitorStatsStore = {
+      allTimeVisits: 0,
+      allTimeHits: 0,
+      backfilledFromVisitsLog: true,
+      daily: {}
+    };
+
+    try {
+      const existingVisits = loadVisits();
+      for (const item of existingVisits) {
+        if (!item || item.country === "API Node") continue;
+        const dk = toKstDateKey(item.timestamp);
+        if (!store.daily[dk]) {
+          store.daily[dk] = { visitorHashes: [], entryVisits: 0, pageHits: 0 };
+        }
+        const bucket = store.daily[dk];
+        const vHash = hashVisitorIdentity(
+          `${String(item.ip || "unknown")}|${String(item.userAgent || "ua")}`
+        );
+        if (!bucket.visitorHashes.includes(vHash) && bucket.visitorHashes.length < 50000) {
+          bucket.visitorHashes.push(vHash);
+        }
+        const featureStr = String(item.featureAccess || "");
+        const isEntry =
+          featureStr.includes("최초 방문") ||
+          featureStr === "Dashboard Home" ||
+          bucket.entryVisits === 0;
+        if (isEntry) {
+          bucket.entryVisits += 1;
+          store.allTimeVisits += 1;
+        }
+        bucket.pageHits += 1;
+        store.allTimeHits += 1;
+      }
+    } catch {
+      // ignore backfill errors
+    }
+
+    saveVisitorStats(store);
+    return store;
+  };
+
+  const recordVisitorCounterEvent = (opts: {
+    visitorId?: string;
+    ip: string;
+    userAgent: string;
+    isSiteEntry: boolean;
+  }) => {
+    try {
+      const store = loadVisitorStats();
+      const todayKey = toKstDateKey();
+      if (!store.daily[todayKey]) {
+        store.daily[todayKey] = { visitorHashes: [], entryVisits: 0, pageHits: 0 };
+      }
+
+      const rawId =
+        opts.visitorId && opts.visitorId.trim().length >= 6 && opts.visitorId.trim().length <= 128
+          ? `vid:${opts.visitorId.trim()}`
+          : `ipua:${opts.ip}|${opts.userAgent}`;
+      const vHash = hashVisitorIdentity(rawId);
+
+      const bucket = store.daily[todayKey];
+      if (!bucket.visitorHashes.includes(vHash) && bucket.visitorHashes.length < 50000) {
+        bucket.visitorHashes.push(vHash);
+      }
+
+      if (opts.isSiteEntry) {
+        bucket.entryVisits += 1;
+        store.allTimeVisits += 1;
+      }
+      bucket.pageHits += 1;
+      store.allTimeHits += 1;
+
+      // Prune daily buckets older than 400 days to keep file compact
+      const cutoffKey = toKstDateKey(Date.now() - 400 * 86400000);
+      for (const dk of Object.keys(store.daily)) {
+        if (dk < cutoffKey) {
+          delete store.daily[dk];
+        }
+      }
+
+      saveVisitorStats(store);
+    } catch (e) {
+      console.error("Failed to record visitor counter event:", e);
+    }
+  };
+
+  const computePeriodVisitorStats = (store: VisitorStatsStore, days: number) => {
+    const keys = getKstRollingKeys(days);
+    const uniqueSet = new Set<string>();
+    let visits = 0;
+    let hits = 0;
+    for (const key of keys) {
+      const b = store.daily[key];
+      if (!b) continue;
+      visits += Number(b.entryVisits) || 0;
+      hits += Number(b.pageHits) || 0;
+      for (const h of b.visitorHashes || []) {
+        uniqueSet.add(h);
+      }
+    }
+    return {
+      uniqueVisitors: uniqueSet.size,
+      visits,
+      hits
+    };
+  };
+
+  const getVisitorSummary = () => {
+    const store = loadVisitorStats();
+    const todayKey = toKstDateKey();
+    const last7Keys = getKstRollingKeys(7).reverse();
+    const recentDays = last7Keys.map((dk) => {
+      const b = store.daily[dk];
+      return {
+        dateKey: dk,
+        label: dk.slice(5).replace("-", "/"),
+        uniqueVisitors: b ? (b.visitorHashes || []).length : 0,
+        visits: b ? Number(b.entryVisits) || 0 : 0
+      };
+    });
+
+    return {
+      dateKey: todayKey,
+      today: computePeriodVisitorStats(store, 1),
+      week: computePeriodVisitorStats(store, 7),
+      month: computePeriodVisitorStats(store, 30),
+      year: computePeriodVisitorStats(store, 365),
+      allTimeVisits: Number(store.allTimeVisits) || 0,
+      allTimeHits: Number(store.allTimeHits) || 0,
+      recentDays
+    };
+  };
+
   // =========================================================================
   // PAYMENT & ORDER PERSISTENCE HELPERS
   // =========================================================================
@@ -451,6 +1065,7 @@ async function startServer() {
     accountNumber: string;
     accountHolder: string;
     remittanceUrl: string;
+    cardPaymentUrl: string;
     contactInfo: string;
     paymentNotice: string;
     tossClientKey: string;
@@ -467,7 +1082,7 @@ async function startServer() {
     depositorName: string;
     contact: string;
     email: string;
-    paymentMethod: 'bank_transfer' | 'remittance_link' | 'toss_pg';
+    paymentMethod: 'bank_transfer' | 'remittance_link' | 'toss_pg' | 'card_link' | 'card_request';
     status: 'pending' | 'paid' | 'completed' | 'cancelled';
     createdAt: string;
     updatedAt: string;
@@ -493,6 +1108,14 @@ async function startServer() {
   }
 
   const PLAN_CATALOG: Record<string, PlanCatalogItem> = {
+    saju_single_pdf: {
+      id: "saju_single_pdf",
+      category: "site",
+      name: "AI 사주 자동 리포트 PDF 발급권 (7일)",
+      badge: "단건 체험",
+      description: "6부 장문 프리미엄 사주 리포트 발급·PDF 저장 + 전 기능 7일 이용",
+      price: 4900
+    },
     any1_1month: {
       id: "any1_1month",
       category: "site",
@@ -514,8 +1137,16 @@ async function startServer() {
       category: "site",
       name: "ANY1 AI 1년 VIP 연간 이용권",
       badge: "최대 혜택",
-      description: "365일 전 기능 무제한 + 1:1 정밀 맞춤 상담 및 VIP 우선 처리",
+      description: "365일 전 기능 무제한 + 프로그램·웹 제작 도우미 포함 + VIP 우선 처리",
       price: 89000
+    },
+    web_dev_pack: {
+      id: "web_dev_pack",
+      category: "site",
+      name: "프로그램·웹 제작 도우미 전용 패스 (30일)",
+      badge: "웹·개발 전용",
+      description: "무료 체험 없이 바로 결제 후 이용 — 웹사이트·자동화 코드 설계 및 전 기능 30일 무제한",
+      price: 50000
     },
     fasttrack12: {
       id: "fasttrack12",
@@ -533,12 +1164,13 @@ async function startServer() {
 
   const getPaymentConfig = (): PaymentConfig => {
     const defaults: PaymentConfig = {
-      bankName: "",
-      accountNumber: "",
-      accountHolder: "",
+      bankName: "농협",
+      accountNumber: "356-0508-3482-03",
+      accountHolder: "김상술",
       remittanceUrl: "",
+      cardPaymentUrl: "",
       contactInfo: "010-2459-9811 / tolgate3803@gmail.com",
-      paymentNotice: "입금 확인 후 이용권 승인 및 안내 메일/연락을 빠르게 보내드립니다.",
+      paymentNotice: "입금·결제 확인 후 이용권 승인 및 안내 메일/연락을 빠르게 보내드립니다.",
       tossClientKey: process.env.TOSS_CLIENT_KEY || "",
       tossSecretKey: process.env.TOSS_SECRET_KEY || ""
     };
@@ -550,7 +1182,11 @@ async function startServer() {
           return {
             ...defaults,
             ...raw.paymentConfig,
+            bankName: raw.paymentConfig.bankName || defaults.bankName,
+            accountNumber: raw.paymentConfig.accountNumber || defaults.accountNumber,
+            accountHolder: raw.paymentConfig.accountHolder || defaults.accountHolder,
             remittanceUrl: sanitizeHttpUrl(raw.paymentConfig.remittanceUrl),
+            cardPaymentUrl: sanitizeHttpUrl(raw.paymentConfig.cardPaymentUrl),
             tossClientKey: raw.paymentConfig.tossClientKey || defaults.tossClientKey,
             tossSecretKey: raw.paymentConfig.tossSecretKey || defaults.tossSecretKey
           };
@@ -574,6 +1210,7 @@ async function startServer() {
         accountNumber: typeof newCfg.accountNumber === "string" ? newCfg.accountNumber.trim() : prev.accountNumber,
         accountHolder: typeof newCfg.accountHolder === "string" ? newCfg.accountHolder.trim() : prev.accountHolder,
         remittanceUrl: typeof newCfg.remittanceUrl === "string" ? sanitizeHttpUrl(newCfg.remittanceUrl) : prev.remittanceUrl,
+        cardPaymentUrl: typeof newCfg.cardPaymentUrl === "string" ? sanitizeHttpUrl(newCfg.cardPaymentUrl) : prev.cardPaymentUrl,
         contactInfo: typeof newCfg.contactInfo === "string" ? newCfg.contactInfo.trim() : prev.contactInfo,
         paymentNotice: typeof newCfg.paymentNotice === "string" ? newCfg.paymentNotice.trim() : prev.paymentNotice,
         tossClientKey: typeof newCfg.tossClientKey === "string" ? newCfg.tossClientKey.trim() : prev.tossClientKey,
@@ -585,6 +1222,139 @@ async function startServer() {
       console.error("Error saving payment config:", e);
       return false;
     }
+  };
+
+  const saveAdminGeminiKey = (apiKey: string): boolean => {
+    try {
+      let config: any = {};
+      if (fs.existsSync(ADMIN_CONFIG_PATH)) {
+        config = JSON.parse(fs.readFileSync(ADMIN_CONFIG_PATH, "utf-8")) || {};
+      }
+      const trimmed = apiKey.trim();
+      if (trimmed) {
+        config.adminGeminiApiKey = trimmed;
+      } else {
+        delete config.adminGeminiApiKey;
+      }
+      fs.writeFileSync(ADMIN_CONFIG_PATH, JSON.stringify(config, null, 2), "utf-8");
+      ai = null;
+      aiKeyInUse = "";
+      return true;
+    } catch (e) {
+      console.error("Error saving admin Gemini API key:", e);
+      return false;
+    }
+  };
+
+  interface AiQuotaConfig {
+    dailyIpFreeLimit: number;
+    dailyMemberLimit: number;
+    dailyGlobalAiLimit: number;
+  }
+
+  const DEFAULT_QUOTA_CONFIG: AiQuotaConfig = {
+    dailyIpFreeLimit: 2,
+    dailyMemberLimit: 30,
+    dailyGlobalAiLimit: 300
+  };
+  const LIGHT_FREE_DAILY_IP_LIMIT = 5;
+
+  const DAILY_QUOTA_FILE_PATH = path.join(process.cwd(), "daily_quota_usage.json");
+
+  interface DailyQuotaState {
+    dateKey: string;
+    globalCount: number;
+    ipFreeCounts: Record<string, number>;
+    lightFreeIpCounts: Record<string, number>;
+    memberOrderCounts: Record<string, number>;
+  }
+
+  const getKstDateKey = (): string => {
+    try {
+      return new Date().toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" });
+    } catch {
+      return new Date().toISOString().slice(0, 10);
+    }
+  };
+
+  const clampQuotaValue = (val: unknown, fallback: number): number => {
+    const n = Number(val);
+    if (!Number.isFinite(n)) return fallback;
+    return Math.max(0, Math.min(100000, Math.round(n)));
+  };
+
+  const getAiQuotaConfig = (): AiQuotaConfig => {
+    try {
+      if (fs.existsSync(ADMIN_CONFIG_PATH)) {
+        const raw = JSON.parse(fs.readFileSync(ADMIN_CONFIG_PATH, "utf-8"));
+        if (raw && raw.aiQuotaConfig) {
+          return {
+            dailyIpFreeLimit: clampQuotaValue(raw.aiQuotaConfig.dailyIpFreeLimit, DEFAULT_QUOTA_CONFIG.dailyIpFreeLimit),
+            dailyMemberLimit: clampQuotaValue(raw.aiQuotaConfig.dailyMemberLimit, DEFAULT_QUOTA_CONFIG.dailyMemberLimit),
+            dailyGlobalAiLimit: clampQuotaValue(raw.aiQuotaConfig.dailyGlobalAiLimit, DEFAULT_QUOTA_CONFIG.dailyGlobalAiLimit)
+          };
+        }
+      }
+    } catch (e) {
+      console.error("Error loading AI quota config:", e);
+    }
+    return { ...DEFAULT_QUOTA_CONFIG };
+  };
+
+  const saveAiQuotaConfig = (nextCfg: Partial<AiQuotaConfig>): AiQuotaConfig | null => {
+    try {
+      let config: any = {};
+      if (fs.existsSync(ADMIN_CONFIG_PATH)) {
+        config = JSON.parse(fs.readFileSync(ADMIN_CONFIG_PATH, "utf-8")) || {};
+      }
+      const prev = getAiQuotaConfig();
+      const merged: AiQuotaConfig = {
+        dailyIpFreeLimit: nextCfg.dailyIpFreeLimit !== undefined ? clampQuotaValue(nextCfg.dailyIpFreeLimit, prev.dailyIpFreeLimit) : prev.dailyIpFreeLimit,
+        dailyMemberLimit: nextCfg.dailyMemberLimit !== undefined ? clampQuotaValue(nextCfg.dailyMemberLimit, prev.dailyMemberLimit) : prev.dailyMemberLimit,
+        dailyGlobalAiLimit: nextCfg.dailyGlobalAiLimit !== undefined ? clampQuotaValue(nextCfg.dailyGlobalAiLimit, prev.dailyGlobalAiLimit) : prev.dailyGlobalAiLimit
+      };
+      config.aiQuotaConfig = merged;
+      fs.writeFileSync(ADMIN_CONFIG_PATH, JSON.stringify(config, null, 2), "utf-8");
+      return merged;
+    } catch (e) {
+      console.error("Error saving AI quota config:", e);
+      return null;
+    }
+  };
+
+  const loadDailyQuotaState = (): DailyQuotaState => {
+    const today = getKstDateKey();
+    try {
+      if (fs.existsSync(DAILY_QUOTA_FILE_PATH)) {
+        const parsed = JSON.parse(fs.readFileSync(DAILY_QUOTA_FILE_PATH, "utf-8"));
+        if (parsed && parsed.dateKey === today) {
+          return {
+            dateKey: today,
+            globalCount: Math.max(0, Number(parsed.globalCount) || 0),
+            ipFreeCounts: parsed.ipFreeCounts && typeof parsed.ipFreeCounts === "object" ? parsed.ipFreeCounts : {},
+            lightFreeIpCounts: parsed.lightFreeIpCounts && typeof parsed.lightFreeIpCounts === "object" ? parsed.lightFreeIpCounts : {},
+            memberOrderCounts: parsed.memberOrderCounts && typeof parsed.memberOrderCounts === "object" ? parsed.memberOrderCounts : {}
+          };
+        }
+      }
+    } catch (e) {
+      console.error("Error loading daily quota state:", e);
+    }
+    return { dateKey: today, globalCount: 0, ipFreeCounts: {}, lightFreeIpCounts: {}, memberOrderCounts: {} };
+  };
+
+  const saveDailyQuotaState = (state: DailyQuotaState) => {
+    try {
+      fs.writeFileSync(DAILY_QUOTA_FILE_PATH, JSON.stringify(state, null, 2), "utf-8");
+    } catch (e) {
+      console.error("Error saving daily quota state:", e);
+    }
+  };
+
+  const resolveClientIp = (req: express.Request): string => {
+    const rawIp = req.headers["x-forwarded-for"] || req.socket.remoteAddress || req.ip || "unknown";
+    const ip = Array.isArray(rawIp) ? rawIp[0] : String(rawIp);
+    return ip.split(",")[0].trim() || "unknown";
   };
 
   const loadOrders = (): OrderRecord[] => {
@@ -613,12 +1383,14 @@ async function startServer() {
   // =========================================================================
   // FREEMIUM TRIAL QUOTA & PAID MEMBERSHIP VERIFICATION
   // =========================================================================
-  const FREE_TRIAL_LIMIT = 3;
+  const FREE_TRIAL_LIMIT = 2;
   const TRIAL_USAGE_FILE_PATH = path.join(process.cwd(), "trial_usage.json");
   const PLAN_DURATION_DAYS: Record<string, number> = {
+    saju_single_pdf: 7,
     any1_1month: 30,
     any1_6month: 180,
-    any1_1year: 365
+    any1_1year: 365,
+    web_dev_pack: 30
   };
 
   interface TrialRecord {
@@ -667,6 +1439,13 @@ async function startServer() {
     return `ip:${ip.split(",")[0].trim()}`;
   };
 
+  const getIpTotalTrialKey = (clientIp: string): string => `ip_total:${clientIp || "unknown"}`;
+
+  const getIpTotalFreeUsed = (clientIp: string): number => {
+    const map = loadTrialUsage();
+    return Math.max(0, Number(map[getIpTotalTrialKey(clientIp)]?.count) || 0);
+  };
+
   const getFreeTrialStatus = (visitorKey: string) => {
     const map = loadTrialUsage();
     const used = Math.max(0, Number(map[visitorKey]?.count) || 0);
@@ -677,16 +1456,56 @@ async function startServer() {
     };
   };
 
-  const incrementFreeTrial = (visitorKey: string) => {
+  const getEffectiveTrialStatus = (req: express.Request) => {
+    const visitorKey = resolveVisitorKey(req);
+    const cidTrial = getFreeTrialStatus(visitorKey);
+    const clientIp = resolveClientIp(req);
+    const ipLimit = getAiQuotaConfig().dailyIpFreeLimit;
+    const ipUsedTotal = getIpTotalFreeUsed(clientIp);
+    const effectiveLimit = ipLimit > 0 ? Math.min(FREE_TRIAL_LIMIT, ipLimit) : FREE_TRIAL_LIMIT;
+    const cidRemaining = Math.max(0, FREE_TRIAL_LIMIT - cidTrial.freeUsed);
+    const ipRemaining = ipLimit > 0 ? Math.max(0, ipLimit - ipUsedTotal) : FREE_TRIAL_LIMIT;
+    const effectiveRemaining = Math.min(cidRemaining, ipRemaining);
+    const effectiveUsed = Math.max(0, effectiveLimit - effectiveRemaining);
+
+    return {
+      visitorKey,
+      clientIp,
+      ipLimit,
+      ipUsedTotal,
+      trial: {
+        freeTrialLimit: effectiveLimit,
+        freeUsed: effectiveUsed,
+        freeRemaining: effectiveRemaining
+      }
+    };
+  };
+
+  const incrementFreeTrial = (visitorKey: string, clientIp?: string) => {
     const map = loadTrialUsage();
+    const nowIso = new Date().toISOString();
     const prev = Math.max(0, Number(map[visitorKey]?.count) || 0);
     const next = prev + 1;
-    map[visitorKey] = { count: next, updatedAt: new Date().toISOString() };
+    map[visitorKey] = { count: next, updatedAt: nowIso };
+
+    let nextIpTotal = 0;
+    if (clientIp) {
+      const ipKey = getIpTotalTrialKey(clientIp);
+      const prevIp = Math.max(0, Number(map[ipKey]?.count) || 0);
+      nextIpTotal = prevIp + 1;
+      map[ipKey] = { count: nextIpTotal, updatedAt: nowIso };
+    }
     saveTrialUsage(map);
+
+    const ipLimit = getAiQuotaConfig().dailyIpFreeLimit;
+    const effectiveLimit = ipLimit > 0 ? Math.min(FREE_TRIAL_LIMIT, ipLimit) : FREE_TRIAL_LIMIT;
+    const cidRemaining = Math.max(0, FREE_TRIAL_LIMIT - next);
+    const ipRemaining = ipLimit > 0 && clientIp ? Math.max(0, ipLimit - nextIpTotal) : FREE_TRIAL_LIMIT;
+    const effectiveRemaining = Math.min(cidRemaining, ipRemaining);
     return {
-      freeTrialLimit: FREE_TRIAL_LIMIT,
-      freeUsed: next,
-      freeRemaining: Math.max(0, FREE_TRIAL_LIMIT - next)
+      freeTrialLimit: effectiveLimit,
+      freeUsed: Math.max(0, effectiveLimit - effectiveRemaining),
+      freeRemaining: effectiveRemaining
     };
   };
 
@@ -703,6 +1522,7 @@ async function startServer() {
       orderId: string;
       planId: string;
       planName: string;
+      amount?: number;
       depositorName: string;
       expiresAt: string;
     };
@@ -761,34 +1581,287 @@ async function startServer() {
         orderId: match.id,
         planId: match.planId,
         planName: match.planName,
+        amount: match.amount,
         depositorName: match.depositorName,
         expiresAt: new Date(expiresAtMs).toISOString()
       }
     };
   };
 
-  const evaluateAiAccess = (req: express.Request, customApiKey?: unknown) => {
-    if (typeof customApiKey === "string" && customApiKey.trim() !== "") {
-      return { allowed: true as const, bypassTrial: true as const };
+  const hasWebDevEntitlement = (membership: { active?: boolean; planId?: string; amount?: number } | null | undefined): boolean => {
+    if (!membership?.active) return false;
+    return (
+      Number(membership.amount) >= 50000 ||
+      membership.planId === "web_dev_pack" ||
+      membership.planId === "any1_1year"
+    );
+  };
+
+  interface AiAccessResult {
+    allowed: boolean;
+    bypassTrial: boolean;
+    isAdmin: boolean;
+    isLightFree?: boolean;
+    membership?: any;
+    visitorKey?: string;
+    clientIp?: string;
+    memberOrderId?: string;
+    trial?: ReturnType<typeof getFreeTrialStatus>;
+    denyStatus?: 402 | 429;
+    denyCode?: string;
+    denyMessage?: string;
+  }
+
+  const normalizeRequestedFeature = (rawFeature: unknown): string => {
+    const f = String(rawFeature || "").trim();
+    if (f === "프로그램·웹 제작 도우미" || f === "프로그램/홈페이지 제작" || f === "web-gen") {
+      return "WEB_DEV";
     }
+    if (
+      f === "글쓰기·시·가사 창작" ||
+      f === "창작 지원" ||
+      f === "creation" ||
+      f === "AI 여행 가이드" ||
+      f === "travel-guide" ||
+      f === "AI 여행 비서" ||
+      f === "travel-assistant"
+    ) {
+      return "LIGHT_FREE";
+    }
+    return "STANDARD_TRIAL";
+  };
+
+  const evaluateAiAccess = (req: express.Request, _customApiKey?: unknown, rawFeature?: unknown): AiAccessResult => {
     const adminHeader = String(req.headers["x-any1-admin-pass"] || "");
-    if (adminHeader && adminHeader === getAdminPassword()) {
-      return { allowed: true as const, bypassTrial: true as const };
+    const bearerHeader = extractBearerToken(req);
+    const isAdmin = Boolean(
+      (bearerHeader && verifyAdminSessionToken(bearerHeader)) ||
+      (adminHeader && verifyAdminPassword(adminHeader))
+    );
+    if (isAdmin) {
+      return { allowed: true, bypassTrial: true, isAdmin: true };
     }
+
+    const quotaCfg = getAiQuotaConfig();
+    const dailyUsage = loadDailyQuotaState();
+    const clientIp = resolveClientIp(req);
+    const tier = normalizeRequestedFeature(rawFeature ?? req.body?.feature);
+
+    // 3. Site-wide daily AI budget cap
+    if (quotaCfg.dailyGlobalAiLimit > 0 && dailyUsage.globalCount >= quotaCfg.dailyGlobalAiLimit) {
+      return {
+        allowed: false,
+        bypassTrial: false,
+        isAdmin: false,
+        clientIp,
+        denyStatus: 429,
+        denyCode: "DAILY_GLOBAL_LIMIT_REACHED",
+        denyMessage: `오늘 사이트 전체 AI 일일 안전 한도(${quotaCfg.dailyGlobalAiLimit}회)에 도달했습니다. 자정(KST) 이후 다시 이용하실 수 있습니다.`
+      };
+    }
+
+    // 2. Paid membership pass + per-order daily safety limit
     const orderHeader = String(req.headers["x-any1-membership-order"] || req.body?.membershipOrderId || "").trim();
     if (orderHeader) {
       const verified = verifySiteMembershipPass({ orderId: orderHeader });
       if (verified.status === "active" && verified.membership) {
-        return { allowed: true as const, bypassTrial: true as const, membership: verified.membership };
+        if (tier === "WEB_DEV" && !hasWebDevEntitlement(verified.membership)) {
+          return {
+            allowed: false,
+            bypassTrial: true,
+            isAdmin: false,
+            membership: verified.membership,
+            clientIp,
+            denyStatus: 402,
+            denyCode: "WEB_DEV_PAID_ONLY",
+            denyMessage: "프로그램·웹 제작 도우미는 50,000원 이상 이용권(웹·개발 전용 패스 또는 1년 VIP) 결제 시 이용하실 수 있습니다."
+          };
+        }
+        const orderId = verified.membership.orderId;
+        const memberUsedToday = Number(dailyUsage.memberOrderCounts[orderId]) || 0;
+        if (quotaCfg.dailyMemberLimit > 0 && memberUsedToday >= quotaCfg.dailyMemberLimit) {
+          return {
+            allowed: false,
+            bypassTrial: true,
+            isAdmin: false,
+            membership: verified.membership,
+            clientIp,
+            memberOrderId: orderId,
+            denyStatus: 429,
+            denyCode: "DAILY_MEMBER_LIMIT_REACHED",
+            denyMessage: `유료 이용권 1일 안전 한도(${quotaCfg.dailyMemberLimit}회)를 모두 사용하셨습니다. 자정(KST) 이후 초기화됩니다.`
+          };
+        }
+        return {
+          allowed: true,
+          bypassTrial: true,
+          isAdmin: false,
+          membership: verified.membership,
+          clientIp,
+          memberOrderId: orderId
+        };
       }
     }
-    const visitorKey = resolveVisitorKey(req);
-    const trial = getFreeTrialStatus(visitorKey);
-    if (trial.freeRemaining <= 0) {
-      return { allowed: false as const, visitorKey, trial };
+
+    // 0-A. Program & Web Builder is strictly 50,000 KRW paid-only (no free trial)
+    if (tier === "WEB_DEV") {
+      return {
+        allowed: false,
+        bypassTrial: false,
+        isAdmin: false,
+        clientIp,
+        denyStatus: 402,
+        denyCode: "WEB_DEV_PAID_ONLY",
+        denyMessage: "프로그램·웹 제작 도우미는 무료 체험 없이 50,000원 이용권(웹·개발 전용 패스) 결제 후 바로 이용하실 수 있습니다."
+      };
     }
-    return { allowed: true as const, bypassTrial: false as const, visitorKey, trial };
+
+    // 0-B. Non-Saju lightweight text tools (Writing & Travel): free daily allowance per IP without consuming Saju trials
+    if (tier === "LIGHT_FREE") {
+      const lightUsedToday = Number(dailyUsage.lightFreeIpCounts?.[clientIp]) || 0;
+      if (lightUsedToday >= LIGHT_FREE_DAILY_IP_LIMIT) {
+        return {
+          allowed: false,
+          bypassTrial: true,
+          isAdmin: false,
+          isLightFree: true,
+          clientIp,
+          denyStatus: 402,
+          denyCode: "LIGHT_FREE_DAILY_LIMIT_REACHED",
+          denyMessage: `오늘 글쓰기·여행 무료 체험 한도(하루 ${LIGHT_FREE_DAILY_IP_LIMIT}회)를 모두 사용하셨습니다. 유료 이용권으로 전환하시면 무제한 이용하실 수 있습니다.`
+        };
+      }
+      return {
+        allowed: true,
+        bypassTrial: true,
+        isAdmin: false,
+        isLightFree: true,
+        clientIp
+      };
+    }
+
+    // 1. Visitor lifetime 2-trial limit + same-IP cumulative total limit (never resets on reopen/new day)
+    const { visitorKey, ipUsedTotal, trial } = getEffectiveTrialStatus(req);
+    if (quotaCfg.dailyIpFreeLimit > 0 && ipUsedTotal >= quotaCfg.dailyIpFreeLimit) {
+      return {
+        allowed: false,
+        bypassTrial: false,
+        isAdmin: false,
+        visitorKey,
+        clientIp,
+        trial: { ...trial, freeRemaining: 0 },
+        denyStatus: 402,
+        denyCode: "DAILY_IP_FREE_LIMIT_REACHED",
+        denyMessage: `같은 네트워크(IP)에서 사이트 전체 무료 체험 허용량(${quotaCfg.dailyIpFreeLimit}회)을 모두 사용하셨습니다. 다시 방문해도 추가 무료 체험은 제공되지 않으며, 유료 이용권을 등록하시면 바로 이용하실 수 있습니다.`
+      };
+    }
+
+    if (trial.freeRemaining <= 0) {
+      return {
+        allowed: false,
+        bypassTrial: false,
+        isAdmin: false,
+        visitorKey,
+        clientIp,
+        trial,
+        denyStatus: 402,
+        denyCode: "FREE_TRIAL_EXHAUSTED",
+        denyMessage: `전체 서비스 통합 무료 체험 ${FREE_TRIAL_LIMIT}회를 모두 사용하셨습니다. 유료 이용권으로 전환하시면 모든 AI 기능을 이용하실 수 있습니다.`
+      };
+    }
+
+    return { allowed: true, bypassTrial: false, isAdmin: false, visitorKey, clientIp, trial };
   };
+
+  const recordSuccessfulAiConsumption = (access: AiAccessResult) => {
+    if (access.isAdmin) return null;
+    const state = loadDailyQuotaState();
+    state.globalCount += 1;
+    if (access.memberOrderId) {
+      state.memberOrderCounts[access.memberOrderId] = (Number(state.memberOrderCounts[access.memberOrderId]) || 0) + 1;
+    } else if (access.isLightFree && access.clientIp) {
+      state.lightFreeIpCounts[access.clientIp] = (Number(state.lightFreeIpCounts[access.clientIp]) || 0) + 1;
+    } else if (access.clientIp) {
+      state.ipFreeCounts[access.clientIp] = (Number(state.ipFreeCounts[access.clientIp]) || 0) + 1;
+    }
+    saveDailyQuotaState(state);
+
+    if (!access.bypassTrial && access.visitorKey) {
+      return incrementFreeTrial(access.visitorKey, access.clientIp);
+    }
+    return null;
+  };
+
+  async function analyzeRoomPhotoWithSharp(imageBase64: string) {
+    try {
+      const base64Part = imageBase64.includes("base64,") ? imageBase64.split("base64,")[1] : imageBase64;
+      if (!base64Part) return null;
+      const buf = Buffer.from(base64Part, "base64");
+      if (!buf.length) return null;
+
+      const { default: sharp } = await import("sharp");
+      const img = sharp(buf);
+      const [meta, stats, gridRaw] = await Promise.all([
+        img.metadata(),
+        img.stats(),
+        img.clone().resize(3, 3, { fit: "fill" }).removeAlpha().raw().toBuffer()
+      ]);
+
+      const width = meta.width || 0;
+      const height = meta.height || 0;
+      const orientation =
+        width > height * 1.1
+          ? "가로형(와이드)"
+          : height > width * 1.1
+            ? "세로형(포트레이트)"
+            : "정방형";
+
+      const ch = stats.channels || [];
+      const rAvg = ch[0]?.mean ?? 128;
+      const gAvg = ch[1]?.mean ?? rAvg;
+      const bAvg = ch[2]?.mean ?? rAvg;
+      const lum = 0.299 * rAvg + 0.587 * gAvg + 0.114 * bAvg;
+      const brightnessPct = Math.round((lum / 255) * 100);
+      const contrastScore = Math.round(((ch[0]?.stdev ?? 40) + (ch[1]?.stdev ?? 40) + (ch[2]?.stdev ?? 40)) / 3);
+      const warmthScore = Math.round(rAvg - bAvg);
+
+      let dominantTone = "금(金)·토(土) 균형 뉴트럴 톤";
+      if (warmthScore > 14) {
+        dominantTone = "화(火)·토(土) 웜(따뜻한 난색) 톤";
+      } else if (warmthScore < -10) {
+        dominantTone = "수(水)·금(金) 쿨(차분한 한색) 톤";
+      } else if (gAvg > rAvg + 6 && gAvg > bAvg + 6) {
+        dominantTone = "목(木) 자연 그린·생기 톤";
+      }
+
+      const pixelLum = (idx: number) => {
+        const o = idx * 3;
+        if (o + 2 >= gridRaw.length) return brightnessPct;
+        return ((0.299 * gridRaw[o] + 0.587 * gridRaw[o + 1] + 0.114 * gridRaw[o + 2]) / 255) * 100;
+      };
+      const topBrightnessPct = Math.round((pixelLum(0) + pixelLum(1) + pixelLum(2)) / 3);
+      const bottomBrightnessPct = Math.round((pixelLum(6) + pixelLum(7) + pixelLum(8)) / 3);
+      const leftBrightnessPct = Math.round((pixelLum(0) + pixelLum(3) + pixelLum(6)) / 3);
+      const rightBrightnessPct = Math.round((pixelLum(2) + pixelLum(5) + pixelLum(8)) / 3);
+
+      return {
+        width,
+        height,
+        orientation,
+        brightnessPct,
+        contrastScore,
+        warmthScore,
+        dominantTone,
+        topBrightnessPct,
+        bottomBrightnessPct,
+        leftBrightnessPct,
+        rightBrightnessPct
+      };
+    } catch (err) {
+      console.warn("[Sharp Optical Analysis] skipped:", err);
+      return null;
+    }
+  }
 
   // =========================================================================
   // AD BILLBOARD PERSISTENCE & MEDIA UPLOAD HELPERS
@@ -807,6 +1880,9 @@ async function startServer() {
       maxAge: "1d"
     })
   );
+  app.use("/uploads", (_req, res) => {
+    res.status(404).json({ error: "요청하신 미디어 파일을 찾을 수 없습니다." });
+  });
 
   interface AdItem {
     id: string;
@@ -826,26 +1902,7 @@ async function startServer() {
     updatedAt: string;
   }
 
-  const DEFAULT_PROMO_ADS: AdItem[] = [
-    {
-      id: "AD-ANY1-PROMO-DEFAULT",
-      badge: "추천 홍보",
-      title: "",
-      description:
-        "저희 사이트를 방문해 주셔서 감사합니다 \n궁합및 사주보기  작명 (이름짖기)  관상보기  풍수지리등을 모두볼수 있는 곳입니다\n그리고 AI로 할수 있는 여러 기능들을 사용할수 있는 곳입니다",
-      tickerText: "문의 010-2459-9811",
-      mediaType: "video",
-      mediaUrl: "/promo-any1.mp4",
-      linkUrl: "",
-      linkLabel: "자세히 보기",
-      accentColor: "lime",
-      aspectMode: "blur16x9",
-      isActive: true,
-      order: 0,
-      createdAt: "2026-11-21T00:29:00.020Z",
-      updatedAt: "2026-11-21T00:29:00.020Z"
-    }
-  ];
+  const DEFAULT_PROMO_ADS: AdItem[] = [];
 
   const loadAds = (): AdItem[] => {
     try {
@@ -860,6 +1917,84 @@ async function startServer() {
       console.error("Error loading ads:", e);
     }
     return [...DEFAULT_PROMO_ADS];
+  };
+
+  const HERO_VIDEO_PATH = path.join(process.cwd(), "hero_video.json");
+
+  interface HeroVideoConfig {
+    mediaType: "image" | "video" | "youtube" | "none";
+    mediaUrl: string;
+    title: string;
+    updatedAt: string;
+    missingMedia?: boolean;
+  }
+
+  const isImageUrlOrExt = (url: string): boolean => {
+    const clean = url.split("?")[0].split("#")[0].toLowerCase();
+    return /\.(jpg|jpeg|png|webp|gif|avif)$/i.test(clean);
+  };
+
+  const loadHeroVideo = (): HeroVideoConfig => {
+    try {
+      if (fs.existsSync(HERO_VIDEO_PATH)) {
+        const raw = JSON.parse(fs.readFileSync(HERO_VIDEO_PATH, "utf-8"));
+        if (raw && typeof raw === "object") {
+          const mediaUrl = typeof raw.mediaUrl === "string" ? raw.mediaUrl : "";
+          if (mediaUrl.startsWith("/uploads/ads/")) {
+            const localPath = path.join(AD_UPLOADS_DIR, path.basename(mediaUrl));
+            if (!fs.existsSync(localPath)) {
+              const promo16x9Path = path.join(process.cwd(), "public", "promo-any1-16x9.mp4");
+              if (fs.existsSync(promo16x9Path)) {
+                return {
+                  mediaType: "video",
+                  mediaUrl: "/promo-any1-16x9.mp4",
+                  title: typeof raw.title === "string" ? raw.title : "",
+                  updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : ""
+                };
+              }
+              return {
+                mediaType: "none",
+                mediaUrl: "",
+                title: typeof raw.title === "string" ? raw.title : "",
+                updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : "",
+                missingMedia: true
+              };
+            }
+          }
+          const mediaType: HeroVideoConfig["mediaType"] =
+            !mediaUrl
+              ? "none"
+              : raw.mediaType === "youtube" || extractYoutubeId(mediaUrl)
+                ? "youtube"
+                : raw.mediaType === "image" || isImageUrlOrExt(mediaUrl)
+                  ? "image"
+                  : "video";
+          return {
+            mediaType,
+            mediaUrl,
+            title: typeof raw.title === "string" ? raw.title : "",
+            updatedAt: typeof raw.updatedAt === "string" ? raw.updatedAt : ""
+          };
+        }
+      }
+    } catch (e) {
+      console.error("Error loading hero video config:", e);
+    }
+    const default16x9Path = path.join(process.cwd(), "public", "promo-any1-16x9.mp4");
+    if (fs.existsSync(default16x9Path)) {
+      return { mediaType: "video", mediaUrl: "/promo-any1-16x9.mp4", title: "", updatedAt: "" };
+    }
+    return { mediaType: "none", mediaUrl: "", title: "", updatedAt: "" };
+  };
+
+  const saveHeroVideo = (cfg: HeroVideoConfig): boolean => {
+    try {
+      fs.writeFileSync(HERO_VIDEO_PATH, JSON.stringify(cfg, null, 2), "utf-8");
+      return true;
+    } catch (e) {
+      console.error("Error saving hero video config:", e);
+      return false;
+    }
   };
 
   const saveAds = (ads: AdItem[]): boolean => {
@@ -878,7 +2013,9 @@ async function startServer() {
     if (!trimmed) return "";
     if (
       allowRelativeUploads &&
-      (trimmed.startsWith("/uploads/ads/") || trimmed === "/promo-any1.mp4")
+      (trimmed.startsWith("/uploads/ads/") ||
+        trimmed === "/promo-any1.mp4" ||
+        trimmed === "/promo-any1-16x9.mp4")
     ) {
       return trimmed;
     }
@@ -901,12 +2038,14 @@ async function startServer() {
 
   const deleteLocalAdMediaIfUnused = (mediaUrl: string, remainingAds: AdItem[]) => {
     if (!mediaUrl || !mediaUrl.startsWith("/uploads/ads/")) return;
-    const stillUsed = remainingAds.some((item) => item.mediaUrl === mediaUrl);
-    if (stillUsed) return;
+    const stillUsedByAd = remainingAds.some((item) => item.mediaUrl === mediaUrl);
+    const stillUsedByHero = loadHeroVideo().mediaUrl === mediaUrl;
+    if (stillUsedByAd || stillUsedByHero) return;
     try {
+      const baseDir = path.resolve(AD_UPLOADS_DIR);
       const fileName = path.basename(mediaUrl);
-      const targetPath = path.join(AD_UPLOADS_DIR, fileName);
-      if (targetPath.startsWith(AD_UPLOADS_DIR) && fs.existsSync(targetPath)) {
+      const targetPath = path.resolve(baseDir, fileName);
+      if (targetPath.startsWith(baseDir + path.sep) && fs.existsSync(targetPath)) {
         fs.unlinkSync(targetPath);
       }
     } catch (err) {
@@ -1045,6 +2184,56 @@ async function startServer() {
     });
   };
 
+  const transcodeVideoKeepAspectToH264 = (
+    inputPath: string,
+    outputPath: string
+  ): Promise<boolean> => {
+    return new Promise((resolve) => {
+      try {
+        const ff = spawn("ffmpeg", [
+          "-i", inputPath,
+          "-vf", "scale='min(720,iw)':-2,setsar=1,format=yuv420p",
+          "-c:v", "libx264",
+          "-preset", "veryfast",
+          "-crf", "24",
+          "-pix_fmt", "yuv420p",
+          "-c:a", "aac",
+          "-b:a", "128k",
+          "-movflags", "+faststart",
+          "-y",
+          outputPath
+        ]);
+
+        let settled = false;
+        const killTimer = setTimeout(() => {
+          if (!settled) {
+            settled = true;
+            try { ff.kill("SIGKILL"); } catch {}
+            resolve(false);
+          }
+        }, 120000);
+
+        ff.on("error", () => {
+          clearTimeout(killTimer);
+          if (!settled) {
+            settled = true;
+            resolve(false);
+          }
+        });
+
+        ff.on("close", (code) => {
+          clearTimeout(killTimer);
+          if (!settled) {
+            settled = true;
+            resolve(code === 0 && fs.existsSync(outputPath) && fs.statSync(outputPath).size > 0);
+          }
+        });
+      } catch {
+        resolve(false);
+      }
+    });
+  };
+
   // Public: get active ads sorted by order
   app.get("/api/ads", (_req, res) => {
     try {
@@ -1057,13 +2246,298 @@ async function startServer() {
     }
   });
 
+  // Public: get hero showcase video box config
+  app.get("/api/hero-video", (_req, res) => {
+    try {
+      res.json({ success: true, video: loadHeroVideo() });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message || "영상 설정을 불러오지 못했습니다." });
+    }
+  });
+
+  // Admin: update or clear hero showcase video box config
+  app.post("/api/admin/hero-video", (req, res) => {
+    try {
+      if (!authorizeAdminRequest(req, res)) return;
+
+      const prev = loadHeroVideo();
+      const rawUrl = String(req.body?.mediaUrl || "").trim();
+      const sanitizedUrl = rawUrl ? sanitizeAdUrl(rawUrl, true) : "";
+
+      if (rawUrl && !sanitizedUrl) {
+        return res.status(400).json({
+          error: "올바른 이미지 또는 동영상 주소(https://... 또는 업로드된 파일)를 입력해 주세요."
+        });
+      }
+
+      const requestedMediaType = req.body?.mediaType;
+      let mediaType: HeroVideoConfig["mediaType"] = "none";
+      if (sanitizedUrl) {
+        if (extractYoutubeId(sanitizedUrl)) {
+          mediaType = "youtube";
+        } else if (requestedMediaType === "image" || isImageUrlOrExt(sanitizedUrl)) {
+          mediaType = "image";
+        } else {
+          mediaType = "video";
+        }
+      }
+
+      const nextVideo: HeroVideoConfig = {
+        mediaType,
+        mediaUrl: sanitizedUrl,
+        title: String(req.body?.title || "").trim().slice(0, 60),
+        updatedAt: new Date().toISOString()
+      };
+
+      if (!saveHeroVideo(nextVideo)) {
+        return res.status(500).json({ error: "영상 설정 저장에 실패했습니다." });
+      }
+
+      if (prev.mediaUrl && prev.mediaUrl !== nextVideo.mediaUrl) {
+        const ads = loadAds();
+        deleteLocalAdMediaIfUnused(prev.mediaUrl, ads);
+      }
+
+      res.json({ success: true, video: nextVideo });
+    } catch (err: any) {
+      console.error("Failed to update hero video:", err);
+      res.status(500).json({ error: err.message || "영상 저장 중 오류가 발생했습니다." });
+    }
+  });
+
+  const getCurrentIconVersionFromManifest = (): string => {
+    try {
+      const manifestPath = path.join(process.cwd(), "public", "manifest.json");
+      if (fs.existsSync(manifestPath)) {
+        const raw = JSON.parse(fs.readFileSync(manifestPath, "utf-8"));
+        const firstSrc = String(raw?.icons?.[0]?.src || "");
+        const match = firstSrc.match(/\?v=([A-Za-z0-9_-]{1,32})/);
+        if (match?.[1]) return match[1];
+      }
+    } catch {
+      // ignore parse fallback
+    }
+    return "7";
+  };
+
+  const applyAppIconBuffer = async (sourceBuffer: Buffer, version: string) => {
+    const { default: sharp } = await import("sharp");
+    const publicDir = path.join(process.cwd(), "public");
+    const distDir = path.join(process.cwd(), "dist");
+    if (!fs.existsSync(publicDir)) {
+      fs.mkdirSync(publicDir, { recursive: true });
+    }
+
+    const baseImage = sharp(sourceBuffer).rotate();
+    const metadata = await baseImage.metadata();
+    if (!metadata.width || !metadata.height) {
+      throw new Error("유효한 이미지 파일이 아닙니다.");
+    }
+
+    const [
+      appstore1024,
+      icon512,
+      icon192,
+      apple180,
+      favicon64,
+      innerMaskable
+    ] = await Promise.all([
+      sharp(sourceBuffer)
+        .rotate()
+        .resize(1024, 1024, { fit: "cover", position: "centre" })
+        .flatten({ background: "#070D19" })
+        .png()
+        .toBuffer(),
+      sharp(sourceBuffer)
+        .rotate()
+        .resize(512, 512, { fit: "cover", position: "centre" })
+        .png()
+        .toBuffer(),
+      sharp(sourceBuffer)
+        .rotate()
+        .resize(192, 192, { fit: "cover", position: "centre" })
+        .png()
+        .toBuffer(),
+      sharp(sourceBuffer)
+        .rotate()
+        .resize(180, 180, { fit: "cover", position: "centre" })
+        .flatten({ background: "#070D19" })
+        .png()
+        .toBuffer(),
+      sharp(sourceBuffer)
+        .rotate()
+        .resize(64, 64, { fit: "cover", position: "centre" })
+        .png()
+        .toBuffer(),
+      sharp(sourceBuffer)
+        .rotate()
+        .resize(396, 396, { fit: "cover", position: "centre" })
+        .png()
+        .toBuffer()
+    ]);
+
+    const maskable512 = await sharp({
+      create: {
+        width: 512,
+        height: 512,
+        channels: 4,
+        background: { r: 7, g: 13, b: 25, alpha: 1 }
+      }
+    })
+      .composite([{ input: innerMaskable, gravity: "center" }])
+      .png()
+      .toBuffer();
+
+    const outputs: Record<string, Buffer> = {
+      "appstore-1024x1024.png": appstore1024,
+      "icon.png": icon512,
+      "pwa-512x512.png": icon512,
+      "icon-192.png": icon192,
+      "pwa-192x192.png": icon192,
+      "apple-touch-icon.png": apple180,
+      "favicon.png": favicon64,
+      "pwa-maskable-512x512.png": maskable512
+    };
+
+    for (const [filename, buf] of Object.entries(outputs)) {
+      fs.writeFileSync(path.join(publicDir, filename), buf);
+      if (fs.existsSync(distDir)) {
+        fs.writeFileSync(path.join(distDir, filename), buf);
+      }
+    }
+
+    const manifestPath = path.join(publicDir, "manifest.json");
+    if (fs.existsSync(manifestPath)) {
+      try {
+        const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf-8"));
+        if (Array.isArray(manifest.icons)) {
+          manifest.icons = manifest.icons.map((ic: any) => {
+            if (typeof ic?.src === "string") {
+              const basePath = ic.src.split("?")[0];
+              return { ...ic, src: `${basePath}?v=${version}` };
+            }
+            return ic;
+          });
+        }
+        const manifestStr = JSON.stringify(manifest, null, 2) + "\n";
+        fs.writeFileSync(manifestPath, manifestStr, "utf-8");
+        if (fs.existsSync(distDir)) {
+          fs.writeFileSync(path.join(distDir, "manifest.json"), manifestStr, "utf-8");
+        }
+      } catch (manifestErr) {
+        console.warn("Failed to bump manifest.json icon version:", manifestErr);
+      }
+    }
+
+    const swPath = path.join(publicDir, "sw.js");
+    if (fs.existsSync(swPath)) {
+      try {
+        let swContent = fs.readFileSync(swPath, "utf-8");
+        swContent = swContent
+          .replace(/const CACHE_NAME = ['"][^'"]+['"];/, `const CACHE_NAME = 'any1-cache-${version}';`)
+          .replace(/(\/(?:manifest\.json|pwa-192x192\.png|pwa-512x512\.png|apple-touch-icon\.png))\?v=[A-Za-z0-9_-]+/g, `$1?v=${version}`);
+        fs.writeFileSync(swPath, swContent, "utf-8");
+        if (fs.existsSync(distDir)) {
+          fs.writeFileSync(path.join(distDir, "sw.js"), swContent, "utf-8");
+        }
+      } catch (swErr) {
+        console.warn("Failed to bump sw.js version:", swErr);
+      }
+    }
+  };
+
+  // Public: current icon cache-buster metadata
+  app.get("/api/app-icon/meta", (_req, res) => {
+    res.setHeader("Cache-Control", "no-store");
+    res.json({
+      success: true,
+      version: getCurrentIconVersionFromManifest()
+    });
+  });
+
+  // Public: 1-click download of current app icon PNG as attachment
+  app.get("/api/download/app-icon", (req, res) => {
+    try {
+      const requestedSize = String(req.query.size || "512").trim();
+      const allowedFiles: Record<string, { file: string; downloadName: string }> = {
+        "1024": { file: "appstore-1024x1024.png", downloadName: "any1-app-icon-1024.png" },
+        "512": { file: "icon.png", downloadName: "any1-app-icon-512.png" },
+        "192": { file: "icon-192.png", downloadName: "any1-app-icon-192.png" },
+        "maskable": { file: "pwa-maskable-512x512.png", downloadName: "any1-app-icon-maskable-512.png" }
+      };
+      const entry = allowedFiles[requestedSize] || allowedFiles["512"];
+      const filePath = path.join(process.cwd(), "public", entry.file);
+      if (!fs.existsSync(filePath)) {
+        return res.status(404).json({ error: "아이콘 파일을 찾을 수 없습니다." });
+      }
+      res.setHeader("Content-Type", "image/png");
+      res.setHeader("Content-Disposition", `attachment; filename="${entry.downloadName}"`);
+      res.setHeader("Cache-Control", "no-store");
+      return res.sendFile(filePath);
+    } catch (err: any) {
+      res.status(500).json({ error: err.message || "아이콘 다운로드 처리 중 오류가 발생했습니다." });
+    }
+  });
+
+  // Admin: replace or restore global app icon across PWA/favicon/store sizes
+  app.post("/api/admin/app-icon", async (req, res) => {
+    try {
+      if (!authorizeAdminRequest(req, res)) return;
+
+      const version = String(Date.now());
+      const restoreDefault = req.body?.restoreDefault === true;
+
+      if (restoreDefault) {
+        const defaultIconPath = path.join(process.cwd(), "src", "assets", "images", "any1_flagship_icon_512.png");
+        if (!fs.existsSync(defaultIconPath)) {
+          return res.status(404).json({ error: "기본 별빛 아이콘 원본 파일을 찾을 수 없습니다." });
+        }
+        const buf = fs.readFileSync(defaultIconPath);
+        await applyAppIconBuffer(buf, version);
+        return res.json({
+          success: true,
+          version,
+          iconUrl: `/icon.png?v=${version}`,
+          message: "기본 별빛 골드 엠블럼 아이콘으로 복원되었습니다."
+        });
+      }
+
+      const rawDataUrl = typeof req.body?.imageDataUrl === "string" ? req.body.imageDataUrl.trim() : "";
+      const match = rawDataUrl.match(/^data:image\/(png|jpeg|jpg|webp|gif);base64,([A-Za-z0-9+/=\s]+)$/i);
+      if (!match) {
+        return res.status(400).json({
+          error: "PNG, JPG, WEBP, GIF 형식의 이미지 파일만 업로드할 수 있습니다."
+        });
+      }
+
+      const base64Clean = match[2].replace(/\s+/g, "");
+      const imgBuffer = Buffer.from(base64Clean, "base64");
+      if (!imgBuffer.length || imgBuffer.length > 10 * 1024 * 1024) {
+        return res.status(400).json({
+          error: "이미지 용량은 10MB 이하만 업로드할 수 있습니다."
+        });
+      }
+
+      await applyAppIconBuffer(imgBuffer, version);
+      return res.json({
+        success: true,
+        version,
+        iconUrl: `/icon.png?v=${version}`,
+        message: "새 그림이 앱·웹사이트 전체 아이콘으로 저장 적용되었습니다."
+      });
+    } catch (err: any) {
+      console.error("Failed to update app icon:", err);
+      const isBadImage = /unsupported image|corrupt|invalid|vips/i.test(String(err?.message || ""));
+      res.status(isBadImage ? 400 : 500).json({
+        error: isBadImage ? "올바른 이미지 파일이 아닙니다. 다른 PNG/JPG 사진으로 시도해 주세요." : (err.message || "아이콘 저장에 실패했습니다.")
+      });
+    }
+  });
+
   // Admin: list all ads (including hidden)
   app.post("/api/admin/ads/list", (req, res) => {
     try {
-      const { password } = req.body;
-      if (password !== getAdminPassword()) {
-        return res.status(401).json({ error: "관리자 비밀번호가 일치하지 않습니다." });
-      }
+      if (!authorizeAdminRequest(req, res)) return;
       const ads = loadAds().sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
       res.json({ success: true, ads });
     } catch (err: any) {
@@ -1077,10 +2551,7 @@ async function startServer() {
     express.raw({ type: "*/*", limit: "6mb" }),
     (req, res) => {
       try {
-        const password = String(req.headers["x-admin-password"] || "");
-        if (password !== getAdminPassword()) {
-          return res.status(401).json({ error: "관리자 비밀번호가 일치하지 않습니다." });
-        }
+        if (!authorizeAdminRequest(req, res, String(req.headers["x-admin-password"] || ""))) return;
 
         const uploadId = String(req.headers["x-upload-id"] || "").replace(/[^a-zA-Z0-9_-]/g, "");
         const chunkIndex = Number(req.headers["x-chunk-index"]);
@@ -1115,10 +2586,8 @@ async function startServer() {
   // Admin: chunked upload step 2 (finalize file & auto-convert 9:16 portrait video to 16:9)
   app.post("/api/admin/ads/upload-complete", async (req, res) => {
     try {
-      const { password, uploadId, fileName, fileType, fitMode } = req.body;
-      if (password !== getAdminPassword()) {
-        return res.status(401).json({ error: "관리자 비밀번호가 일치하지 않습니다." });
-      }
+      const { uploadId, fileName, fileType, fitMode } = req.body;
+      if (!authorizeAdminRequest(req, res)) return;
 
       const safeUploadId = String(uploadId || "").replace(/[^a-zA-Z0-9_-]/g, "");
       const tmpPath = path.join(AD_UPLOADS_DIR, `.tmp_${safeUploadId}`);
@@ -1145,24 +2614,41 @@ async function startServer() {
       const requestedFit: "blur" | "crop" | "original" =
         fitMode === "crop" || fitMode === "original" ? fitMode : "blur";
 
-      if (detected.mediaType === "video" && requestedFit !== "original") {
+      if (detected.mediaType === "video") {
         const info = await probeVideoInfo(rawFinalPath);
-        const aspect = info && info.height > 0 ? info.width / info.height : 0;
-        const needsAspectOrCodecFix =
-          !info ||
-          aspect < 1.55 ||
-          aspect > 2.0 ||
-          detected.ext !== ".mp4" ||
-          (info.codec !== "h264" && info.codec !== "avc1");
+        const isBrowserH264 = Boolean(
+          info &&
+          detected.ext === ".mp4" &&
+          (info.codec === "h264" || info.codec === "avc1")
+        );
 
-        if (needsAspectOrCodecFix) {
-          const outName = `${baseId}_16x9.mp4`;
-          const outPath = path.join(AD_UPLOADS_DIR, outName);
-          const ok = await transcodeVideoTo16x9(rawFinalPath, outPath, requestedFit);
-          if (ok) {
-            try { fs.unlinkSync(rawFinalPath); } catch {}
-            finalUrl = `/uploads/ads/${outName}`;
-            converted16x9 = true;
+        if (requestedFit === "original") {
+          if (!isBrowserH264) {
+            const outName = `${baseId}_h264.mp4`;
+            const outPath = path.join(AD_UPLOADS_DIR, outName);
+            const ok = await transcodeVideoKeepAspectToH264(rawFinalPath, outPath);
+            if (ok) {
+              try { fs.unlinkSync(rawFinalPath); } catch {}
+              finalUrl = `/uploads/ads/${outName}`;
+            }
+          }
+        } else {
+          const aspect = info && info.height > 0 ? info.width / info.height : 0;
+          const needsAspectOrCodecFix =
+            !info ||
+            aspect < 1.55 ||
+            aspect > 2.0 ||
+            !isBrowserH264;
+
+          if (needsAspectOrCodecFix) {
+            const outName = `${baseId}_16x9.mp4`;
+            const outPath = path.join(AD_UPLOADS_DIR, outName);
+            const ok = await transcodeVideoTo16x9(rawFinalPath, outPath, requestedFit);
+            if (ok) {
+              try { fs.unlinkSync(rawFinalPath); } catch {}
+              finalUrl = `/uploads/ads/${outName}`;
+              converted16x9 = true;
+            }
           }
         }
       }
@@ -1196,10 +2682,7 @@ async function startServer() {
     express.raw({ type: "*/*", limit: "30mb" }),
     (req, res) => {
       try {
-        const password = String(req.headers["x-admin-password"] || "");
-        if (password !== getAdminPassword()) {
-          return res.status(401).json({ error: "관리자 비밀번호가 일치하지 않습니다." });
-        }
+        if (!authorizeAdminRequest(req, res, String(req.headers["x-admin-password"] || ""))) return;
 
         const buffer = req.body;
         if (!Buffer.isBuffer(buffer) || buffer.length === 0) {
@@ -1245,10 +2728,8 @@ async function startServer() {
   // Admin: create a new ad item
   app.post("/api/admin/ads", (req, res) => {
     try {
-      const { password, ad } = req.body;
-      if (password !== getAdminPassword()) {
-        return res.status(401).json({ error: "관리자 비밀번호가 일치하지 않습니다." });
-      }
+      const { ad } = req.body;
+      if (!authorizeAdminRequest(req, res)) return;
 
       const title = String(ad?.title || "").trim();
       const description = String(ad?.description || "").trim();
@@ -1315,10 +2796,8 @@ async function startServer() {
   // Admin: update existing ad item
   app.put("/api/admin/ads/:id", (req, res) => {
     try {
-      const { password, ad } = req.body;
-      if (password !== getAdminPassword()) {
-        return res.status(401).json({ error: "관리자 비밀번호가 일치하지 않습니다." });
-      }
+      const { ad } = req.body;
+      if (!authorizeAdminRequest(req, res)) return;
 
       const ads = loadAds();
       const idx = ads.findIndex((item) => item.id === req.params.id);
@@ -1388,10 +2867,8 @@ async function startServer() {
   // Admin: reorder ads
   app.post("/api/admin/ads/reorder", (req, res) => {
     try {
-      const { password, orderedIds } = req.body;
-      if (password !== getAdminPassword()) {
-        return res.status(401).json({ error: "관리자 비밀번호가 일치하지 않습니다." });
-      }
+      const { orderedIds } = req.body;
+      if (!authorizeAdminRequest(req, res)) return;
       if (!Array.isArray(orderedIds)) {
         return res.status(400).json({ error: "잘못된 순서 데이터입니다." });
       }
@@ -1421,9 +2898,7 @@ async function startServer() {
   app.delete("/api/admin/ads/:id", (req, res) => {
     try {
       const password = String(req.body?.password || req.headers["x-admin-password"] || "");
-      if (password !== getAdminPassword()) {
-        return res.status(401).json({ error: "관리자 비밀번호가 일치하지 않습니다." });
-      }
+      if (!authorizeAdminRequest(req, res, password)) return;
 
       const ads = loadAds();
       const target = ads.find((item) => item.id === req.params.id);
@@ -1447,24 +2922,43 @@ async function startServer() {
   // Track page view or feature selection
   app.post("/api/admin/track-visit", (req, res) => {
     try {
-      const { ip, country, regionName, city, userAgent, referrer, featureAccess } = req.body;
-      
-      const requestIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress || req.ip;
-      const finalIp = ip && ip !== 'Unknown' ? ip : (Array.isArray(requestIp) ? requestIp[0] : requestIp);
+      const { country, regionName, city, userAgent, referrer, featureAccess, visitorId, isSiteEntry } =
+        req.body || {};
+
+      const forwardedHeader = req.headers["x-forwarded-for"];
+      const forwardedIp = Array.isArray(forwardedHeader)
+        ? forwardedHeader[0]
+        : typeof forwardedHeader === "string"
+          ? forwardedHeader.split(",")[0].trim()
+          : "";
+      const finalIp = String(forwardedIp || req.socket.remoteAddress || req.ip || "Unknown").slice(0, 80);
+      const safeUa = String(userAgent || req.headers["user-agent"] || "Unknown").slice(0, 300);
+      const safeFeature = String(featureAccess || "Dashboard Home").slice(0, 140);
+      const safeReferrer = String(referrer || "Direct").slice(0, 200);
+      const siteEntryFlag =
+        Boolean(isSiteEntry) ||
+        safeFeature.includes("최초 방문") ||
+        safeFeature === "Dashboard Home";
 
       const newVisit = {
         id: Math.random().toString(36).substring(2, 11),
         timestamp: new Date().toISOString(),
         ip: finalIp,
-        country: country || 'Unknown',
-        regionName: regionName || 'Unknown',
-        city: city || 'Unknown',
-        userAgent: userAgent || req.headers['user-agent'] || 'Unknown',
-        referrer: referrer || 'Direct',
-        featureAccess: featureAccess || 'Dashboard Home'
+        country: String(country || "Unknown").slice(0, 60),
+        regionName: String(regionName || "Unknown").slice(0, 60),
+        city: String(city || "Unknown").slice(0, 60),
+        userAgent: safeUa,
+        referrer: safeReferrer,
+        featureAccess: safeFeature
       };
 
       saveVisit(newVisit);
+      recordVisitorCounterEvent({
+        visitorId: typeof visitorId === "string" ? visitorId : undefined,
+        ip: finalIp,
+        userAgent: safeUa,
+        isSiteEntry: siteEntryFlag
+      });
       res.json({ success: true });
     } catch (err: any) {
       console.error("Failed to track visit:", err);
@@ -1472,18 +2966,80 @@ async function startServer() {
     }
   });
 
-  // Get visits with password authorization
-  app.post("/api/admin/visits", (req, res) => {
-    try {
-      const { password } = req.body;
-      const adminPassword = getAdminPassword();
+  // Admin auth status (never leaks password or hash)
+  app.get("/api/admin/auth-status", (_req, res) => {
+    const status = getAdminAuthStatus();
+    res.json({
+      configured: status.configured,
+      needsSetup: !status.configured,
+      source: status.source,
+      lockedByEnv: status.source === "env"
+    });
+  });
 
-      if (password !== adminPassword) {
-        return res.status(401).json({ error: "비밀번호가 일치하지 않습니다." });
+  // One-time initial admin password claim (only when neither env nor file is configured)
+  app.post("/api/admin/setup-password", (req, res) => {
+    try {
+      const status = getAdminAuthStatus();
+      if (status.configured) {
+        return res.status(409).json({
+          error: "이미 관리자 비밀번호가 설정되어 있습니다. 기존 비밀번호로 로그인해 주세요."
+        });
       }
 
+      const newPassword = String(req.body?.newPassword || "").trim();
+      if (newPassword.length < 6) {
+        return res.status(400).json({ error: "보안을 위해 비밀번호는 최소 6자 이상으로 입력해 주세요." });
+      }
+
+      const ok = saveAdminPasswordHash(newPassword);
+      if (!ok) {
+        return res.status(500).json({ error: "초기 비밀번호 저장에 실패했습니다." });
+      }
+
+      clearAdminAuthFailure(req);
+      const token = issueAdminSessionToken();
+      const requestIp = req.headers["x-forwarded-for"] || req.socket.remoteAddress || req.ip;
+      const finalIp = Array.isArray(requestIp) ? requestIp[0] : requestIp;
+      saveVisit({
+        id: Math.random().toString(36).substring(2, 11),
+        timestamp: new Date().toISOString(),
+        ip: finalIp,
+        country: "API Node",
+        regionName: "Engine Core",
+        city: "Security Setup",
+        userAgent: req.headers["user-agent"] || "Unknown",
+        referrer: "Admin Control Center",
+        featureAccess: "초기 관리자 비밀번호 등록 완료"
+      });
+
+      res.json({
+        success: true,
+        token,
+        source: "file",
+        message: "초기 관리자 비밀번호가 안전하게 암호화되어 등록되었습니다."
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: err.message });
+    }
+  });
+
+  // Get visits & visitor summary with password or session authorization
+  app.post("/api/admin/visits", (req, res) => {
+    try {
+      if (!authorizeAdminRequest(req, res)) return;
+      const token = extractBearerToken(req) || issueAdminSessionToken();
+      const authStatus = getAdminAuthStatus();
       const visits = loadVisits();
-      res.json({ success: true, visits });
+      const visitorSummary = getVisitorSummary();
+      res.json({
+        success: true,
+        visits,
+        visitorSummary,
+        token,
+        authSource: authStatus.source,
+        lockedByEnv: authStatus.source === "env"
+      });
     } catch (err: any) {
       console.error("Failed to fetch visits:", err);
       res.status(500).json({ error: err.message });
@@ -1493,51 +3049,71 @@ async function startServer() {
   // Lightweight admin password check for private sections
   app.post("/api/admin/verify", (req, res) => {
     try {
-      const { password } = req.body || {};
-      const adminPassword = getAdminPassword();
-
-      if (!password || password !== adminPassword) {
-        return res.status(401).json({ error: "비밀번호가 일치하지 않습니다." });
-      }
-
-      res.json({ success: true });
+      if (!authorizeAdminRequest(req, res)) return;
+      const token = extractBearerToken(req) || issueAdminSessionToken();
+      const authStatus = getAdminAuthStatus();
+      res.json({
+        success: true,
+        token,
+        authSource: authStatus.source,
+        lockedByEnv: authStatus.source === "env"
+      });
     } catch (err: any) {
       res.status(500).json({ error: err.message });
     }
   });
 
+  app.post("/api/admin/logout", (req, res) => {
+    const token = extractBearerToken(req);
+    if (token) {
+      revokeAdminSessionToken(token);
+    }
+    res.json({ success: true });
+  });
+
   // Change admin password
   app.post("/api/admin/change-password", (req, res) => {
     try {
-      const { currentPassword, newPassword } = req.body;
-      const adminPassword = getAdminPassword();
+      const { currentPassword, newPassword } = req.body || {};
+      const status = getAdminAuthStatus();
 
-      if (currentPassword !== adminPassword) {
-        return res.status(401).json({ error: "현재 비밀번호가 일치하지 않습니다." });
+      if (status.source === "env") {
+        return res.status(400).json({
+          error:
+            "현재 서버 환경변수(ADMIN_PASSWORD)로 영구 잠금되어 있습니다. 변경하려면 Render 또는 AI Studio Secrets에서 ADMIN_PASSWORD 값을 수정해 주세요."
+        });
       }
 
-      if (!newPassword || newPassword.trim().length < 4) {
-        return res.status(400).json({ error: "비밀번호는 최소 4자 이상이어야 합니다." });
+      if (!authorizeAdminRequest(req, res, currentPassword)) return;
+
+      const trimmedNew = String(newPassword || "").trim();
+      if (trimmedNew.length < 6) {
+        return res.status(400).json({ error: "보안을 위해 새 비밀번호는 최소 6자 이상이어야 합니다." });
       }
 
-      const success = saveAdminPassword(newPassword.trim());
+      const success = saveAdminPasswordHash(trimmedNew);
       if (success) {
-        // Log this event
-        const requestIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress || req.ip;
+        revokeAllAdminSessions();
+        const token = issueAdminSessionToken();
+        const requestIp = req.headers["x-forwarded-for"] || req.socket.remoteAddress || req.ip;
         const finalIp = Array.isArray(requestIp) ? requestIp[0] : requestIp;
         saveVisit({
           id: Math.random().toString(36).substring(2, 11),
           timestamp: new Date().toISOString(),
           ip: finalIp,
-          country: 'API Node',
-          regionName: 'Engine Core',
-          city: 'Security Change',
-          userAgent: req.headers['user-agent'] || 'Unknown',
-          referrer: 'Admin Control Center',
-          featureAccess: '관리자 보안 비밀번호 변경 완료'
+          country: "API Node",
+          regionName: "Engine Core",
+          city: "Security Change",
+          userAgent: req.headers["user-agent"] || "Unknown",
+          referrer: "Admin Control Center",
+          featureAccess: "관리자 보안 비밀번호 변경 완료"
         });
 
-        res.json({ success: true, message: "비밀번호가 성공적으로 변경되었습니다." });
+        res.json({
+          success: true,
+          token,
+          message: "비밀번호가 암호화되어 성공적으로 변경되었습니다."
+        });
       } else {
         res.status(500).json({ error: "비밀번호 변경 정보를 저장하는 데 실패했습니다." });
       }
@@ -1545,6 +3121,70 @@ async function startServer() {
       console.error("Failed to change admin password:", err);
       res.status(500).json({ error: err.message });
     }
+  });
+
+  app.get("/api/admin/ai-config", (req, res) => {
+    if (!authorizeAdminRequest(req, res)) return;
+    const key = getStoredAdminGeminiKey();
+    res.json({
+      success: true,
+      configured: Boolean(key),
+      maskedKey: key ? `${key.slice(0, 6)}••••${key.slice(-4)}` : ""
+    });
+  });
+
+  app.post("/api/admin/ai-config", (req, res) => {
+    if (!authorizeAdminRequest(req, res)) return;
+    const rawKey = typeof req.body?.apiKey === "string" ? req.body.apiKey.trim() : "";
+    if (rawKey && !/^AIza[0-9A-Za-z_-]{20,}$/.test(rawKey)) {
+      return res.status(400).json({ error: '유효한 Gemini API 키("AIza..." 25자 이상)를 입력해 주세요.' });
+    }
+    const ok = saveAdminGeminiKey(rawKey);
+    if (!ok) {
+      return res.status(500).json({ error: "API 키 저장에 실패했습니다." });
+    }
+    res.json({
+      success: true,
+      configured: Boolean(rawKey),
+      maskedKey: rawKey ? `${rawKey.slice(0, 6)}••••${rawKey.slice(-4)}` : ""
+    });
+  });
+
+  app.get("/api/admin/quota-config", (req, res) => {
+    if (!authorizeAdminRequest(req, res)) return;
+    const config = getAiQuotaConfig();
+    const usage = loadDailyQuotaState();
+    res.json({
+      success: true,
+      config,
+      defaults: DEFAULT_QUOTA_CONFIG,
+      usage: {
+        dateKey: usage.dateKey,
+        globalCount: usage.globalCount,
+        uniqueIpCount: Object.keys(usage.ipFreeCounts).length,
+        activeMemberCount: Object.keys(usage.memberOrderCounts).length
+      }
+    });
+  });
+
+  app.post("/api/admin/quota-config", (req, res) => {
+    if (!authorizeAdminRequest(req, res)) return;
+    const { dailyIpFreeLimit, dailyMemberLimit, dailyGlobalAiLimit } = req.body || {};
+    const saved = saveAiQuotaConfig({ dailyIpFreeLimit, dailyMemberLimit, dailyGlobalAiLimit });
+    if (!saved) {
+      return res.status(500).json({ error: "한도 설정 저장에 실패했습니다." });
+    }
+    const usage = loadDailyQuotaState();
+    res.json({
+      success: true,
+      config: saved,
+      usage: {
+        dateKey: usage.dateKey,
+        globalCount: usage.globalCount,
+        uniqueIpCount: Object.keys(usage.ipFreeCounts).length,
+        activeMemberCount: Object.keys(usage.memberOrderCounts).length
+      }
+    });
   });
 
   // =========================================================================
@@ -1564,6 +3204,7 @@ async function startServer() {
         accountNumber: cfg.accountNumber,
         accountHolder: cfg.accountHolder,
         remittanceUrl: sanitizeHttpUrl(cfg.remittanceUrl),
+        cardPaymentUrl: sanitizeHttpUrl(cfg.cardPaymentUrl),
         contactInfo: cfg.contactInfo,
         paymentNotice: cfg.paymentNotice,
         tossClientKey: cfg.tossClientKey,
@@ -1594,7 +3235,10 @@ async function startServer() {
       }
 
       const validMethod: OrderRecord['paymentMethod'] =
-        paymentMethod === 'remittance_link' || paymentMethod === 'toss_pg'
+        paymentMethod === 'remittance_link' ||
+        paymentMethod === 'toss_pg' ||
+        paymentMethod === 'card_link' ||
+        paymentMethod === 'card_request'
           ? paymentMethod
           : 'bank_transfer';
 
@@ -1750,10 +3394,7 @@ async function startServer() {
   // Admin: fetch orders & payment config
   app.post("/api/admin/orders", (req, res) => {
     try {
-      const { password } = req.body;
-      if (password !== getAdminPassword()) {
-        return res.status(401).json({ error: "비밀번호가 일치하지 않습니다." });
-      }
+      if (!authorizeAdminRequest(req, res)) return;
 
       const orders = loadOrders();
       const cfg = getPaymentConfig();
@@ -1787,10 +3428,8 @@ async function startServer() {
   // Admin: update order status
   app.post("/api/admin/orders/:id/status", (req, res) => {
     try {
-      const { password, status, adminNote } = req.body;
-      if (password !== getAdminPassword()) {
-        return res.status(401).json({ error: "비밀번호가 일치하지 않습니다." });
-      }
+      const { status, adminNote } = req.body;
+      if (!authorizeAdminRequest(req, res)) return;
       const allowed: OrderRecord['status'][] = ["pending", "paid", "completed", "cancelled"];
       if (!allowed.includes(status)) {
         return res.status(400).json({ error: "유효하지 않은 상태 값입니다." });
@@ -1820,10 +3459,8 @@ async function startServer() {
   // Admin: save settlement / payment configuration
   app.post("/api/admin/payment-config", (req, res) => {
     try {
-      const { password, config } = req.body;
-      if (password !== getAdminPassword()) {
-        return res.status(401).json({ error: "비밀번호가 일치하지 않습니다." });
-      }
+      const { config } = req.body;
+      if (!authorizeAdminRequest(req, res)) return;
 
       const prev = getPaymentConfig();
       const nextSecret =
@@ -1836,6 +3473,7 @@ async function startServer() {
         accountNumber: config?.accountNumber ?? prev.accountNumber,
         accountHolder: config?.accountHolder ?? prev.accountHolder,
         remittanceUrl: config?.remittanceUrl ?? prev.remittanceUrl,
+        cardPaymentUrl: config?.cardPaymentUrl ?? prev.cardPaymentUrl,
         contactInfo: config?.contactInfo ?? prev.contactInfo,
         paymentNotice: config?.paymentNotice ?? prev.paymentNotice,
         tossClientKey: config?.tossClientKey ?? prev.tossClientKey,
@@ -1862,8 +3500,32 @@ async function startServer() {
 
   // Visitor trial quota & paid pass verification endpoints
   app.get("/api/membership/status", (req, res) => {
-    const visitorKey = resolveVisitorKey(req);
-    const trial = getFreeTrialStatus(visitorKey);
+    const adminHeader = String(req.headers["x-any1-admin-pass"] || "");
+    const bearerHeader = extractBearerToken(req);
+    const isAdmin = Boolean(
+      (bearerHeader && verifyAdminSessionToken(bearerHeader)) ||
+      (adminHeader && verifyAdminPassword(adminHeader))
+    );
+
+    if (isAdmin) {
+      return res.json({
+        success: true,
+        isAdmin: true,
+        hasWebDevPass: true,
+        freeTrialLimit: FREE_TRIAL_LIMIT,
+        freeUsed: 0,
+        freeRemaining: 9999,
+        membership: {
+          active: true,
+          orderId: "ADMIN-FREE-PASS",
+          planId: "admin-free",
+          planName: "관리자 무제한 프리 패스",
+          expiresAt: "2099-12-31T23:59:59.000Z"
+        }
+      });
+    }
+
+    const { trial } = getEffectiveTrialStatus(req);
     const orderId = String(req.query.orderId || req.headers["x-any1-membership-order"] || "").trim();
     let membership = null;
     if (orderId) {
@@ -1874,8 +3536,10 @@ async function startServer() {
     }
     res.json({
       success: true,
+      isAdmin: false,
       ...trial,
-      membership
+      membership,
+      hasWebDevPass: hasWebDevEntitlement(membership)
     });
   });
 
@@ -1914,14 +3578,14 @@ async function startServer() {
 
   // API routes
   app.post("/api/ai/chat", async (req, res) => {
-    const { prompt, feature, image, file, customApiKey } = req.body;
+    const { prompt, feature, image, file, customApiKey, referenceUrl, targetStack, conversationContext } = req.body;
 
-    const access = evaluateAiAccess(req, customApiKey);
+    const access = evaluateAiAccess(req, customApiKey, feature);
     if (!access.allowed) {
-      return res.status(402).json({
-        error: `초기 무료 체험 ${access.trial.freeTrialLimit}회를 모두 사용하셨습니다. 유료 이용권으로 전환하시면 모든 AI 기능을 무제한으로 이용하실 수 있습니다.`,
-        code: "FREE_TRIAL_EXHAUSTED",
-        ...access.trial
+      return res.status(access.denyStatus || 402).json({
+        error: access.denyMessage || `전체 서비스 통합 무료 체험 ${access.trial?.freeTrialLimit ?? 2}회를 모두 사용하셨습니다. 유료 이용권으로 전환하시면 모든 AI 기능을 무제한으로 이용하실 수 있습니다.`,
+        code: access.denyCode || "FREE_TRIAL_EXHAUSTED",
+        ...(access.trial || {})
       });
     }
 
@@ -1946,10 +3610,16 @@ async function startServer() {
     }
     
     let client: GoogleGenAI | null = null;
-    if (customApiKey && typeof customApiKey === "string" && customApiKey.trim() !== "") {
+    const validCustomKey =
+      access.isAdmin &&
+      typeof customApiKey === "string" &&
+      /^AIza[0-9A-Za-z_-]{20,}$/.test(customApiKey.trim())
+        ? customApiKey.trim()
+        : "";
+    if (validCustomKey) {
       try {
         client = new GoogleGenAI({
-          apiKey: customApiKey.trim(),
+          apiKey: validCustomKey,
           httpOptions: {
             headers: {
               'User-Agent': 'aistudio-build-custom',
@@ -1976,20 +3646,42 @@ async function startServer() {
     };
 
     const featureName = FEATURE_ALIAS_MAP[feature] || feature;
+    const isWebDevFeature = featureName === '프로그램/홈페이지 제작';
 
     let text = "";
-    const isManseryeokFeature = featureName === 'AI 정밀 만세력' || featureName === 'AI 작명가 (이름짓기)';
+    const hasImage = Boolean(image && typeof image === 'string' && image.includes('base64,'));
+    const hasBirthDateInPrompt = typeof prompt === 'string' && /\d{4}년[\s\S]{0,12}\d{1,2}월[\s\S]{0,6}\d{1,2}일/.test(prompt);
+    const isManseryeokFeature =
+      featureName === 'AI 정밀 만세력' ||
+      featureName === 'AI 사주 자동 리포트' ||
+      featureName === 'AI 작명가 (이름짓기)' ||
+      (featureName === 'AI 풍수지리' && hasBirthDateInPrompt);
     const isFollowUpSaju = typeof prompt === 'string' && prompt.includes('[철학관 실시간 1:1 고객 추가 상담 질문]');
     const verifiedManseryeok = (isManseryeokFeature && !isFollowUpSaju && typeof prompt === 'string')
       ? calculateManseryeok(prompt)
       : null;
+
+    let extractedYoutubeMeta: ExtractedYoutubeMeta | null = null;
+    let extractedUrls: string[] = [];
+
+    if (isWebDevFeature) {
+      const combinedUrlSource = [typeof referenceUrl === 'string' ? referenceUrl : '', typeof prompt === 'string' ? prompt : '']
+        .filter(Boolean)
+        .join('\n');
+      extractedUrls = extractHttpUrlsFromText(combinedUrlSource);
+      extractedYoutubeMeta = await fetchYoutubeMetadataSafe(combinedUrlSource);
+    }
+
+    let lastGeminiError: any = null;
 
     // 1. If client is available, attempt to query Gemini
     if (client) {
       try {
         const systemInstruction = SYSTEM_PROMPTS[featureName] || "당신은 유능한 AI 어시스턴트입니다.";
         
-        let effectivePrompt = prompt || "안녕하세요";
+        let effectivePrompt = prompt || (hasImage && featureName === 'AI 풍수지리'
+          ? "첨부된 공간 사진을 풍수지리 관점에서 정밀 분석하고 길흉 진단과 비보(裨補) 인테리어 처방을 내려주세요."
+          : "안녕하세요");
         if (verifiedManseryeok) {
           effectivePrompt = `${effectivePrompt}
 
@@ -2004,15 +3696,51 @@ async function startServer() {
 - 삼재 판독: ${verifiedManseryeok.samjae.status} (${verifiedManseryeok.samjae.years})`;
         }
 
-        let contents;
-        if (image && typeof image === 'string' && image.includes('base64,')) {
+        if (hasImage && featureName === 'AI 풍수지리') {
+          effectivePrompt = `${effectivePrompt}
+
+[첨부 공간 사진 비전 풍수 판독 요청]
+사용자가 직접 촬영하거나 업로드한 공간 사진이 함께 전달되었습니다. 사진 속 가구 배치, 문·창문·거울·조명·색감·소품·정리 상태·공간 구도를 실제로 세밀하게 살펴본 뒤, 관찰된 요소를 근거로 풍수지리 처방 JSON(photoObservedSummary 포함)과 상세 리포트를 작성하세요.`;
+        }
+
+        if (isWebDevFeature) {
+          const stackLabel = typeof targetStack === 'string' && targetStack.trim()
+            ? targetStack.trim()
+            : '즉시 실행 웹앱 (HTML 올인원 + 인터랙티브 UI)';
+          const contextBlocks: string[] = [];
+
+          contextBlocks.push(`[목표 제작 환경 / 스택]: ${stackLabel}`);
+
+          if (extractedYoutubeMeta) {
+            contextBlocks.push(
+              `[서버 실시간 유튜브 영상 분석 데이터 — 반드시 이 영상의 핵심 주제와 기능을 실제 프로그램 코드로 완성 구현하세요]\n` +
+              `- 영상 제목: ${extractedYoutubeMeta.title || '(제목 미확인)'}\n` +
+              `- 채널명: ${extractedYoutubeMeta.authorName || '(채널 미확인)'}\n` +
+              `- 영상 URL: ${extractedYoutubeMeta.canonicalUrl}\n` +
+              `- 영상 설명/구성 요약:\n${extractedYoutubeMeta.description || '(설명 없음 — 영상 제목과 URL 컨텍스트를 바탕으로 핵심 기능을 완성 구현하세요)'}`
+            );
+          } else if (extractedUrls.length > 0) {
+            contextBlocks.push(`[참고 외부 URL]: ${extractedUrls.join(', ')}`);
+          }
+
+          if (typeof conversationContext === 'string' && conversationContext.trim()) {
+            contextBlocks.push(
+              `[이전 생성 프로그램 맥락 (기능 추가 / 오류 수정 요청)]\n${conversationContext.trim().slice(0, 12000)}\n\n위 기존 코드와 설계를 바탕으로 사용자의 추가/수정 지시사항을 반영한 **완전한 최신 전체 코드**를 생략 없이 다시 출력하세요.`
+            );
+          }
+
+          effectivePrompt = `${contextBlocks.join('\n\n')}\n\n[사용자 제작 요구사항]\n${effectivePrompt}\n\n[최종 출력 점검 지침]\n- \`// TODO\`, \`{/* ... */}\`, \`// API 호출 로직\` 같은 미완성 주석/생략은 단 한 줄도 남기지 마세요.\n- 사용자가 바로 미리보기 화면에서 눌러보고 테스트할 수 있게, 완전한 단일 파일 HTML(\`\`\`html <!-- filename: index.html --> ... \`\`\`)을 반드시 포함하세요 (백엔드/Python/React가 선택된 경우에도 함께 또는 별도 파일 블록으로 모두 완전 구현).`;
+        }
+
+        let contents: any;
+        if (hasImage) {
           const parts = image.split(';base64,');
           const mimeType = parts[0].split(':')[1] || 'image/jpeg';
           const data = parts[1];
           contents = {
             parts: [
               { inlineData: { data, mimeType } },
-              { text: prompt || "이 이미지를 분석해 주세요." }
+              { text: effectivePrompt || "이 이미지를 분석해 주세요." }
             ]
           };
         } else if (file && typeof file === 'object') {
@@ -2020,23 +3748,57 @@ async function startServer() {
           contents = {
             parts: [
               { inlineData: { data, mimeType } },
-              { text: prompt || `${name} 파일을 분석해 주세요.` }
+              { text: effectivePrompt || `${name} 파일을 분석해 주세요.` }
             ]
           };
         } else {
           contents = effectivePrompt;
         }
 
-        const isDeterministic = featureName === 'AI 정밀 만세력' || featureName === 'AI 작명가 (이름짓기)' || featureName === 'AI 풍수지리';
-        
-        const response = await generateContentWithRetry(client, {
-          model: "gemini-2.5-flash",
-          contents: contents,
-          config: {
-            systemInstruction: systemInstruction,
-            temperature: isDeterministic ? 0.0 : 0.7,
+        let response: any;
+        if (isWebDevFeature) {
+          const toolsForWebDev: any[] = extractedUrls.length > 0
+            ? [{ urlContext: {} }, { googleSearch: {} }]
+            : [];
+          const primaryConfig: any = {
+            systemInstruction,
+            thinkingConfig: { thinkingLevel: ThinkingLevel.HIGH },
+            ...(toolsForWebDev.length > 0 ? { tools: toolsForWebDev } : {})
+          };
+          try {
+            response = await generateContentWithRetry(client, {
+              model: "gemini-4-hydrogen",
+              contents,
+              config: primaryConfig
+            });
+          } catch (primaryErr: any) {
+            const msg = String(primaryErr?.message || '').toLowerCase();
+            const isConfigOrToolUnsupported =
+              msg.includes('tool') ||
+              msg.includes('url_context') ||
+              msg.includes('urlcontext') ||
+              msg.includes('thinking') ||
+              msg.includes('invalid') ||
+              primaryErr?.status === 400;
+            if (!isConfigOrToolUnsupported) {
+              throw primaryErr;
+            }
+            console.warn('[WebDev AI] Retrying without advanced tools/thinkingConfig:', primaryErr?.message);
+            response = await generateContentWithRetry(client, {
+              model: "gemini-4-hydrogen",
+              contents,
+              config: { systemInstruction }
+            });
           }
-        });
+        } else {
+          response = await generateContentWithRetry(client, {
+            model: "gemini-4-hydrogen",
+            contents: contents,
+            config: {
+              systemInstruction: systemInstruction
+            }
+          });
+        }
 
         if (response && response.text) {
           text = response.text;
@@ -2077,19 +3839,75 @@ async function startServer() {
           }
         }
       } catch (geminiError: any) {
-        console.warn(`[Gemini Call Bypassed] API Key issue or rate limit: ${geminiError.message}. Seamlessly engaging Developer Built-in Neural Engine...`);
+        lastGeminiError = geminiError;
+        console.warn(`[Gemini Call Bypassed] API Key issue or rate limit: ${geminiError.message}`);
       }
     }
 
-    // 2. If no client or Gemini failed, seamlessly execute Developer Built-in Neural Engine
+    // For non-admin users, surface Gemini API key/upstream status clearly instead of stubbing program output.
+    // For Admin (`access.isAdmin`), allow seamless keyless testing & execution via the built-in full-stack synthesizer below.
+    if (isWebDevFeature && !text && !access.isAdmin) {
+      if (!client) {
+        return res.status(503).json({
+          code: 'AI_KEY_REQUIRED',
+          error: '프로그램 제작 AI 엔진을 실행하려면 서버에 유효한 Gemini API Key(GEMINI_API_KEY 또는 관리자 콘솔 API 키)가 연결되어 있어야 합니다. 키 연결 후 다시 요청해 주세요.',
+          extractedSource: extractedYoutubeMeta
+            ? {
+                youtubeId: extractedYoutubeMeta.videoId,
+                youtubeTitle: extractedYoutubeMeta.title,
+                youtubeAuthor: extractedYoutubeMeta.authorName,
+                urlCount: extractedUrls.length
+              }
+            : null
+        });
+      }
+
+      const rawErrMsg = String(lastGeminiError?.message || 'AI 응답을 생성하지 못했습니다.');
+      const lowerErr = rawErrMsg.toLowerCase();
+      const isQuota =
+        lowerErr.includes('quota') ||
+        lowerErr.includes('429') ||
+        lowerErr.includes('exhausted') ||
+        lowerErr.includes('resource_exhausted') ||
+        lastGeminiError?.status === 429;
+      const isKeyErr =
+        lowerErr.includes('api key') ||
+        lowerErr.includes('api_key') ||
+        lowerErr.includes('permission') ||
+        lowerErr.includes('unauthenticated') ||
+        lastGeminiError?.status === 401 ||
+        lastGeminiError?.status === 403;
+
+      return res.status(isQuota ? 429 : isKeyErr ? 401 : 502).json({
+        code: isQuota ? 'AI_QUOTA_EXCEEDED' : isKeyErr ? 'AI_API_KEY_INVALID' : 'AI_UPSTREAM_ERROR',
+        error: isQuota
+          ? 'Gemini API 호출 한도를 초과했습니다. 잠시 후 다시 시도하거나 관리자 전용 API 키 상태를 확인해 주세요.'
+          : isKeyErr
+            ? '연동된 Gemini API Key가 유효하지 않거나 권한이 부족합니다. 관리자 콘솔 또는 상단 키 설정을 확인해 주세요.'
+            : `프로그램 코드 생성 중 AI 서버 응답 오류가 발생했습니다: ${rawErrMsg}`,
+        upstreamError: rawErrMsg
+      });
+    }
+
+    // 2. If no client or Gemini unavailable (or Admin keyless test mode), execute Built-in Engine
+    let usedDeveloperFallback = false;
     if (!text) {
-      console.log(`[DevEngine] Executing Developer Key-Free Neural Engine for "${featureName}"`);
+      usedDeveloperFallback = true;
+      console.log(`[DevEngine] Executing Key-Free Engine for "${featureName}" (isAdmin=${Boolean(access.isAdmin)})`);
       try {
+        const imageMetrics =
+          hasImage && featureName === 'AI 풍수지리'
+            ? await analyzeRoomPhotoWithSharp(image)
+            : null;
         text = generateDeveloperResponse({
           feature: featureName,
           prompt: prompt || "",
           image,
-          file
+          file,
+          imageMetrics,
+          youtubeMeta: extractedYoutubeMeta,
+          targetStack: typeof targetStack === 'string' ? targetStack : undefined,
+          conversationContext: typeof conversationContext === 'string' ? conversationContext : undefined
         });
       } catch (devErr: any) {
         console.error("Developer Engine Error:", devErr);
@@ -2097,8 +3915,27 @@ async function startServer() {
       }
     }
 
-    const nextTrial = access.bypassTrial ? null : incrementFreeTrial(access.visitorKey);
-    res.json({ text: text, isDeveloperEngine: !client, ...(nextTrial ? { _trial: nextTrial } : {}) });
+    const nextTrial = recordSuccessfulAiConsumption(access);
+    res.json({
+      text: text,
+      isDeveloperEngine: usedDeveloperFallback || !client,
+      adminKeylessMode: Boolean(access.isAdmin && usedDeveloperFallback),
+      ...(extractedYoutubeMeta
+        ? {
+            extractedSource: {
+              youtubeId: extractedYoutubeMeta.videoId,
+              youtubeTitle: extractedYoutubeMeta.title,
+              youtubeAuthor: extractedYoutubeMeta.authorName,
+              canonicalUrl: extractedYoutubeMeta.canonicalUrl,
+              urlCount: extractedUrls.length
+            }
+          }
+        : extractedUrls.length > 0
+          ? { extractedSource: { urlCount: extractedUrls.length } }
+          : {}),
+      ...(verifiedManseryeok && featureName === 'AI 풍수지리' ? { sajuChart: verifiedManseryeok.sajuChart } : {}),
+      ...(nextTrial ? { _trial: nextTrial } : {})
+    });
   });
 
   // Real-time Astronomical Daily Fortune & Compatibility Engine
@@ -2357,6 +4194,73 @@ async function startServer() {
     }
   });
 
+  app.post("/api/saju/auto-preview", (req, res) => {
+    try {
+      const access = evaluateAiAccess(req);
+      if (!access.allowed) {
+        return res.status(access.denyStatus || 402).json({
+          error: access.denyMessage || `전체 서비스 통합 무료 체험 ${access.trial?.freeTrialLimit ?? 2}회를 모두 사용하셨습니다. 유료 이용권으로 전환하시면 모든 AI 기능을 무제한으로 이용하실 수 있습니다.`,
+          code: access.denyCode || "FREE_TRIAL_EXHAUSTED",
+          ...(access.trial || {})
+        });
+      }
+
+      const { customerName = "고객", productId = "comprehensive" } = req.body || {};
+      const cleanName = String(customerName || "고객").trim().slice(0, 30) || "고객";
+      const person = calculateManseryeok(buildBirthPrompt(req.body || {}));
+      const els = person.sajuChart.elements;
+
+      const entries = Object.entries(els) as Array<[keyof typeof els, number]>;
+      const sortedAsc = [...entries].sort((a, b) => a[1] - b[1]);
+      const sortedDesc = [...entries].sort((a, b) => b[1] - a[1]);
+      const missingEl = sortedAsc[0][0];
+      const strongEl = sortedDesc[0][0];
+
+      const dayMasterDesc: Record<string, string> = {
+        '甲': '큰 소나무(甲木)처럼 곧고 시작하는 추진력이 강하며, 독립적으로 자기 영역을 키울 때 크게 빛나는 기질입니다.',
+        '乙': '유연한 화초·덩굴(乙木)처럼 어떤 환경에도 빠르게 적응하고 사람의 마음을 사로잡는 부드러운 생명력을 지녔습니다.',
+        '丙': '하늘의 태양(丙火)처럼 솔직하고 밝아 주변에 활력을 불어넣으며, 숨기기보다 드러낼수록 복이 따르는 기운입니다.',
+        '丁': '은은한 촛불(丁火)처럼 섬세하고 집중력이 뛰어나며, 한 분야를 깊게 파고들어 남들이 못 보는 해답을 찾아내는 타입입니다.',
+        '戊': '넓은 큰 산(戊土)처럼 묵직하고 신뢰감이 있어 주변 사람들이 자연스레 기대게 되며, 한 번 잡은 기반을 오래 지키는 힘이 큽니다.',
+        '己': '비옥한 대지(己土)처럼 실속 있고 포용력이 뛰어나며, 겉보다 알맹이를 키워 자산을 차곡차곡 모으는 타입입니다.',
+        '庚': '단단한 원석과 칼(庚金)처럼 결단력과 의리가 분명하며, 애매한 상황을 깔끔하게 정리하고 돌파하는 승부사 기질입니다.',
+        '辛': '정교하게 다듬어진 보석(辛金)처럼 감각이 예리하고 자존심이 단단하며, 디테일과 완성도로 인정받는 스타일입니다.',
+        '壬': '넓은 바다와 큰 강(壬水)처럼 스케일이 크고 임기응변과 지혜가 뛰어나, 변화무쌍한 흐름 속에서도 기회를 잘 포착합니다.',
+        '癸': '촉촉한 단비(癸水)처럼 눈치가 빠르고 감수성과 기획력이 섬세하며, 조용히 실속을 챙겨 결실을 맺는 지혜로운 명식입니다.'
+      };
+
+      const productAngle: Record<string, string> = {
+        comprehensive: `${cleanName} 님의 원국은 ${ELEMENT_KR[strongEl]} 기운이 중심을 잡고 있어 자기만의 무기를 밀고 나갈 때 힘이 실립니다. 반면 부족한 ${ELEMENT_KR[missingEl]} 기운을 채우는 시기와 사람, 방향만 맞추면 전체 운의 그래프가 가파르게 올라갑니다.`,
+        wealth: `재물·사업 관점에서 ${cleanName} 님은 ${ELEMENT_KR[strongEl]}의 강점을 살려 수익 구조를 만들되, ${ELEMENT_KR[missingEl]} 기운에 해당하는 시기·업종·현금 관리 기준을 세울 때 돈이 새지 않고 크게 쌓이는 구조입니다.`,
+        love: `인연·애정 관점에서 ${cleanName} 님은 ${ELEMENT_KR[strongEl]} 에너지가 강해 사랑에서도 진심이 분명한 편이며, 서로의 부족한 ${ELEMENT_KR[missingEl]} 기운을 자연스럽게 채워주는 상대를 만날수록 관계가 편안하고 오래갑니다.`
+      };
+
+      const dayKorean = `${person.dayStem}${person.dayBranch}(${STEM_KOREAN[person.dayStem] || ''}${BRANCH_KOREAN[person.dayBranch] || ''})`;
+      const nextTrial = recordSuccessfulAiConsumption(access);
+
+      res.json({
+        success: true,
+        ...(nextTrial ? { _trial: nextTrial } : {}),
+        preview: {
+          customerName: cleanName,
+          productId,
+          sajuChart: person.sajuChart,
+          samjae: person.samjae,
+          dayPillarKorean: dayKorean,
+          missingElementKorean: ELEMENT_KR[missingEl],
+          strongElementKorean: ELEMENT_KR[strongEl],
+          freePreview: {
+            headline: `${cleanName} 님은 '${dayKorean}' 일주 · ${ELEMENT_KR[strongEl]} 기운 중심`,
+            personalitySummary: dayMasterDesc[person.dayStem] || '조화로운 균형 감각과 꾸준한 성취력을 지닌 명식입니다.',
+            yearHighlight: productAngle[String(productId)] || productAngle.comprehensive
+          }
+        }
+      });
+    } catch (err: any) {
+      res.status(500).json({ error: '무료 맛보기 계산 중 오류가 발생했습니다: ' + err.message });
+    }
+  });
+
   app.post("/api/fortune/compatibility", (req, res) => {
     try {
       const { personA, personB } = req.body || {};
@@ -2589,19 +4493,17 @@ async function startServer() {
   // High-Fidelity Neural Text-to-Speech API
   app.post("/api/ai/tts", async (req, res) => {
     try {
-      const { text, presetId, rate = 1.0, pitch = 1.0, volume = 1.0, customApiKey, isSamplePreview } = req.body;
+      const { text, presetId, rate = 1.0, pitch = 1.0, volume = 1.0, customApiKey } = req.body;
       if (!text || typeof text !== "string" || !text.trim()) {
         return res.status(400).json({ error: "텍스트가 입력되지 않았습니다." });
       }
 
-      const access = isSamplePreview
-        ? { allowed: true as const, bypassTrial: true as const }
-        : evaluateAiAccess(req, customApiKey);
+      const access: AiAccessResult = evaluateAiAccess(req, customApiKey);
       if (!access.allowed) {
-        return res.status(402).json({
-          error: `초기 무료 체험 ${access.trial.freeTrialLimit}회를 모두 사용하셨습니다. 유료 이용권으로 전환하시면 AI 성우 음성을 무제한 생성할 수 있습니다.`,
-          code: "FREE_TRIAL_EXHAUSTED",
-          ...access.trial
+        return res.status(access.denyStatus || 402).json({
+          error: access.denyMessage || `전체 서비스 통합 무료 체험 ${access.trial?.freeTrialLimit ?? 2}회를 모두 사용하셨습니다. 유료 이용권으로 전환하시면 AI 성우 음성을 이용하실 수 있습니다.`,
+          code: access.denyCode || "FREE_TRIAL_EXHAUSTED",
+          ...(access.trial || {})
         });
       }
 
@@ -2650,10 +4552,14 @@ async function startServer() {
         lang = "ja-JP";
       }
 
-      // Try Gemini TTS if customApiKey is provided
-      if (customApiKey && typeof customApiKey === "string" && customApiKey.trim() !== "") {
+      // Try Gemini TTS only if Admin customApiKey or server Admin/env key is set
+      const effectiveTtsKey =
+        access.isAdmin && typeof customApiKey === "string" && /^AIza[0-9A-Za-z_-]{20,}$/.test(customApiKey.trim())
+          ? customApiKey.trim()
+          : getStoredAdminGeminiKey() || (process.env.GEMINI_API_KEY || "").trim();
+      if (effectiveTtsKey) {
         try {
-          const ai = new GoogleGenAI({ apiKey: customApiKey.trim() });
+          const ai = new GoogleGenAI({ apiKey: effectiveTtsKey });
           const geminiRes = await ai.models.generateContent({
             model: "gemini-3.8-flash-lite-tts",
             contents: [{ role: "user", parts: [{ text: input }] }],
@@ -2668,7 +4574,7 @@ async function startServer() {
           });
           const base64Audio = geminiRes.candidates?.[0]?.content?.parts?.[0]?.inlineData?.data;
           if (base64Audio) {
-            const nextTrial = access.bypassTrial ? null : incrementFreeTrial(access.visitorKey);
+            const nextTrial = recordSuccessfulAiConsumption(access);
             return res.json({
               success: true,
               audioBase64: base64Audio,
@@ -2715,7 +4621,7 @@ async function startServer() {
           if (audioChunks.length > 0) {
             const audioBuffer = Buffer.concat(audioChunks);
             const audioBase64 = audioBuffer.toString("base64");
-            const nextTrial = access.bypassTrial ? null : incrementFreeTrial(access.visitorKey);
+            const nextTrial = recordSuccessfulAiConsumption(access);
 
             return res.json({
               success: true,
@@ -2820,7 +4726,7 @@ async function startServer() {
       });
 
       if (finalAudioBuf && finalAudioBuf.length > 0) {
-        const nextTrial = access.bypassTrial ? null : incrementFreeTrial(access.visitorKey);
+        const nextTrial = recordSuccessfulAiConsumption(access);
         return res.json({
           success: true,
           audioBase64: finalAudioBuf.toString("base64"),
@@ -2842,6 +4748,7 @@ async function startServer() {
   // Explicit PWA and Digital Asset Links endpoints for PWABuilder and Android TWA
   app.get("/manifest.json", (req, res) => {
     res.setHeader("Content-Type", "application/manifest+json; charset=utf-8");
+    res.setHeader("Cache-Control", "no-store");
     const manifestPath = path.join(process.cwd(), "public", "manifest.json");
     if (fs.existsSync(manifestPath)) {
       return res.sendFile(manifestPath);
@@ -2852,6 +4759,11 @@ async function startServer() {
   app.get("/sw.js", (req, res) => {
     res.setHeader("Content-Type", "application/javascript; charset=utf-8");
     res.setHeader("Service-Worker-Allowed", "/");
+    res.setHeader("Cache-Control", "no-store");
+    const distSwPath = path.join(process.cwd(), "dist", "sw.js");
+    if (process.env.NODE_ENV === "production" && fs.existsSync(distSwPath)) {
+      return res.sendFile(distSwPath);
+    }
     const swPath = path.join(process.cwd(), "public", "sw.js");
     if (fs.existsSync(swPath)) {
       return res.sendFile(swPath);
@@ -2901,6 +4813,142 @@ async function startServer() {
       return res.download(headerPath, "any1-developer-header-4096x2304.jpg");
     }
     res.status(404).send("developer-header.jpg not found");
+  });
+
+  app.options("/api/market/quote", (_req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+    res.setHeader("Access-Control-Allow-Headers", "Content-Type");
+    return res.status(204).end();
+  });
+
+  app.get("/api/market/quote", async (req, res) => {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+    res.setHeader("Access-Control-Allow-Methods", "GET, OPTIONS");
+    res.setHeader("Cache-Control", "no-store");
+
+    const rawSymbol = String(req.query.symbol || "").trim().toUpperCase();
+    const requestedMarket = String(req.query.market || "").trim().toUpperCase();
+
+    if (!rawSymbol || !/^[A-Z0-9.-]{1,12}$/.test(rawSymbol)) {
+      return res.status(400).json({ error: "유효한 종목코드(티커)를 입력해 주세요." });
+    }
+
+    const market: "KR" | "US" =
+      requestedMarket === "KR" || (/^\d{6}$/.test(rawSymbol) && requestedMarket !== "US")
+        ? "KR"
+        : "US";
+
+    try {
+      if (market === "KR") {
+        if (!/^[A-Z0-9]{6}$/.test(rawSymbol)) {
+          return res.status(400).json({ error: "한국 주식은 6자리 종목코드(예: 005930)여야 합니다." });
+        }
+        const naverRes = await fetch(
+          `https://polling.finance.naver.com/api/realtime/domestic/stock/${encodeURIComponent(rawSymbol)}`,
+          {
+            headers: { "User-Agent": "Mozilla/5.0" },
+            signal: AbortSignal.timeout(5000),
+          }
+        );
+        if (naverRes.ok) {
+          const naverData: any = await naverRes.json();
+          const item = naverData?.datas?.[0];
+          const parsedPrice = Number(String(item?.closePrice || "").replace(/,/g, ""));
+          if (item && Number.isFinite(parsedPrice) && parsedPrice > 0) {
+            const diffSigned = Number(String(item?.compareToPreviousClosePrice || "0").replace(/,/g, "")) || 0;
+            const ratio = Number(item?.fluctuationsRatio) || 0;
+            const prevClose = ratio !== 0 && Number.isFinite(diffSigned)
+              ? Math.round(parsedPrice - (ratio < 0 ? -Math.abs(diffSigned) : Math.abs(diffSigned)))
+              : parsedPrice;
+            return res.json({
+              symbol: rawSymbol,
+              market: "KR",
+              name: item.stockName || rawSymbol,
+              price: parsedPrice,
+              prevClose: prevClose > 0 ? prevClose : parsedPrice,
+              changePct: ratio,
+              currency: "KRW",
+              marketStatus: item.marketStatus || "UNKNOWN",
+              source: "Naver 실시간",
+              updatedAt: new Date().toISOString(),
+            });
+          }
+        }
+
+        // Fallback to Yahoo Finance for KR (.KS / .KQ)
+        for (const suffix of [".KS", ".KQ"]) {
+          const yRes = await fetch(
+            `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(rawSymbol + suffix)}?interval=1m&range=1d`,
+            { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(5000) }
+          );
+          if (!yRes.ok) continue;
+          const yData: any = await yRes.json();
+          const meta = yData?.chart?.result?.[0]?.meta;
+          const price = Number(meta?.regularMarketPrice);
+          if (Number.isFinite(price) && price > 0) {
+            const prevClose = Number(meta?.chartPreviousClose) || price;
+            const changePct = prevClose > 0 ? Number((((price - prevClose) / prevClose) * 100).toFixed(2)) : 0;
+            return res.json({
+              symbol: rawSymbol,
+              market: "KR",
+              name: meta?.shortName || rawSymbol,
+              price: Math.round(price),
+              prevClose: Math.round(prevClose),
+              changePct,
+              currency: "KRW",
+              marketStatus: meta?.marketState || "UNKNOWN",
+              source: "Yahoo 실시간",
+              updatedAt: new Date().toISOString(),
+            });
+          }
+        }
+        return res.status(404).json({ error: `한국 종목(${rawSymbol}) 시세를 찾지 못했습니다.` });
+      }
+
+      // US stock via Yahoo Finance
+      const yRes = await fetch(
+        `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(rawSymbol)}?interval=1m&range=1d`,
+        { headers: { "User-Agent": "Mozilla/5.0" }, signal: AbortSignal.timeout(5000) }
+      );
+      if (!yRes.ok) {
+        return res.status(404).json({ error: `미국 종목(${rawSymbol}) 시세를 조회할 수 없습니다.` });
+      }
+      const yData: any = await yRes.json();
+      const meta = yData?.chart?.result?.[0]?.meta;
+      const extPrice =
+        meta?.marketState === "POST" && Number(meta?.postMarketPrice) > 0
+          ? Number(meta.postMarketPrice)
+          : meta?.marketState === "PRE" && Number(meta?.preMarketPrice) > 0
+            ? Number(meta.preMarketPrice)
+            : Number(meta?.regularMarketPrice);
+      const price = Number.isFinite(extPrice) && extPrice > 0 ? extPrice : Number(meta?.regularMarketPrice);
+
+      if (!Number.isFinite(price) || price <= 0) {
+        return res.status(404).json({ error: `미국 종목(${rawSymbol}) 유효한 가격 데이터가 없습니다.` });
+      }
+
+      const prevClose = Number(meta?.chartPreviousClose || meta?.previousClose) || price;
+      const changePct = prevClose > 0 ? Number((((price - prevClose) / prevClose) * 100).toFixed(2)) : 0;
+      return res.json({
+        symbol: rawSymbol,
+        market: "US",
+        name: meta?.shortName || rawSymbol,
+        price,
+        prevClose,
+        changePct,
+        currency: meta?.currency || "USD",
+        marketStatus: meta?.marketState || "REGULAR",
+        source: "Yahoo 실시간",
+        updatedAt: new Date().toISOString(),
+      });
+    } catch (err: any) {
+      return res.status(502).json({ error: "시세 서버 연결 지연: " + (err?.message || "unknown") });
+    }
+  });
+
+  app.use("/api", (_req, res) => {
+    res.status(404).json({ error: "요청하신 API 경로를 찾을 수 없습니다." });
   });
 
   // Vite middleware for development

@@ -674,9 +674,9 @@ export default function SajuChart({ data }: { data: SajuData }) {
             {Object.entries(elements).map(([el, count]) => {
               const info = getCharElementInfo(el === 'wood' ? '甲' : el === 'fire' ? '丙' : el === 'earth' ? '戊' : el === 'metal' ? '庚' : '壬');
               return (
-                <div key={el} className="flex items-center gap-1 px-1.5 py-0.5 rounded bg-black/40 border border-white/5">
+                <div key={el} className="flex items-center gap-1 px-2 py-0.5 rounded-lg bg-[#070D19] border border-border-dark">
                   <span className={`text-[10px] font-bold ${info.colorClass}`}>{info.label.substring(0, 1)}</span>
-                  <span className="text-[11px] font-mono font-bold text-white">{count}</span>
+                  <span className="text-[11px] font-mono tabular-nums font-bold text-white">{count}</span>
                 </div>
               );
             })}
@@ -699,8 +699,8 @@ export default function SajuChart({ data }: { data: SajuData }) {
             return (
               <div 
                 key={idx} 
-                className={`flex flex-col border rounded-lg overflow-hidden transition-all duration-300 bg-white/[0.01] ${
-                  pillar.label === '일주' ? 'border-neon shadow-[0_0_15px_rgba(207,255,4,0.12)] bg-neon/[0.015]' : 'border-border-dark hover:border-white/20'
+                className={`flex flex-col border rounded-xl overflow-hidden transition-all duration-300 bg-[#070D19] ${
+                  pillar.label === '일주' ? 'border-neon shadow-md bg-neon/[0.04]' : 'border-border-dark hover:border-white/25'
                 }`}
               >
                 {/* 1. Pillar Header */}
@@ -738,8 +738,8 @@ export default function SajuChart({ data }: { data: SajuData }) {
                 </div>
 
                 {/* 6. Hidden Stems (지장간 상세 일수) */}
-                <div className="p-2 bg-black/40 flex flex-col items-center gap-1 border-b border-white/5">
-                  <span className="text-[8px] font-bold text-text-light/30 uppercase tracking-widest">지장간(支藏干)</span>
+                <div className="p-2 bg-[#091121] flex flex-col items-center gap-1 border-b border-border-dark">
+                  <span className="text-[8px] font-bold text-text-light/40 uppercase tracking-widest">지장간(支藏干)</span>
                   <div className="flex flex-wrap justify-center gap-1">
                     {(pillar.hiddenStemsDetailed && pillar.hiddenStemsDetailed.length > 0) ? (
                       pillar.hiddenStemsDetailed.map((hd, hidx) => {
@@ -764,25 +764,25 @@ export default function SajuChart({ data }: { data: SajuData }) {
                 </div>
 
                 {/* 7. Twelve Unseong (12운성 - 일간 봉법 기준) */}
-                <div className="py-2 text-center border-b border-white/5 bg-white/[0.01]">
-                  <span className="text-[8px] block text-text-light/30 uppercase tracking-widest font-bold">12운성</span>
+                <div className="py-2 text-center border-b border-border-dark bg-[#070D19]">
+                  <span className="text-[8px] block text-text-light/40 uppercase tracking-widest font-bold">12운성</span>
                   <span className="text-xs font-black text-amber-300">{unseong}</span>
                 </div>
 
                 {/* 8. 12 Shinsal (년지 기준 / 일지 기준 2종 정밀 표기) */}
-                <div className="p-2 bg-black/20 flex flex-col gap-1 border-b border-white/5">
+                <div className="p-2 bg-[#091121] flex flex-col gap-1 border-b border-border-dark">
                   <div className="flex justify-between items-center text-[9px] px-1">
-                    <span className="text-text-light/40 font-medium">년지기준:</span>
+                    <span className="text-text-light/45 font-medium">년지기준:</span>
                     <span className="font-bold text-neon">{yearShin}</span>
                   </div>
                   <div className="flex justify-between items-center text-[9px] px-1">
-                    <span className="text-text-light/40 font-medium">일지기준:</span>
+                    <span className="text-text-light/45 font-medium">일지기준:</span>
                     <span className="font-bold text-emerald-400">{dayShin}</span>
                   </div>
                 </div>
 
                 {/* 9. Napeum Ohang (납음오행) */}
-                <div className="py-1.5 text-center bg-black/50 text-[9px] font-bold text-text-light/40">
+                <div className="py-1.5 text-center bg-[#091121] text-[9px] font-bold text-text-light/50">
                   {pillar.napeum || "납음오행"}
                 </div>
               </div>
@@ -792,7 +792,7 @@ export default function SajuChart({ data }: { data: SajuData }) {
       </div>
 
       {/* 2. DAEUN (MAJOR CYCLES) & 10-YEAR SEUN MATRIX (원광만세력 대운·세운 정밀 연동) */}
-      <div className="border border-border-dark bg-bg-dark p-6 rounded-lg shadow-xl relative overflow-hidden">
+      <div className="border border-border-dark bg-[#0B1426] p-6 rounded-2xl shadow-xl relative overflow-hidden">
         <div className="flex flex-wrap justify-between items-center gap-4 mb-5 border-b border-border-dark pb-4">
           <div>
             <span className="text-[10px] font-black uppercase tracking-[0.3em] text-neon block mb-1">Wonkwang Manseoryeok Daeun & Seun</span>
@@ -865,7 +865,7 @@ export default function SajuChart({ data }: { data: SajuData }) {
 
                 {/* Currently Active Badge */}
                 {cycle.isActive && (
-                  <div className="bg-amber-500/20 text-amber-400 text-[8px] font-black text-center py-0.5 uppercase tracking-widest animate-pulse border-t border-amber-500/20">
+                  <div className="bg-amber-500/20 text-amber-400 text-[9px] font-bold text-center py-0.5 border-t border-amber-500/20">
                     현재 대운 ⚡
                   </div>
                 )}
@@ -882,7 +882,7 @@ export default function SajuChart({ data }: { data: SajuData }) {
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, y: -10 }}
-              className="mt-6 p-5 border border-border-dark bg-white/[0.015] rounded-lg"
+              className="mt-6 p-5 border border-border-dark bg-[#070D19] rounded-2xl"
             >
               <div className="flex flex-wrap items-center justify-between gap-3 mb-4 pb-3 border-b border-white/5">
                 <div className="flex items-center gap-2">
@@ -916,10 +916,10 @@ export default function SajuChart({ data }: { data: SajuData }) {
                     return (
                       <div 
                         key={sidx}
-                        className={`p-2 border rounded flex flex-col items-center justify-between transition-all ${
+                        className={`p-2 border rounded-xl flex flex-col items-center justify-between transition-all ${
                           seun.isCurrentYear 
-                            ? 'border-neon bg-neon/15 shadow-[0_0_15px_rgba(207,255,4,0.2)] ring-1 ring-neon'
-                            : 'border-white/10 bg-black/40 hover:border-white/30'
+                            ? 'border-neon bg-neon/15 shadow-md ring-1 ring-neon'
+                            : 'border-border-dark bg-[#070D19] hover:border-white/30'
                         }`}
                       >
                         {/* Year & Age */}
@@ -946,7 +946,7 @@ export default function SajuChart({ data }: { data: SajuData }) {
 
                         {/* Current Year Badge */}
                         {seun.isCurrentYear && (
-                          <div className="w-full mt-1 bg-neon text-bg-dark text-[8px] font-black text-center py-0.5 rounded-sm">
+                          <div className="w-full mt-1 bg-neon text-bg-dark text-[8px] font-black text-center py-0.5 rounded-md">
                             올해(2026) ⚡
                           </div>
                         )}
@@ -982,12 +982,12 @@ export default function SajuChart({ data }: { data: SajuData }) {
                 key={name}
                 type="button"
                 onClick={() => setSelectedShinsal(name)}
-                className={`p-3 text-left border rounded-lg transition-all duration-300 relative ${
+                className={`p-3 text-left border rounded-xl transition-all duration-300 relative ${
                   isSelected 
-                    ? 'border-neon bg-neon/10 text-text-light shadow-[0_0_15px_rgba(207,255,4,0.1)]' 
+                    ? 'border-neon bg-neon/10 text-text-light shadow-md' 
                     : isActiveInUser
                       ? 'border-emerald-500/40 bg-emerald-500/5 text-text-light/80 hover:border-emerald-400'
-                      : 'border-border-dark bg-white/[0.01] text-text-light/50 hover:border-white/20 hover:text-text-light'
+                      : 'border-border-dark bg-[#070D19] text-text-light/60 hover:border-white/20 hover:text-text-light'
                 }`}
               >
                 <div className="flex justify-between items-start gap-1 mb-1">
@@ -998,7 +998,7 @@ export default function SajuChart({ data }: { data: SajuData }) {
                 
                 {/* Visual indicator badge */}
                 {isActiveInUser && (
-                  <span className="absolute bottom-2 right-2 text-[8px] font-bold px-1 py-0.2 border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 rounded-sm">
+                  <span className="absolute bottom-2 right-2 text-[8px] font-bold px-1.5 py-0.5 border border-emerald-500/30 bg-emerald-500/10 text-emerald-400 rounded-md">
                     내 사주 포함 ⚡
                   </span>
                 )}
@@ -1032,7 +1032,7 @@ export default function SajuChart({ data }: { data: SajuData }) {
                 </div>
 
                 {activeShinsalInSaju.includes(selectedShinsal) && (
-                  <span className="px-3 py-1 bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded text-xs font-black tracking-widest uppercase animate-pulse self-start sm:self-auto">
+                  <span className="px-3 py-1 bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 rounded-lg text-xs font-bold self-start sm:self-auto">
                     My Saju Active ⚡
                   </span>
                 )}
@@ -1049,7 +1049,7 @@ export default function SajuChart({ data }: { data: SajuData }) {
 
               {/* Pillars Specific Interpretations */}
               <div className="space-y-3">
-                <h4 className="text-xs font-black uppercase tracking-widest text-text-light/60 flex items-center gap-2 mb-4">
+                <h4 className="text-xs font-bold text-text-light/65 flex items-center gap-2 mb-4">
                   <Layers size={14} className="text-neon" />
                   기둥별 발현 형태 (Pillar Interpretation)
                 </h4>
@@ -1063,18 +1063,18 @@ export default function SajuChart({ data }: { data: SajuData }) {
                   ].map((p, pidx) => (
                     <div 
                       key={pidx} 
-                      className={`p-4 border rounded transition-all duration-300 ${
+                      className={`p-4 border rounded-xl transition-all duration-300 ${
                         p.isMyPillar 
-                          ? 'border-emerald-500 bg-emerald-500/[0.03] shadow-[0_0_10px_rgba(16,185,129,0.1)]' 
-                          : 'border-white/5 bg-black/20 text-text-light/50'
+                          ? 'border-emerald-500/50 bg-emerald-500/[0.06]' 
+                          : 'border-border-dark bg-[#091121] text-text-light/65'
                       }`}
                     >
                       <div className="flex items-center gap-2 mb-2">
-                        <span className={`text-[11px] font-black tracking-wider uppercase ${p.isMyPillar ? 'text-emerald-400' : 'text-text-light/60'}`}>
+                        <span className={`text-[11px] font-bold ${p.isMyPillar ? 'text-emerald-400' : 'text-text-light/70'}`}>
                           {p.label}
                         </span>
                         {p.isMyPillar && (
-                          <span className="text-[9px] font-black px-1.5 py-0.2 bg-emerald-500 text-bg-dark rounded-sm">
+                          <span className="text-[10px] font-bold px-2 py-0.5 bg-emerald-500 text-bg-dark rounded-md">
                             내 사주 위치 🎯
                           </span>
                         )}
@@ -1090,33 +1090,30 @@ export default function SajuChart({ data }: { data: SajuData }) {
       </div>
 
       {/* 4. SAMJAE (3 DISASTERS) GUIDE PANEL */}
-      <div className="border border-border-dark bg-bg-dark p-6 rounded-lg shadow-xl relative overflow-hidden">
-        {/* Decorative Grid Mesh */}
-        <div className="absolute inset-0 bg-[radial-gradient(#ffffff03_1px,transparent_1px)] [background-size:16px_16px] pointer-events-none" />
-        
-        <span className="text-[10px] font-black uppercase tracking-[0.3em] text-neon block mb-1">Three Disasters Astrological Guide</span>
+      <div className="border border-border-dark bg-[#0B1426] p-6 rounded-2xl shadow-xl relative overflow-hidden">
+        <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-neon block mb-1">Three Disasters Astrological Guide</span>
         <h2 className="text-xl font-bold tracking-tight mb-3 flex items-center gap-2 relative z-10">
-          <Flame className="text-red-500 animate-pulse" size={18} />
+          <Flame className="text-red-500" size={18} />
           나의 삼재 (三災) 정밀 판독기
         </h2>
-        <p className="text-xs text-text-light/40 mb-6 max-w-2xl leading-relaxed relative z-10">
+        <p className="text-xs text-text-light/55 mb-6 max-w-2xl leading-relaxed relative z-10">
           삼재는 인간의 삶에 9년마다 돌아와 3년 동안 머무르는 세 가지 재해(수재, 풍재, 화재 또는 병난, 도병난, 기근난)를 뜻합니다. 태어난 해의 띠(년지 지지)를 기준으로 일정한 주기로 반복되는 우주의 계절적 기 변화를 의미합니다.
         </p>
 
         {/* Current status overview card */}
-        <div className="p-5 border border-red-500/20 bg-red-500/[0.02] rounded-lg mb-6 relative z-10 flex flex-col md:flex-row gap-5 items-stretch md:items-center justify-between">
+        <div className="p-5 border border-red-500/25 bg-[#070D19] rounded-2xl mb-6 relative z-10 flex flex-col md:flex-row gap-5 items-stretch md:items-center justify-between">
           <div className="flex items-center gap-4">
             <div className={`p-3.5 rounded-full border shrink-0 flex items-center justify-center ${(() => {
               const yearBranch = yearPillar.earthlyBranch || '子';
               const isSamjaeActive = ['亥', '卯', '未'].includes(yearBranch);
-              return isSamjaeActive ? 'bg-red-500/10 border-red-500/30 text-red-500 animate-pulse' : 'bg-white/5 border-white/10 text-text-light/50';
+              return isSamjaeActive ? 'bg-red-500/15 border-red-500/40 text-red-400' : 'bg-[#0B1426] border-border-dark text-text-light/55';
             })()}`}>
               <Flame size={24} />
             </div>
             <div>
-              <div className="flex items-center gap-2">
-                <span className="text-xs text-text-light/50 font-bold">생년 지지:</span>
-                <span className="text-sm font-black text-neon">{yearPillar.earthlyBranch} ({(() => {
+              <div className="flex items-center gap-2 flex-wrap">
+                <span className="text-xs text-text-light/60 font-bold">생년 지지:</span>
+                <span className="text-sm font-extrabold text-neon">{yearPillar.earthlyBranch} ({(() => {
                   const animalMap: Record<string, string> = {
                     '子': '쥐띠 (子)', '丑': '소띠 (丑)', '寅': '호랑이띠 (寅)', '卯': '토끼띠 (卯)',
                     '辰': '용띠 (辰)', '巳': '뱀띠 (巳)', '午': '말띠 (午)', '未': '양띠 (未)',
@@ -1125,11 +1122,11 @@ export default function SajuChart({ data }: { data: SajuData }) {
                   return animalMap[yearPillar.earthlyBranch || '子'] || '알 수 없음';
                 })()})</span>
                 {['亥', '卯', '未'].includes(yearPillar.earthlyBranch || '子') ? (
-                  <span className="px-2 py-0.5 rounded bg-red-500 text-bg-dark font-black text-[9px] tracking-widest uppercase animate-pulse">
+                  <span className="px-2 py-0.5 rounded-md bg-red-500 text-bg-dark font-extrabold text-[10px]">
                     삼재 진행 중 (ALERT) ⚠️
                   </span>
                 ) : (
-                  <span className="px-2 py-0.5 rounded bg-emerald-500 text-bg-dark font-black text-[9px] tracking-widest uppercase">
+                  <span className="px-2 py-0.5 rounded-md bg-emerald-500 text-bg-dark font-extrabold text-[10px]">
                     삼재 무풍지대 (SAFE) ✅
                   </span>
                 )}
@@ -1212,7 +1209,7 @@ export default function SajuChart({ data }: { data: SajuData }) {
                     {stage.title}
                   </span>
                   {stage.isActive && (
-                    <span className="px-1.5 py-0.5 rounded bg-amber-500 text-bg-dark font-black text-[8px] uppercase tracking-wider animate-pulse">
+                    <span className="px-2 py-0.5 rounded-md bg-amber-500 text-bg-dark font-extrabold text-[9px]">
                       현재 단계 🎯
                     </span>
                   )}
@@ -1231,7 +1228,7 @@ export default function SajuChart({ data }: { data: SajuData }) {
         </div>
 
         {/* Summary of Samjae Timeline Cycles */}
-        <div className="p-4 border border-border-dark bg-black/40 rounded-lg relative z-10 flex flex-col sm:flex-row justify-between gap-4 text-xs leading-relaxed text-text-light/60 font-medium">
+        <div className="p-4 border border-border-dark bg-[#070D19] rounded-2xl relative z-10 flex flex-col sm:flex-row justify-between gap-4 text-xs leading-relaxed text-text-light/65 font-medium">
           <div>
             <span className="text-[10px] font-black uppercase text-neon block mb-1">Recent Cycle (직전 주기)</span>
             <span className="text-text-light/95 font-bold">{(() => {

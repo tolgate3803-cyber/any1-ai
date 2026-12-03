@@ -35,7 +35,9 @@ export interface PrescriptionItem {
 
 export interface PungsuAnalysisData {
   analysisType: 'interior' | 'compass' | 'water-veins' | string;
+  visionMode?: string;
   kuaNumber?: string;
+  photoObservedSummary?: string;
   favorableDirections?: DirectionItem[];
   unfavorableDirections?: DirectionItem[];
   interiorPrescriptions?: PrescriptionItem[];
@@ -52,10 +54,15 @@ export interface PungsuAnalysisData {
 
 interface PungsuViewProps {
   data: PungsuAnalysisData;
+  analyzedImage?: string | null;
 }
 
-export default function PungsuView({ data }: PungsuViewProps) {
-  const [activeTab, setActiveTab] = useState<'compass' | 'prescriptions' | 'elements'>('compass');
+export default function PungsuView({ data, analyzedImage }: PungsuViewProps) {
+  const [activeTab, setActiveTab] = useState<'compass' | 'prescriptions' | 'elements'>(() =>
+    (analyzedImage || data.photoObservedSummary || (data.analysisType === 'interior' && data.interiorPrescriptions?.length))
+      ? 'prescriptions'
+      : 'compass'
+  );
   const [rotationAngle, setRotationAngle] = useState(0);
   const [adviceCopied, setAdviceCopied] = useState(false);
   const [directionsCopied, setDirectionsCopied] = useState(false);
@@ -149,11 +156,11 @@ export default function PungsuView({ data }: PungsuViewProps) {
       case '최상':
         return <CheckCircle2 size={16} className="text-neon" />;
       case '양호':
-        return <CheckCircle2 size={16} className="text-lime-400" />;
+        return <CheckCircle2 size={16} className="text-emerald-400" />;
       case '주의':
         return <AlertTriangle size={16} className="text-amber-400" />;
       case '경고':
-        return <XCircle size={16} className="text-red-500 animate-pulse" />;
+        return <XCircle size={16} className="text-red-500" />;
       default:
         return <HelpCircle size={16} className="text-text-light/40" />;
     }
@@ -164,7 +171,7 @@ export default function PungsuView({ data }: PungsuViewProps) {
       case '최상':
         return 'bg-neon/10 border-neon/30 text-neon';
       case '양호':
-        return 'bg-lime-500/10 border-lime-500/20 text-lime-400';
+        return 'bg-emerald-500/10 border-emerald-500/25 text-emerald-400';
       case '주의':
         return 'bg-amber-500/10 border-amber-500/20 text-amber-400';
       case '경고':
@@ -180,7 +187,7 @@ export default function PungsuView({ data }: PungsuViewProps) {
       case 'fire': return 'bg-red-500';
       case 'earth': return 'bg-amber-600';
       case 'metal': return 'bg-slate-300';
-      case 'water': return 'bg-cyan-500';
+      case 'water': return 'bg-sky-500';
       default: return 'bg-neon';
     }
   };
@@ -213,17 +220,15 @@ export default function PungsuView({ data }: PungsuViewProps) {
   ];
 
   return (
-    <div id="pungsu_view_root" className="w-full bg-white/[0.01] border border-border-dark p-6 md:p-8 rounded-none">
+    <div id="pungsu_view_root" className="w-full bg-[#0B1426] border border-border-dark p-6 md:p-8 rounded-2xl shadow-xl">
       {/* Top Header Banner */}
-      <div className="relative mb-8 p-6 border border-neon/20 bg-neon/5 overflow-hidden">
-        <div className="absolute top-0 left-0 w-full h-[2px] bg-neon animate-[scan_3s_ease-in-out_infinite]" />
+      <div className="relative mb-8 p-6 rounded-2xl border border-neon/25 bg-[#070D19]">
         <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
-            <div className="flex items-center gap-2 mb-2">
-              <span className="w-2 h-2 bg-neon rounded-full animate-ping" />
-              <span className="text-[10px] font-mono font-black uppercase tracking-[0.3em] text-neon">AI Feng Shui & Spatial Alignment</span>
+            <div className="flex items-center gap-2 mb-1.5">
+              <span className="text-[11px] font-bold uppercase tracking-widest text-neon">AI Feng Shui & Spatial Alignment</span>
             </div>
-            <h2 className="text-2xl font-black tracking-tight text-white uppercase italic">
+            <h2 className="text-2xl font-extrabold tracking-tight text-white">
               AI 명가 <span className="text-neon">풍수지리 처방서</span>
             </h2>
           </div>
@@ -231,30 +236,62 @@ export default function PungsuView({ data }: PungsuViewProps) {
             <button
               type="button"
               onClick={copyFullReport}
-              className="px-3.5 py-2 bg-neon text-bg-dark font-black uppercase tracking-widest text-[10px] hover:bg-white transition-all flex items-center gap-1.5 cursor-pointer rounded"
+              className="px-4 py-2 bg-neon hover:bg-[#f2d488] text-bg-dark font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer rounded-xl"
               title="전체 처방 결과 텍스트 복사"
             >
-              {fullReportCopied ? <Check size={12} /> : <Copy size={12} />}
+              {fullReportCopied ? <Check size={13} /> : <Copy size={13} />}
               {fullReportCopied ? '전체 복사 완료' : '전체 처방 복사'}
             </button>
             {data.kuaNumber && (
-              <div className="px-4 py-2 bg-black/40 border border-neon/20 font-mono text-[11px] font-bold text-neon flex items-center gap-2 rounded">
-                <Compass size={14} className="animate-spin" style={{ animationDuration: '6s' }} />
-                본명괘 (本命卦): <span className="font-black text-white">{data.kuaNumber}</span>
+              <div className="px-4 py-2 bg-[#0B1426] border border-neon/25 text-xs font-bold text-neon flex items-center gap-2 rounded-xl">
+                <Compass size={14} />
+                본명괘 (本命卦): <span className="font-extrabold text-white">{data.kuaNumber}</span>
               </div>
             )}
           </div>
         </div>
       </div>
 
+      {(analyzedImage || data.photoObservedSummary) && (
+        <div className="mb-8 p-4 md:p-5 rounded-2xl border border-neon/25 bg-[#070D19] flex flex-col sm:flex-row gap-4 items-start sm:items-center">
+          {analyzedImage && (
+            <div className="w-full sm:w-36 h-28 bg-[#0B1426] border border-border-dark rounded-xl shrink-0 overflow-hidden flex items-center justify-center">
+              <img
+                src={analyzedImage}
+                alt="분석된 공간 사진"
+                className="w-full h-full object-contain"
+              />
+            </div>
+          )}
+          <div className="flex-1 space-y-1.5">
+            <div className="flex items-center gap-2">
+              <span className="px-2.5 py-0.5 rounded-lg bg-neon/15 border border-neon/35 text-neon text-[11px] font-bold">
+                {data.visionMode === 'optical'
+                  ? '📸 공간 사진 실측 채광·오행 풍수 판독 완료'
+                  : '📸 공간 사진 AI 비전 판독 완료'}
+              </span>
+            </div>
+            {data.photoObservedSummary ? (
+              <p className="text-xs text-text-light/85 leading-relaxed font-medium">
+                {data.photoObservedSummary}
+              </p>
+            ) : (
+              <p className="text-xs text-text-light/65 leading-relaxed">
+                첨부하신 공간 사진의 배치·채광·색감과 본명괘(Kua) 사주를 결합하여 맞춤 풍수 처방을 도출했습니다.
+              </p>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* Tabs */}
-      <div className="flex border-b border-border-dark mb-8">
+      <div className="flex flex-wrap gap-1.5 bg-[#091121] p-1.5 rounded-2xl border border-border-dark mb-8">
         <button
           onClick={() => setActiveTab('compass')}
-          className={`px-5 py-3 text-[11px] font-black uppercase tracking-widest border-b-2 transition-all flex items-center gap-2 ${
+          className={`flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
             activeTab === 'compass' 
-              ? 'border-neon text-neon bg-white/[0.02]' 
-              : 'border-transparent text-text-light/40 hover:text-white'
+              ? 'bg-neon text-bg-dark shadow-sm' 
+              : 'text-text-light/60 hover:text-white hover:bg-white/[0.04]'
           }`}
         >
           <Compass size={14} />
@@ -262,10 +299,10 @@ export default function PungsuView({ data }: PungsuViewProps) {
         </button>
         <button
           onClick={() => setActiveTab('prescriptions')}
-          className={`px-5 py-3 text-[11px] font-black uppercase tracking-widest border-b-2 transition-all flex items-center gap-2 ${
+          className={`flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
             activeTab === 'prescriptions' 
-              ? 'border-neon text-neon bg-white/[0.02]' 
-              : 'border-transparent text-text-light/40 hover:text-white'
+              ? 'bg-neon text-bg-dark shadow-sm' 
+              : 'text-text-light/60 hover:text-white hover:bg-white/[0.04]'
           }`}
         >
           <Home size={14} />
@@ -273,10 +310,10 @@ export default function PungsuView({ data }: PungsuViewProps) {
         </button>
         <button
           onClick={() => setActiveTab('elements')}
-          className={`px-5 py-3 text-[11px] font-black uppercase tracking-widest border-b-2 transition-all flex items-center gap-2 ${
+          className={`flex-1 sm:flex-none px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
             activeTab === 'elements' 
-              ? 'border-neon text-neon bg-white/[0.02]' 
-              : 'border-transparent text-text-light/40 hover:text-white'
+              ? 'bg-neon text-bg-dark shadow-sm' 
+              : 'text-text-light/60 hover:text-white hover:bg-white/[0.04]'
           }`}
         >
           <Sliders size={14} />
@@ -297,18 +334,18 @@ export default function PungsuView({ data }: PungsuViewProps) {
             >
               {/* Compass Interactive UI */}
               <div className="lg:col-span-5 flex flex-col items-center justify-center py-6">
-                <div className="relative w-64 h-64 md:w-72 md:h-72 rounded-full border border-white/10 bg-black/40 flex items-center justify-center p-4 shadow-[0_0_50px_rgba(207,255,4,0.03)]">
+                <div className="relative w-64 h-64 md:w-72 md:h-72 rounded-full border border-border-dark bg-[#070D19] flex items-center justify-center p-4 shadow-lg">
                   {/* Rotating Compass Outer Rim */}
                   <motion.div
                     animate={{ rotate: rotationAngle }}
                     transition={{ type: 'spring', damping: 15 }}
-                    className="absolute inset-2 rounded-full border-4 border-double border-white/10 flex items-center justify-center"
+                    className="absolute inset-2 rounded-full border-4 border-double border-white/15 flex items-center justify-center"
                   >
                     {/* Tick Marks */}
                     {Array.from({ length: 24 }).map((_, i) => (
                       <div
                         key={i}
-                        className="absolute w-[1px] h-3 bg-white/10"
+                        className="absolute w-[1px] h-3 bg-white/15"
                         style={{ transform: `rotate(${i * 15}deg) translateY(-130px)` }}
                       />
                     ))}
@@ -316,16 +353,14 @@ export default function PungsuView({ data }: PungsuViewProps) {
                     {/* Cardinal Letters */}
                     {compassDirections.map((dir, idx) => {
                       const angle = dir.angle;
-                      // Determine if this dir is highlighted as favorable or not based on our response
                       const isFavorable = data.favorableDirections?.some(f => f.dir.includes(dir.name.substring(0, 1)));
                       const isUnfavorable = data.unfavorableDirections?.some(u => u.dir.includes(dir.name.substring(0, 1)));
 
                       let textClass = 'text-text-light/40';
-                      let borderStyle = '';
                       if (isFavorable) {
-                        textClass = 'text-neon font-black drop-shadow-[0_0_8px_rgba(207,255,4,0.3)]';
+                        textClass = 'text-neon font-extrabold';
                       } else if (isUnfavorable) {
-                        textClass = 'text-red-500 font-bold';
+                        textClass = 'text-red-400 font-bold';
                       }
 
                       return (
@@ -342,7 +377,7 @@ export default function PungsuView({ data }: PungsuViewProps) {
                     })}
 
                     {/* Inner Compass Star */}
-                    <div className="w-16 h-16 rounded-full border border-white/10 flex items-center justify-center bg-bg-dark">
+                    <div className="w-16 h-16 rounded-full border border-border-dark flex items-center justify-center bg-[#0B1426]">
                       <div className="w-3 h-3 bg-neon rounded-full" />
                     </div>
                   </motion.div>
@@ -351,7 +386,7 @@ export default function PungsuView({ data }: PungsuViewProps) {
                   <div className="absolute inset-0 flex items-center justify-center pointer-events-none">
                     <div className="relative w-4 h-full flex flex-col items-center justify-between py-8">
                       {/* Red magnetic north needle point */}
-                      <ArrowUp className="text-red-500 animate-pulse" size={24} />
+                      <ArrowUp className="text-red-500" size={24} />
                       <div className="w-1 h-32 bg-gradient-to-b from-red-500 to-white/10" />
                     </div>
                   </div>
@@ -359,9 +394,9 @@ export default function PungsuView({ data }: PungsuViewProps) {
 
                 <button
                   onClick={rotateCompass}
-                  className="mt-6 px-4 py-2 border border-neon/20 hover:border-neon bg-neon/5 hover:bg-neon/10 text-neon font-black text-[10px] uppercase tracking-widest flex items-center gap-2 transition-all cursor-pointer"
+                  className="mt-6 px-4 py-2 rounded-xl border border-neon/30 hover:border-neon bg-neon/10 hover:bg-neon/15 text-neon font-bold text-xs flex items-center gap-2 transition-all cursor-pointer"
                 >
-                  <RotateCw size={12} />
+                  <RotateCw size={13} />
                   나침반 회전하기
                 </button>
               </div>
@@ -369,50 +404,50 @@ export default function PungsuView({ data }: PungsuViewProps) {
               {/* Directional Analysis Details */}
               <div className="lg:col-span-7 space-y-6">
                 <div>
-                  <div className="flex justify-between items-center mb-3 border-b border-white/5 pb-2">
-                    <h3 className="text-xs font-black uppercase tracking-widest text-neon flex items-center gap-2">
+                  <div className="flex justify-between items-center mb-3 border-b border-border-dark pb-2.5">
+                    <h3 className="text-xs font-bold text-neon flex items-center gap-2">
                       <ShieldCheck size={14} />
                       천명에 따른 길방(吉方) 및 피해야 할 흉방(凶方)
                     </h3>
                     <button
                       type="button"
                       onClick={copyDirections}
-                      className="px-2.5 py-1 bg-black/60 hover:bg-neon hover:text-bg-dark border border-white/10 hover:border-neon text-[9px] font-black uppercase tracking-wider text-text-light transition-all flex items-center gap-1 cursor-pointer rounded"
+                      className="px-3 py-1 bg-[#070D19] hover:bg-neon hover:text-bg-dark border border-border-dark hover:border-neon text-[11px] font-bold text-text-light transition-all flex items-center gap-1 cursor-pointer rounded-lg"
                       title="방위 분석 결과 복사"
                     >
-                      {directionsCopied ? <Check size={10} /> : <Copy size={10} />}
+                      {directionsCopied ? <Check size={11} /> : <Copy size={11} />}
                       {directionsCopied ? '복사됨' : '복사'}
                     </button>
                   </div>
                   <div className="space-y-3">
                     {/* Favorable Directions */}
                     {data.favorableDirections && data.favorableDirections.map((item, idx) => (
-                      <div key={`fav-${idx}`} className="p-4 bg-neon/5 border border-neon/10 flex items-start gap-3">
-                        <div className="w-5 h-5 rounded-full bg-neon/10 border border-neon/20 flex items-center justify-center text-neon text-[10px] font-black shrink-0 mt-0.5">
+                      <div key={`fav-${idx}`} className="p-4 rounded-xl bg-[#070D19] border border-neon/20 flex items-start gap-3">
+                        <div className="w-6 h-6 rounded-full bg-neon/10 border border-neon/25 flex items-center justify-center text-neon text-[11px] font-bold shrink-0 mt-0.5">
                           吉
                         </div>
                         <div>
                           <div className="flex items-center gap-2 mb-1">
-                            <span className="text-xs font-black text-white">{item.dir}</span>
-                            <span className="text-[9px] font-bold text-neon uppercase tracking-wider px-1.5 py-0.5 bg-neon/10">{item.type}</span>
+                            <span className="text-xs font-bold text-white">{item.dir}</span>
+                            <span className="text-[10px] font-bold text-neon px-2 py-0.5 rounded-md bg-neon/10">{item.type}</span>
                           </div>
-                          <p className="text-[11px] text-text-light/60 leading-relaxed font-medium">{item.desc}</p>
+                          <p className="text-xs text-text-light/70 leading-relaxed font-medium">{item.desc}</p>
                         </div>
                       </div>
                     ))}
 
                     {/* Unfavorable Directions */}
                     {data.unfavorableDirections && data.unfavorableDirections.map((item, idx) => (
-                      <div key={`unfav-${idx}`} className="p-4 bg-red-500/[0.02] border border-red-500/10 flex items-start gap-3">
-                        <div className="w-5 h-5 rounded-full bg-red-500/10 border border-red-500/20 flex items-center justify-center text-red-400 text-[10px] font-black shrink-0 mt-0.5">
+                      <div key={`unfav-${idx}`} className="p-4 rounded-xl bg-[#070D19] border border-red-500/20 flex items-start gap-3">
+                        <div className="w-6 h-6 rounded-full bg-red-500/10 border border-red-500/25 flex items-center justify-center text-red-400 text-[11px] font-bold shrink-0 mt-0.5">
                           凶
                         </div>
                         <div>
                           <div className="flex items-center gap-2 mb-1">
-                            <span className="text-xs font-black text-white">{item.dir}</span>
-                            <span className="text-[9px] font-bold text-red-400 uppercase tracking-wider px-1.5 py-0.5 bg-red-500/10">{item.type}</span>
+                            <span className="text-xs font-bold text-white">{item.dir}</span>
+                            <span className="text-[10px] font-bold text-red-400 px-2 py-0.5 rounded-md bg-red-500/10">{item.type}</span>
                           </div>
-                          <p className="text-[11px] text-text-light/60 leading-relaxed font-medium">{item.desc}</p>
+                          <p className="text-xs text-text-light/70 leading-relaxed font-medium">{item.desc}</p>
                         </div>
                       </div>
                     ))}
@@ -430,43 +465,43 @@ export default function PungsuView({ data }: PungsuViewProps) {
               exit={{ opacity: 0, y: -10 }}
               className="space-y-6"
             >
-              <div className="flex justify-between items-center border-b border-white/5 pb-2">
-                <h3 className="text-xs font-black uppercase tracking-widest text-neon flex items-center gap-2">
+              <div className="flex justify-between items-center border-b border-border-dark pb-2.5">
+                <h3 className="text-xs font-bold text-neon flex items-center gap-2">
                   <Home size={14} />
                   공간 배치 및 맞춤형 비보 처방 결과
                 </h3>
                 <button
                   type="button"
                   onClick={copyPrescriptions}
-                  className="px-2.5 py-1 bg-black/60 hover:bg-neon hover:text-bg-dark border border-white/10 hover:border-neon text-[9px] font-black uppercase tracking-wider text-text-light transition-all flex items-center gap-1 cursor-pointer rounded"
+                  className="px-3 py-1 bg-[#070D19] hover:bg-neon hover:text-bg-dark border border-border-dark hover:border-neon text-[11px] font-bold text-text-light transition-all flex items-center gap-1 cursor-pointer rounded-lg"
                   title="처방 리스트 전체 복사"
                 >
-                  {prescriptionsCopied ? <Check size={10} /> : <Copy size={10} />}
+                  {prescriptionsCopied ? <Check size={11} /> : <Copy size={11} />}
                   {prescriptionsCopied ? '복사됨' : '복사'}
                 </button>
               </div>
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 {data.interiorPrescriptions && data.interiorPrescriptions.map((item, idx) => (
-                  <div key={idx} className="p-6 border border-border-dark bg-white/[0.01] flex flex-col justify-between">
+                  <div key={idx} className="p-6 rounded-2xl border border-border-dark bg-[#070D19] flex flex-col justify-between">
                     <div>
-                      <div className="flex items-center justify-between mb-4 border-b border-white/5 pb-3">
-                        <span className="text-[10px] font-mono font-black uppercase tracking-widest text-text-light/40">
+                      <div className="flex items-center justify-between mb-4 border-b border-border-dark pb-3">
+                        <span className="text-xs font-bold text-text-light/60">
                           [{item.room}]
                         </span>
-                        <span className={`px-2 py-0.5 border text-[9px] font-black uppercase tracking-wider ${getStatusBadgeClass(item.status)} flex items-center gap-1`}>
+                        <span className={`px-2.5 py-0.5 rounded-lg border text-[10px] font-bold ${getStatusBadgeClass(item.status)} flex items-center gap-1`}>
                           {getStatusIcon(item.status)}
                           {item.status}
                         </span>
                       </div>
-                      <h4 className="text-sm font-black text-white mb-2">{item.title}</h4>
-                      <p className="text-[11px] text-text-light/50 leading-relaxed font-medium mb-4">{item.text}</p>
+                      <h4 className="text-sm font-bold text-white mb-2">{item.title}</h4>
+                      <p className="text-xs text-text-light/65 leading-relaxed font-medium mb-4">{item.text}</p>
                     </div>
-                    <div className="mt-4 p-4 bg-neon/[0.02] border border-neon/10">
-                      <div className="text-[9px] font-mono font-black text-neon uppercase tracking-widest mb-1.5 flex items-center gap-1.5">
-                        <Sparkles size={10} />
+                    <div className="mt-4 p-4 rounded-xl bg-[#0B1426] border border-neon/20">
+                      <div className="text-[11px] font-bold text-neon mb-1.5 flex items-center gap-1.5">
+                        <Sparkles size={11} />
                         AI 풍수 비보(裨補) 처방
                       </div>
-                      <p className="text-[11px] text-text-light/80 leading-relaxed font-bold">{item.remedy}</p>
+                      <p className="text-xs text-text-light/85 leading-relaxed font-semibold">{item.remedy}</p>
                     </div>
                   </div>
                 ))}
@@ -483,26 +518,26 @@ export default function PungsuView({ data }: PungsuViewProps) {
               className="space-y-8"
             >
               {data.elementBalance && (
-                <div className="p-6 border border-border-dark bg-white/[0.01]">
-                  <h3 className="text-xs font-black uppercase tracking-widest text-neon mb-6 flex items-center gap-2">
+                <div className="p-6 rounded-2xl border border-border-dark bg-[#070D19]">
+                  <h3 className="text-xs font-bold text-neon mb-6 flex items-center gap-2">
                     <Sliders size={14} />
-                    공간 오행 에너지 밸런스 지수 (五行 能量指數)
+                    공간 오행 에너지 밸런스 지수
                   </h3>
                   <div className="space-y-5">
                     {Object.entries(data.elementBalance).map(([key, val]) => {
                       if (typeof val !== 'number') return null;
                       return (
                         <div key={key} className="space-y-1.5">
-                          <div className="flex justify-between items-center text-[11px]">
-                            <span className="text-text-light/80 font-bold">{getElementNameKorean(key)}</span>
-                            <span className="font-mono font-black text-white">{val}%</span>
+                          <div className="flex justify-between items-center text-xs">
+                            <span className="text-text-light/85 font-bold">{getElementNameKorean(key)}</span>
+                            <span className="font-mono tabular-nums font-bold text-white">{val}%</span>
                           </div>
-                          <div className="h-2 w-full bg-black/40 border border-white/5 overflow-hidden">
+                          <div className="h-2.5 w-full bg-[#0B1426] border border-border-dark rounded-full overflow-hidden">
                             <motion.div
                               initial={{ width: 0 }}
                               animate={{ width: `${val}%` }}
                               transition={{ duration: 1, ease: 'easeOut' }}
-                              className={`h-full ${getElementColor(key)}`}
+                              className={`h-full rounded-full ${getElementColor(key)}`}
                             />
                           </div>
                         </div>
@@ -517,9 +552,8 @@ export default function PungsuView({ data }: PungsuViewProps) {
       </div>
 
       {/* General Advice Banner */}
-      <div className="mt-8 p-6 border border-white/5 bg-white/[0.02] relative group/advice">
-        <div className="absolute top-0 right-0 w-12 h-12 pointer-events-none opacity-5 border-t border-r border-neon" />
-        <div className="absolute top-4 right-4 z-10 opacity-60 group-hover/advice:opacity-100 transition-opacity">
+      <div className="mt-8 p-6 rounded-2xl border border-border-dark bg-[#070D19] relative group/advice">
+        <div className="absolute top-4 right-4 z-10 opacity-75 group-hover/advice:opacity-100 transition-opacity">
           <button
             type="button"
             onClick={async () => {
@@ -531,18 +565,18 @@ export default function PungsuView({ data }: PungsuViewProps) {
                 console.error("Failed to copy advice!", err);
               }
             }}
-            className="p-1.5 bg-black/60 hover:bg-neon border border-white/10 hover:border-neon text-[9px] font-black uppercase tracking-wider text-text-light hover:text-bg-dark transition-all flex items-center gap-1 cursor-pointer rounded"
+            className="px-2.5 py-1 bg-[#0B1426] hover:bg-neon border border-border-dark hover:border-neon text-[11px] font-bold text-text-light hover:text-bg-dark transition-all flex items-center gap-1 cursor-pointer rounded-lg"
             title="조언 복사하기"
           >
-            {adviceCopied ? <Check size={10} /> : <Copy size={10} />}
+            {adviceCopied ? <Check size={11} /> : <Copy size={11} />}
             {adviceCopied ? '복사됨' : '복사'}
           </button>
         </div>
-        <h3 className="text-xs font-black uppercase tracking-widest text-neon mb-3 flex items-center gap-2">
+        <h3 className="text-xs font-bold text-neon mb-3 flex items-center gap-2">
           <Info size={14} />
           AI 풍수 마스터 종합 처세 조언
         </h3>
-        <p className="text-xs text-text-light/70 leading-relaxed font-medium pr-14">
+        <p className="text-xs text-text-light/80 leading-relaxed font-medium pr-16">
           {data.generalAdvice}
         </p>
       </div>

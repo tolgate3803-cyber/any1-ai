@@ -2,35 +2,29 @@
   "id": "/",
   "name": "Any1 AI | 인공지능 종합 플랫폼",
   "short_name": "Any1 AI",
-  "description": "올인원 AI 종합 플랫폼 - AI 음성 합성, 사주 만세력, 이미지 분석, 스토어 패키징",
+  "description": "정밀 사주 만세력, 타로, AI 성우, 여행, 웹·개발을 하나로 담은 올인원 AI 플랫폼",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#04060a",
-  "theme_color": "#00f3ff",
+  "background_color": "#1D2C41",
+  "theme_color": "#1D2C41",
   "orientation": "any",
-  "categories": ["productivity", "utilities"],
+  "categories": ["lifestyle", "productivity", "utilities"],
   "icons": [
     {
-      "src": "/icon-192.png",
+      "src": "/pwa-192x192.png?v=7",
       "type": "image/png",
       "sizes": "192x192",
       "purpose": "any"
     },
     {
-      "src": "/icon-192.png",
-      "type": "image/png",
-      "sizes": "192x192",
-      "purpose": "maskable"
-    },
-    {
-      "src": "/icon.png",
+      "src": "/pwa-512x512.png?v=7",
       "type": "image/png",
       "sizes": "512x512",
       "purpose": "any"
     },
     {
-      "src": "/icon.png",
+      "src": "/pwa-maskable-512x512.png?v=7",
       "type": "image/png",
       "sizes": "512x512",
       "purpose": "maskable"

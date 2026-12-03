@@ -1,0 +1,46 @@
+{
+  "ip:127.0.0.1": {
+    "count": 2,
+    "updatedAt": "2026-11-23T00:44:25.480Z"
+  },
+  "cid:v_tarotverify1234": {
+    "count": 1,
+    "updatedAt": "2026-11-27T11:16:19.225Z"
+  },
+  "cid:v_tarotverify5678": {
+    "count": 1,
+    "updatedAt": "2026-11-27T11:17:08.664Z"
+  },
+  "cid:v_sajuverify12345": {
+    "count": 2,
+    "updatedAt": "2026-11-27T21:18:19.467Z"
+  },
+  "cid:v_locktest_1795833881": {
+    "count": 3,
+    "updatedAt": "2026-11-28T02:44:43.238Z"
+  },
+  "cid:v_saju_prev_1795835054": {
+    "count": 3,
+    "updatedAt": "2026-11-28T03:04:14.774Z"
+  },
+  "cid:v_tts_samp_1795835054": {
+    "count": 3,
+    "updatedAt": "2026-11-28T03:04:17.177Z"
+  },
+  "cid:v_saju_prev_1795835061": {
+    "count": 3,
+    "updatedAt": "2026-11-28T03:04:21.742Z"
+  },
+  "cid:v_tts_samp_1795835061": {
+    "count": 3,
+    "updatedAt": "2026-11-28T03:04:22.716Z"
+  },
+  "cid:v_quota_1795836379": {
+    "count": 3,
+    "updatedAt": "2026-11-28T03:26:19.982Z"
+  },
+  "cid:debug_test_client_999": {
+    "count": 1,
+    "updatedAt": "2026-11-29T14:19:21.426Z"
+  }
+}

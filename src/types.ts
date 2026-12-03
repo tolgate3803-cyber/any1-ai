@@ -11,7 +11,9 @@ import {
   Compass,
   LucideIcon,
   Volume2,
-  Sun
+  Sun,
+  Layers,
+  FileCheck2
 } from 'lucide-react';
 
 export interface AdItem {
@@ -51,6 +53,18 @@ export const FEATURES: Feature[] = [
     suggestions: []
   },
   {
+    id: 'tarot',
+    title: '타로 보기',
+    description: '질문을 떠올리고 카드를 직접 뽑아 오늘의 운세·연애·진로·고민을 누구나 이해하기 쉬운 말로 풀이합니다.',
+    icon: Layers,
+    category: 'fortune',
+    suggestions: [
+      '오늘 하루 내가 가장 신경 쓰면 좋은 포인트는 무엇일까요?',
+      '호감이 있는 그 사람의 속마음과 앞으로의 흐름이 궁금해요.',
+      '지금 고민 중인 이직이나 선택, 어느 쪽으로 움직이면 좋을까요?'
+    ]
+  },
+  {
     id: 'saju',
     title: '정밀 사주보기',
     description: '한국 표준시·썸머타임·절입시각을 반영한 정통 만세력으로 평생 사주팔자와 대운을 분석합니다.',
@@ -60,6 +74,18 @@ export const FEATURES: Feature[] = [
       '1995년 5월 15일 오후 2시생 남성의 올해 운세는?',
       '사주에 물(水)이 많으면 어떻게 보완해야 하나요?',
       '재물운을 높이는 법을 사주 기반으로 알려주세요.'
+    ]
+  },
+  {
+    id: 'saju-auto-report',
+    title: 'AI 사주 자동 리포트',
+    description: '생년월일만 넣으면 무료 체험 맛보기(통합 2회 포함)부터 결제 전환·6부 장문 PDF 리포트·홍보 대본까지 풀자동화로 생성합니다.',
+    icon: FileCheck2,
+    category: 'fortune',
+    suggestions: [
+      '2026~2027 종합 인생·대운 리포트 발급하기',
+      '재물·사업·이직 타이밍 집중 리포트 보기',
+      '하루 5분 홍보용 쇼츠·릴스 대본 만들기'
     ]
   },
   {

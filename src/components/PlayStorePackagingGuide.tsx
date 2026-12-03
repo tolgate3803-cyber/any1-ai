@@ -49,18 +49,18 @@ export const PlayStorePackagingGuide: React.FC = () => {
   ], null, 2);
 
   return (
-    <div className="mt-8 border border-border-dark bg-[#0a0a0f] rounded-2xl overflow-hidden shadow-2xl">
+    <div className="mt-8 border border-border-dark bg-[#0B1426] rounded-2xl overflow-hidden shadow-2xl">
       {/* Header Banner */}
-      <div className="bg-gradient-to-r from-neon/15 via-white/[0.03] to-transparent p-6 border-b border-border-dark flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-[#0B1426] p-6 border-b border-border-dark flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-2">
-            <span className="px-2.5 py-1 rounded bg-neon/20 border border-neon/40 text-neon text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5">
+            <span className="px-2.5 py-1 rounded-lg bg-neon/15 border border-neon/40 text-neon text-[10px] font-bold flex items-center gap-1.5">
               <ShieldCheck className="w-3.5 h-3.5" />
               구글 플레이 스토어 배포 & 서명 완전 정복 가이드
             </span>
             <span className="text-white/40 text-[10px] font-mono">v2.5 Guided</span>
           </div>
-          <h3 className="text-lg font-black text-white tracking-wide">
+          <h3 className="text-lg font-extrabold text-white tracking-tight">
             Keystore SHA-256 발급부터 Google Play Console 등록까지
           </h3>
           <p className="text-xs text-text-light/60 mt-1 max-w-2xl leading-relaxed">
@@ -73,9 +73,9 @@ export const PlayStorePackagingGuide: React.FC = () => {
             href="https://www.pwabuilder.com" 
             target="_blank" 
             rel="noopener noreferrer"
-            className="px-3.5 py-2 bg-blue-600/20 hover:bg-blue-600/30 text-blue-300 border border-blue-500/40 font-bold text-xs uppercase tracking-wider rounded-lg flex items-center gap-1.5 transition-all shadow-[0_0_15px_rgba(59,130,246,0.2)]"
+            className="px-3.5 py-2 bg-sky-500/15 hover:bg-sky-500/25 text-sky-300 border border-sky-400/40 font-bold text-xs rounded-xl flex items-center gap-1.5 transition-all"
           >
-            <Zap className="w-3.5 h-3.5 text-blue-400" />
+            <Zap className="w-3.5 h-3.5 text-sky-400" />
             <span>PWABuilder (3분 AAB 생성)</span>
             <ExternalLink className="w-3.5 h-3.5" />
           </a>
@@ -83,7 +83,7 @@ export const PlayStorePackagingGuide: React.FC = () => {
             href="https://play.google.com/console" 
             target="_blank" 
             rel="noopener noreferrer"
-            className="px-4 py-2 bg-neon text-bg-dark font-black text-xs uppercase tracking-wider rounded-lg flex items-center gap-2 hover:bg-neon/90 transition-all shadow-[0_0_20px_rgba(0,255,102,0.3)] shrink-0"
+            className="px-4 py-2 bg-neon hover:bg-[#f2d488] text-bg-dark font-extrabold text-xs rounded-xl flex items-center gap-2 transition-all shrink-0"
           >
             <span>Play Console 바로가기</span>
             <ExternalLink className="w-3.5 h-3.5" />
@@ -92,7 +92,7 @@ export const PlayStorePackagingGuide: React.FC = () => {
       </div>
 
       {/* Step Roadmap Bar */}
-      <div className="bg-black/60 px-6 py-3 border-b border-border-dark flex items-center justify-between text-xs overflow-x-auto gap-4">
+      <div className="bg-[#091121] px-6 py-3 border-b border-border-dark flex items-center justify-between text-xs overflow-x-auto gap-4">
         {[
           { id: 'keystore', num: '1', title: '키스토어 생성' },
           { id: 'twa', num: '2', title: 'AAB 번들 패키징' },
@@ -103,12 +103,12 @@ export const PlayStorePackagingGuide: React.FC = () => {
           <button
             key={s.id}
             onClick={() => setActiveTab(s.id as any)}
-            className={`flex items-center gap-2 font-bold shrink-0 transition-all ${
-              activeTab === s.id ? 'text-neon' : 'text-white/40 hover:text-white/70'
+            className={`flex items-center gap-2 font-bold shrink-0 transition-all cursor-pointer ${
+              activeTab === s.id ? 'text-neon' : 'text-white/45 hover:text-white/75'
             }`}
           >
             <span className={`w-5 h-5 rounded-full flex items-center justify-center text-[10px] ${
-              activeTab === s.id ? 'bg-neon text-bg-dark font-black' : 'bg-white/10 text-white/60'
+              activeTab === s.id ? 'bg-neon text-bg-dark font-extrabold' : 'bg-white/10 text-white/60'
             }`}>
               {s.num}
             </span>
@@ -119,7 +119,7 @@ export const PlayStorePackagingGuide: React.FC = () => {
       </div>
 
       {/* Navigation Tabs */}
-      <div className="flex border-b border-border-dark bg-black/40 overflow-x-auto scrollbar-none">
+      <div className="flex border-b border-border-dark bg-[#070D19] overflow-x-auto scrollbar-none">
         {[
           { id: 'keystore', label: '1. 키스토어 & SHA-256 생성', icon: Key },
           { id: 'twa', label: '2. TWA (AAB) 초고속 패키징', icon: Terminal },
@@ -161,28 +161,28 @@ export const PlayStorePackagingGuide: React.FC = () => {
             </div>
 
             {/* Step 1: Gen Key */}
-            <div className="bg-black/40 border border-white/5 rounded-xl p-5 space-y-3">
+            <div className="bg-[#070D19] border border-border-dark rounded-2xl p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="w-6 h-6 rounded-full bg-neon/20 text-neon text-xs font-mono font-bold flex items-center justify-center">1</span>
-                  <h4 className="text-xs font-bold text-white uppercase tracking-wider">
+                  <h4 className="text-xs font-bold text-white">
                     터미널(CMD/PowerShell/Mac Terminal)에서 Keystore 생성하기
                   </h4>
                 </div>
                 <button
                   onClick={() => copyToClipboard(keystoreGenCmd, 'cmd1')}
-                  className="px-3 py-1 bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold rounded flex items-center gap-1.5 transition-all"
+                  className="px-3 py-1 bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold rounded-lg flex items-center gap-1.5 transition-all cursor-pointer"
                 >
                   {copiedKey === 'cmd1' ? <CheckCircle2 className="w-3.5 h-3.5 text-neon" /> : <Copy className="w-3.5 h-3.5" />}
                   <span>{copiedKey === 'cmd1' ? '복사됨!' : '명령어 복사'}</span>
                 </button>
               </div>
 
-              <div className="bg-black/80 rounded-lg p-3.5 font-mono text-xs text-neon/90 overflow-x-auto border border-white/5">
+              <div className="bg-[#091121] rounded-xl p-3.5 font-mono text-xs text-neon/90 overflow-x-auto border border-border-dark">
                 {keystoreGenCmd}
               </div>
 
-              <div className="text-[11px] text-text-light/50 space-y-1 pl-8">
+              <div className="text-[11px] text-text-light/55 space-y-1 pl-8">
                 <p>• <strong>release.jks</strong>: 생성될 키스토어 파일 이름 (절대 분실하지 마시고 안전한 곳에 백업하세요!)</p>
                 <p>• <strong>any1</strong>: 키 별칭(Alias 이름)</p>
                 <p>• 실행 후 비밀번호 입력(최소 6자), 이름, 소속(예: ANY1 AI), 국가 코드(KR)를 묻는 프롬프트에 답변하면 바로 파일이 생성됩니다.</p>
@@ -190,30 +190,30 @@ export const PlayStorePackagingGuide: React.FC = () => {
             </div>
 
             {/* Step 2: Extract SHA-256 */}
-            <div className="bg-black/40 border border-white/5 rounded-xl p-5 space-y-3">
+            <div className="bg-[#070D19] border border-border-dark rounded-2xl p-5 space-y-3">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                   <span className="w-6 h-6 rounded-full bg-neon/20 text-neon text-xs font-mono font-bold flex items-center justify-center">2</span>
-                  <h4 className="text-xs font-bold text-white uppercase tracking-wider">
+                  <h4 className="text-xs font-bold text-white">
                     생성된 Keystore에서 SHA-256 지문(Fingerprint) 추출하기
                   </h4>
                 </div>
                 <button
                   onClick={() => copyToClipboard(sha256ExtractCmd, 'cmd2')}
-                  className="px-3 py-1 bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold rounded flex items-center gap-1.5 transition-all"
+                  className="px-3 py-1 bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold rounded-lg flex items-center gap-1.5 transition-all cursor-pointer"
                 >
                   {copiedKey === 'cmd2' ? <CheckCircle2 className="w-3.5 h-3.5 text-neon" /> : <Copy className="w-3.5 h-3.5" />}
                   <span>{copiedKey === 'cmd2' ? '복사됨!' : '명령어 복사'}</span>
                 </button>
               </div>
 
-              <div className="bg-black/80 rounded-lg p-3.5 font-mono text-xs text-neon/90 overflow-x-auto border border-white/5">
+              <div className="bg-[#091121] rounded-xl p-3.5 font-mono text-xs text-neon/90 overflow-x-auto border border-border-dark">
                 {sha256ExtractCmd}
               </div>
 
-              <div className="text-[11px] text-text-light/50 space-y-1 pl-8">
+              <div className="text-[11px] text-text-light/55 space-y-1 pl-8">
                 <p>• 터미널에 키스토어 비밀번호를 입력하면 아래와 같은 출력 항목이 나타납니다:</p>
-                <div className="bg-black/60 p-2.5 rounded font-mono text-[10px] text-text-light/70 my-1 border border-white/5">
+                <div className="bg-[#091121] p-2.5 rounded-xl font-mono text-[10px] text-text-light/70 my-1 border border-border-dark">
                   인증서 지문(Certificate fingerprints):<br/>
                   &nbsp;&nbsp;SHA1: 4B:12:88:AC:...<br/>
                   &nbsp;&nbsp;<span className="text-neon font-bold">SHA256: 14:6D:E9:7D:F8:78:38:EB:5F:C3:B4:4D:4E:94:07:3E:96:A8:14:4E:82:17:82:48:42:25:FB:8C:3D:28:C9:EB</span>
@@ -226,7 +226,7 @@ export const PlayStorePackagingGuide: React.FC = () => {
             <div className="pt-4 flex justify-end">
               <button
                 onClick={() => setActiveTab('twa')}
-                className="px-5 py-2.5 bg-neon text-bg-dark font-black text-xs uppercase tracking-wider rounded-lg flex items-center gap-2 hover:bg-neon/90 transition-all shadow-[0_0_20px_rgba(0,255,102,0.3)]"
+                className="px-5 py-2.5 bg-neon hover:bg-[#f2d488] text-bg-dark font-extrabold text-xs rounded-xl flex items-center gap-2 transition-all cursor-pointer"
               >
                 <span>다음 단계: 2. TWA (AAB) 패키징하기</span>
                 <ArrowRight className="w-4 h-4" />
@@ -248,9 +248,9 @@ export const PlayStorePackagingGuide: React.FC = () => {
             </div>
 
             {/* Quick 3-min Shortcut Option */}
-            <div className="p-5 rounded-xl bg-gradient-to-r from-blue-900/30 via-purple-900/20 to-black/40 border border-blue-500/30 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+            <div className="p-5 rounded-2xl bg-[#070D19] border border-sky-400/35 flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
               <div>
-                <span className="px-2 py-0.5 rounded bg-blue-500/20 text-blue-400 text-[9px] font-bold uppercase tracking-wider mb-1 inline-block">
+                <span className="px-2 py-0.5 rounded-lg bg-sky-500/20 text-sky-300 text-[10px] font-bold mb-1 inline-block">
                   ⚡ 초보자 3분 추천 방식 (노코드)
                 </span>
                 <h4 className="text-sm font-bold text-white">PWABuilder (pwabuilder.com)로 즉시 AAB 다운받기</h4>
@@ -262,7 +262,7 @@ export const PlayStorePackagingGuide: React.FC = () => {
                 href="https://www.pwabuilder.com"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-4 py-2 bg-blue-500 hover:bg-blue-600 text-white font-bold text-xs rounded-lg flex items-center gap-2 shrink-0 transition-all shadow-[0_0_15px_rgba(59,130,246,0.3)]"
+                className="px-4 py-2 bg-sky-500 hover:bg-sky-400 text-bg-dark font-extrabold text-xs rounded-xl flex items-center gap-2 shrink-0 transition-all"
               >
                 <span>PWABuilder 바로가기</span>
                 <ExternalLink className="w-3.5 h-3.5" />
@@ -270,57 +270,57 @@ export const PlayStorePackagingGuide: React.FC = () => {
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-              <div className="p-4 rounded-xl bg-white/[0.02] border border-white/5 flex flex-col justify-between">
+              <div className="p-4 rounded-2xl bg-[#070D19] border border-border-dark flex flex-col justify-between">
                 <div>
                   <div className="text-neon font-mono text-xs font-bold mb-1">STEP 01</div>
                   <h4 className="text-xs font-bold text-white mb-2">Bubblewrap CLI 설치</h4>
-                  <p className="text-[11px] text-text-light/50 mb-3">Google 공식 CLI 도구로 Node.js 환경에서 1초 만에 설치됩니다.</p>
+                  <p className="text-[11px] text-text-light/55 mb-3">Google 공식 CLI 도구로 Node.js 환경에서 1초 만에 설치됩니다.</p>
                 </div>
                 <div className="space-y-2">
-                  <div className="bg-black/60 p-2 rounded text-[10px] font-mono text-neon truncate">
+                  <div className="bg-[#091121] p-2.5 rounded-xl text-[10px] font-mono text-neon truncate border border-border-dark">
                     {bubblewrapInstallCmd}
                   </div>
                   <button
                     onClick={() => copyToClipboard(bubblewrapInstallCmd, 'twa1')}
-                    className="w-full py-1 bg-white/10 hover:bg-white/20 text-white text-[10px] font-bold rounded flex items-center justify-center gap-1"
+                    className="w-full py-1.5 bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold rounded-xl flex items-center justify-center gap-1 cursor-pointer"
                   >
                     {copiedKey === 'twa1' ? '복사 완료!' : '명령어 복사'}
                   </button>
                 </div>
               </div>
 
-              <div className="p-4 rounded-xl bg-white/[0.02] border border-white/5 flex flex-col justify-between">
+              <div className="p-4 rounded-2xl bg-[#070D19] border border-border-dark flex flex-col justify-between">
                 <div>
                   <div className="text-neon font-mono text-xs font-bold mb-1">STEP 02</div>
                   <h4 className="text-xs font-bold text-white mb-2">웹앱 매니페스트 초기화</h4>
-                  <p className="text-[11px] text-text-light/50 mb-3">현재 앱의 웹 주소를 기반으로 안드로이드 프로젝트를 자동 설정합니다.</p>
+                  <p className="text-[11px] text-text-light/55 mb-3">현재 앱의 웹 주소를 기반으로 안드로이드 프로젝트를 자동 설정합니다.</p>
                 </div>
                 <div className="space-y-2">
-                  <div className="bg-black/60 p-2 rounded text-[10px] font-mono text-neon truncate">
+                  <div className="bg-[#091121] p-2.5 rounded-xl text-[10px] font-mono text-neon truncate border border-border-dark">
                     bubblewrap init --manifest=...
                   </div>
                   <button
                     onClick={() => copyToClipboard(bubblewrapInitCmd, 'twa2')}
-                    className="w-full py-1 bg-white/10 hover:bg-white/20 text-white text-[10px] font-bold rounded flex items-center justify-center gap-1"
+                    className="w-full py-1.5 bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold rounded-xl flex items-center justify-center gap-1 cursor-pointer"
                   >
                     {copiedKey === 'twa2' ? '복사 완료!' : '명령어 복사'}
                   </button>
                 </div>
               </div>
 
-              <div className="p-4 rounded-xl bg-white/[0.02] border border-white/5 flex flex-col justify-between">
+              <div className="p-4 rounded-2xl bg-[#070D19] border border-border-dark flex flex-col justify-between">
                 <div>
                   <div className="text-neon font-mono text-xs font-bold mb-1">STEP 03</div>
                   <h4 className="text-xs font-bold text-white mb-2">AAB 번들 빌드 컴파일</h4>
-                  <p className="text-[11px] text-text-light/50 mb-3">1단계에서 만든 Keystore로 서명된 AAB 파일을 최종 생성합니다.</p>
+                  <p className="text-[11px] text-text-light/55 mb-3">1단계에서 만든 Keystore로 서명된 AAB 파일을 최종 생성합니다.</p>
                 </div>
                 <div className="space-y-2">
-                  <div className="bg-black/60 p-2 rounded text-[10px] font-mono text-neon truncate">
+                  <div className="bg-[#091121] p-2.5 rounded-xl text-[10px] font-mono text-neon truncate border border-border-dark">
                     {bubblewrapBuildCmd}
                   </div>
                   <button
                     onClick={() => copyToClipboard(bubblewrapBuildCmd, 'twa3')}
-                    className="w-full py-1 bg-white/10 hover:bg-white/20 text-white text-[10px] font-bold rounded flex items-center justify-center gap-1"
+                    className="w-full py-1.5 bg-white/10 hover:bg-white/20 text-white text-[11px] font-bold rounded-xl flex items-center justify-center gap-1 cursor-pointer"
                   >
                     {copiedKey === 'twa3' ? '복사 완료!' : '명령어 복사'}
                   </button>
@@ -332,13 +332,13 @@ export const PlayStorePackagingGuide: React.FC = () => {
             <div className="pt-4 flex justify-between items-center">
               <button
                 onClick={() => setActiveTab('keystore')}
-                className="px-4 py-2 bg-white/5 hover:bg-white/10 text-white/70 text-xs font-bold rounded-lg"
+                className="px-4 py-2 bg-[#070D19] hover:bg-white/10 border border-border-dark text-white/75 text-xs font-bold rounded-xl cursor-pointer"
               >
                 ⬅️ 이전: 1. 키스토어
               </button>
               <button
                 onClick={() => setActiveTab('assetlinks')}
-                className="px-5 py-2.5 bg-neon text-bg-dark font-black text-xs uppercase tracking-wider rounded-lg flex items-center gap-2 hover:bg-neon/90 transition-all shadow-[0_0_20px_rgba(0,255,102,0.3)]"
+                className="px-5 py-2.5 bg-neon hover:bg-[#f2d488] text-bg-dark font-extrabold text-xs rounded-xl flex items-center gap-2 transition-all cursor-pointer"
               >
                 <span>다음 단계: 3. assetlinks.json 설정하기</span>
                 <ArrowRight className="w-4 h-4" />
@@ -355,14 +355,14 @@ export const PlayStorePackagingGuide: React.FC = () => {
               <div className="text-xs text-text-light/80 leading-relaxed">
                 <strong className="text-neon block mb-1">assetlinks.json이 왜 필수인가요?</strong>
                 TWA 앱이 실행될 때 브라우저 상단 주소창(URL bar)을 숨기고 <strong>완벽한 100% 전체화면 네이티브 앱</strong>으로 작동하려면,
-                웹사이트의 <code className="text-neon bg-black/60 px-1 py-0.5 rounded">/.well-known/assetlinks.json</code> 파일에 앱의 SHA-256 지문이 등록되어 있어야 합니다.
+                웹사이트의 <code className="text-neon bg-[#091121] px-1.5 py-0.5 rounded">/.well-known/assetlinks.json</code> 파일에 앱의 SHA-256 지문이 등록되어 있어야 합니다.
               </div>
             </div>
 
             {/* Input Config Form */}
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-white/[0.02] p-5 rounded-xl border border-white/5">
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 bg-[#070D19] p-5 rounded-2xl border border-border-dark">
               <div>
-                <label className="text-[10px] font-mono text-neon uppercase font-bold block mb-1.5">
+                <label className="text-[11px] font-mono text-neon font-bold block mb-1.5">
                   Android Package Name (앱 패키지명)
                 </label>
                 <input
@@ -370,13 +370,13 @@ export const PlayStorePackagingGuide: React.FC = () => {
                   value={packageName}
                   onChange={(e) => setPackageName(e.target.value)}
                   placeholder="com.any1.ai"
-                  className="w-full px-3 py-2 bg-black/60 border border-white/10 rounded-lg text-xs font-mono text-white focus:border-neon focus:outline-none"
+                  className="w-full px-3.5 py-2.5 bg-[#091121] border border-border-dark rounded-xl text-xs font-mono text-white focus:border-neon focus:outline-none"
                 />
-                <span className="text-[10px] text-text-light/40 mt-1 block">예: com.any1.ai</span>
+                <span className="text-[10px] text-text-light/45 mt-1 block">예: com.any1.ai</span>
               </div>
 
               <div>
-                <label className="text-[10px] font-mono text-neon uppercase font-bold block mb-1.5">
+                <label className="text-[11px] font-mono text-neon font-bold block mb-1.5">
                   SHA-256 Certificate Fingerprint (인증서 지문)
                 </label>
                 <input
@@ -384,33 +384,33 @@ export const PlayStorePackagingGuide: React.FC = () => {
                   value={sha256Fingerprint}
                   onChange={(e) => setSha256Fingerprint(e.target.value)}
                   placeholder="14:6D:E9:7D:..."
-                  className="w-full px-3 py-2 bg-black/60 border border-white/10 rounded-lg text-xs font-mono text-white focus:border-neon focus:outline-none"
+                  className="w-full px-3.5 py-2.5 bg-[#091121] border border-border-dark rounded-xl text-xs font-mono text-white focus:border-neon focus:outline-none"
                 />
-                <span className="text-[10px] text-text-light/40 mt-1 block">1단계에서 추출한 SHA-256 지문을 붙여넣으세요.</span>
+                <span className="text-[10px] text-text-light/45 mt-1 block">1단계에서 추출한 SHA-256 지문을 붙여넣으세요.</span>
               </div>
             </div>
 
             {/* Generated JSON Output */}
             <div className="space-y-2">
               <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-white uppercase tracking-wider flex items-center gap-2">
+                <span className="text-xs font-bold text-white flex items-center gap-2">
                   <FileCode className="w-4 h-4 text-neon" />
                   생성된 /.well-known/assetlinks.json 내용
                 </span>
                 <button
                   onClick={() => copyToClipboard(assetlinksJson, 'json')}
-                  className="px-3.5 py-1.5 bg-neon text-bg-dark text-xs font-bold rounded flex items-center gap-1.5 hover:bg-neon/90 transition-all shadow-[0_0_15px_rgba(0,255,102,0.2)]"
+                  className="px-3.5 py-1.5 bg-neon hover:bg-[#f2d488] text-bg-dark text-xs font-extrabold rounded-xl flex items-center gap-1.5 transition-all cursor-pointer"
                 >
                   {copiedKey === 'json' ? <CheckCircle2 className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                   <span>{copiedKey === 'json' ? '복사 완료!' : 'JSON 파일 내용 복사'}</span>
                 </button>
               </div>
 
-              <pre className="bg-black/90 p-4 rounded-xl border border-white/10 text-xs font-mono text-green-400 overflow-x-auto leading-relaxed">
+              <pre className="bg-[#070D19] p-4 rounded-2xl border border-border-dark text-xs font-mono text-emerald-400 overflow-x-auto leading-relaxed">
                 {assetlinksJson}
               </pre>
 
-              <p className="text-[11px] text-text-light/50">
+              <p className="text-[11px] text-text-light/55">
                 ✨ <strong>자동 적용 안내</strong>: Any1 AI 서버의 <code className="text-white">public/.well-known/assetlinks.json</code> 경로에 이미 호스팅되어 즉시 테스트할 수 있습니다.
               </p>
             </div>
@@ -419,13 +419,13 @@ export const PlayStorePackagingGuide: React.FC = () => {
             <div className="pt-4 flex justify-between items-center">
               <button
                 onClick={() => setActiveTab('twa')}
-                className="px-4 py-2 bg-white/5 hover:bg-white/10 text-white/70 text-xs font-bold rounded-lg"
+                className="px-4 py-2 bg-[#070D19] hover:bg-white/10 border border-border-dark text-white/75 text-xs font-bold rounded-xl cursor-pointer"
               >
                 ⬅️ 이전: 2. TWA 패키징
               </button>
               <button
                 onClick={() => setActiveTab('console')}
-                className="px-5 py-2.5 bg-neon text-bg-dark font-black text-xs uppercase tracking-wider rounded-lg flex items-center gap-2 hover:bg-neon/90 transition-all shadow-[0_0_20px_rgba(0,255,102,0.3)]"
+                className="px-5 py-2.5 bg-neon hover:bg-[#f2d488] text-bg-dark font-extrabold text-xs rounded-xl flex items-center gap-2 transition-all cursor-pointer"
               >
                 <span>다음 단계: 4. 플레이 콘솔 등록하기</span>
                 <ArrowRight className="w-4 h-4" />
@@ -498,7 +498,7 @@ export const PlayStorePackagingGuide: React.FC = () => {
             <div className="pt-4 flex justify-between items-center">
               <button
                 onClick={() => setActiveTab('assetlinks')}
-                className="px-4 py-2 bg-white/5 hover:bg-white/10 text-white/70 text-xs font-bold rounded-lg"
+                className="px-4 py-2 bg-[#070D19] hover:bg-white/10 border border-border-dark text-white/75 text-xs font-bold rounded-xl cursor-pointer"
               >
                 ⬅️ 이전: 3. assetlinks.json
               </button>
@@ -506,7 +506,7 @@ export const PlayStorePackagingGuide: React.FC = () => {
                 href="https://play.google.com/console"
                 target="_blank"
                 rel="noopener noreferrer"
-                className="px-5 py-2.5 bg-neon text-bg-dark font-black text-xs uppercase tracking-wider rounded-lg flex items-center gap-2 hover:bg-neon/90 transition-all shadow-[0_0_20px_rgba(0,255,102,0.3)]"
+                className="px-5 py-2.5 bg-neon hover:bg-[#f2d488] text-bg-dark font-extrabold text-xs rounded-xl flex items-center gap-2 transition-all"
               >
                 <span>구글 플레이 콘솔로 이동하여 등록 시작하기</span>
                 <ExternalLink className="w-4 h-4" />

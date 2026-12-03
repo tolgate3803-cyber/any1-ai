@@ -1,10 +1,11 @@
 // Any1 AI Progressive Web App Service Worker
-const CACHE_NAME = 'any1-cache-v1';
+const CACHE_NAME = 'any1-cache-v7';
 const PRECACHE_URLS = [
   '/',
-  '/manifest.json',
-  '/icon-192.png',
-  '/icon.png'
+  '/manifest.json?v=7',
+  '/pwa-192x192.png?v=7',
+  '/pwa-512x512.png?v=7',
+  '/apple-touch-icon.png?v=7'
 ];
 
 self.addEventListener('install', (event) => {

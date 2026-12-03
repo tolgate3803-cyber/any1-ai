@@ -77,6 +77,7 @@ export default function MyVoiceCloneView() {
   const mediaRecorderRef = useRef<MediaRecorder | null>(null);
   const audioChunksRef = useRef<Blob[]>([]);
   const voiceUploadRef = useRef<HTMLInputElement>(null);
+  const nativeMicInputRef = useRef<HTMLInputElement>(null);
   const [isLoadingSampleVoice, setIsLoadingSampleVoice] = useState(false);
 
   // Time formatter for recording counter
@@ -110,6 +111,101 @@ export default function MyVoiceCloneView() {
   const showToast = (message: string, type: 'success' | 'error' | 'info' = 'info') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 4000);
+  };
+
+  const triggerBlobDownload = (blob: Blob, filename: string) => {
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = filename;
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+
+  const encodeAudioBufferToWav = (audioBuffer: AudioBuffer): Blob => {
+    const numChannels = Math.min(2, audioBuffer.numberOfChannels || 1);
+    const sampleRate = audioBuffer.sampleRate || 44100;
+    const length = audioBuffer.length;
+    const bytesPerSample = 2;
+    const blockAlign = numChannels * bytesPerSample;
+    const dataSize = length * blockAlign;
+    const buffer = new ArrayBuffer(44 + dataSize);
+    const view = new DataView(buffer);
+
+    const writeString = (offset: number, str: string) => {
+      for (let i = 0; i < str.length; i++) {
+        view.setUint8(offset + i, str.charCodeAt(i));
+      }
+    };
+
+    writeString(0, 'RIFF');
+    view.setUint32(4, 36 + dataSize, true);
+    writeString(8, 'WAVE');
+    writeString(12, 'fmt ');
+    view.setUint32(16, 16, true);
+    view.setUint16(20, 1, true);
+    view.setUint16(22, numChannels, true);
+    view.setUint32(24, sampleRate, true);
+    view.setUint32(28, sampleRate * blockAlign, true);
+    view.setUint16(32, blockAlign, true);
+    view.setUint16(34, 16, true);
+    writeString(36, 'data');
+    view.setUint32(40, dataSize, true);
+
+    const channels: Float32Array[] = [];
+    for (let c = 0; c < numChannels; c++) {
+      channels.push(audioBuffer.getChannelData(c));
+    }
+
+    let offset = 44;
+    for (let i = 0; i < length; i++) {
+      for (let c = 0; c < numChannels; c++) {
+        const sample = Math.max(-1, Math.min(1, channels[c][i] || 0));
+        view.setInt16(offset, sample < 0 ? sample * 0x8000 : sample * 0x7fff, true);
+        offset += 2;
+      }
+    }
+
+    return new Blob([buffer], { type: 'audio/wav' });
+  };
+
+  const downloadPlayableAudio = async (audioSrc: string, baseName: string) => {
+    const safeName =
+      baseName.replace(/[^a-z0-9ㄱ-ㅎㅏ-ㅣ가-힣_-]/gi, '_').replace(/_+/g, '_').toLowerCase() || 'voice_audio';
+    const res = await fetch(audioSrc);
+    const blob = await res.blob();
+    const mime = (blob.type || '').toLowerCase();
+
+    if (mime.includes('mpeg') || mime.includes('mp3') || audioSrc.startsWith('data:audio/mp3') || audioSrc.startsWith('data:audio/mpeg')) {
+      triggerBlobDownload(blob, `${safeName}.mp3`);
+      return `${safeName}.mp3`;
+    }
+    if (mime.includes('wav')) {
+      triggerBlobDownload(blob, `${safeName}.wav`);
+      return `${safeName}.wav`;
+    }
+    if (mime.includes('mp4') || mime.includes('m4a') || mime.includes('aac')) {
+      triggerBlobDownload(blob, `${safeName}.m4a`);
+      return `${safeName}.m4a`;
+    }
+
+    // Convert WebM / Ogg recordings to universal WAV so Android & iOS media players play directly
+    try {
+      const AudioContextClass = window.AudioContext || (window as any).webkitAudioContext;
+      const ctx = new AudioContextClass();
+      const arrayBuffer = await blob.arrayBuffer();
+      const decoded = await ctx.decodeAudioData(arrayBuffer);
+      const wavBlob = encodeAudioBufferToWav(decoded);
+      await ctx.close();
+      triggerBlobDownload(wavBlob, `${safeName}.wav`);
+      return `${safeName}.wav`;
+    } catch {
+      const fallbackExt = mime.includes('ogg') ? 'ogg' : 'webm';
+      triggerBlobDownload(blob, `${safeName}.${fallbackExt}`);
+      return `${safeName}.${fallbackExt}`;
+    }
   };
 
   // Load saved profiles from LocalStorage on mount
@@ -168,13 +264,21 @@ export default function MyVoiceCloneView() {
     }
   }, [selectedVoiceURI]);
 
-  // Save to LocalStorage helper
+  // Save to LocalStorage helper (always update React state even if storage quota is full)
   const saveProfilesToStorage = (profiles: ClonedVoiceProfile[]) => {
+    setSavedProfiles(profiles);
     try {
       localStorage.setItem('any1_cloned_voice_profiles', JSON.stringify(profiles));
-      setSavedProfiles(profiles);
     } catch (e) {
-      console.error('Failed to save voice profiles:', e);
+      console.warn('LocalStorage quota exceeded, saving slimmed profile list:', e);
+      try {
+        const slimmed = profiles.map((p, idx) =>
+          idx === profiles.length - 1 ? p : { ...p, audioDataUrl: '' }
+        );
+        localStorage.setItem('any1_cloned_voice_profiles', JSON.stringify(slimmed));
+      } catch (innerErr) {
+        console.error('Failed to save voice profiles:', innerErr);
+      }
     }
   };
 
@@ -319,18 +423,31 @@ export default function MyVoiceCloneView() {
       
       const res = await fetch('/api/ai/tts', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: {
+          'Content-Type': 'application/json',
+          ...getMembershipHeaders()
+        },
         body: JSON.stringify({
           text: sampleText,
           presetId,
           rate: 1.0,
-          pitch: 1.0,
-          isSamplePreview: true
+          pitch: 1.0
         })
       });
 
+      if (res.status === 402) {
+        const errJson = await res.json().catch(() => ({}));
+        notifyTrialUpdated({ freeRemaining: 0 });
+        openUpgradeCheckout('exhausted', '내 목소리로 음성만들기');
+        showToast(errJson.error || '전체 서비스 통합 무료 체험 2회를 모두 사용하셨습니다. 유료 이용권으로 전환해 주세요.', 'error');
+        return;
+      }
+
       if (!res.ok) throw new Error('샘플 음성 생성 실패');
       const data = await res.json();
+      if (data._trial) {
+        notifyTrialUpdated(data._trial);
+      }
       if (!data.audioBase64) throw new Error('오디오 데이터를 받지 못했습니다.');
 
       const byteCharacters = atob(data.audioBase64);
@@ -359,25 +476,28 @@ export default function MyVoiceCloneView() {
     }
   };
 
-  // 2. Custom upload handlers
+  // 2. Custom upload & native mobile recorder handlers
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     // Reset previous
     stopAllPlaybacks();
+    setMicErrorMessage(null);
     setRecordedURL(null);
     setRecordedBlob(null);
     setIsCloned(false);
 
-    setUploadedFileName(file.name);
+    const displayName = file.name || `녹음_음성_${savedProfiles.length + 1}.m4a`;
+    setUploadedFileName(displayName);
     const url = URL.createObjectURL(file);
     setUploadedAudioURL(url);
 
     // Auto update suggested profile name
-    const baseName = file.name.replace(/\.[^/.]+$/, "");
+    const baseName = displayName.replace(/\.[^/.]+$/, "");
     setNewProfileName(`${baseName.substring(0, 12)} 모델`);
-    showToast(`'${file.name}' 파일 업로드 성공! 모델 이름을 정하고 학습해 보세요.`, 'success');
+    showToast(`'${displayName}' 음성 준비 완료! 아래 2단계 [AI 성우 학습하기]를 눌러주세요.`, 'success');
+    e.target.value = '';
   };
 
   // Play/Stop raw input audio
@@ -523,52 +643,51 @@ export default function MyVoiceCloneView() {
     try {
       const response = await fetch(audioUrl);
       const blob = await response.blob();
-      
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        const base64data = reader.result as string;
-        
-        const nextId = (savedProfiles.length > 0 
-          ? Math.max(...savedProfiles.map(p => parseInt(p.id) || 0)) + 1 
-          : 1).toString();
-          
-        const profileName = newProfileName.trim() || `내 목소리 모델 v${nextId}`;
-        
-        analyzeAudioVocalProfile(audioUrl).then(({ pitch, rate, freq, vocalType }) => {
-          const newProfile: ClonedVoiceProfile = {
-            id: nextId,
-            name: profileName,
-            pitch,
-            rate,
-            analyzedFreq: freq,
-            vocalType,
-            audioDataUrl: base64data,
-            createdAt: new Date().toLocaleDateString('ko-KR') + ' ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }),
-          };
-          
-          const updated = [...savedProfiles, newProfile];
-          saveProfilesToStorage(updated);
-          
-          setCurrentPitch(pitch);
-          setCurrentRate(rate);
-          setCurrentAnalyzedFreq(freq);
-          setCurrentVocalType(vocalType);
-          
-          // Auto-detect gender for Neural TTS
-          const isFemale = freq >= 165 || vocalType.includes('여성') || vocalType.includes('소프라노');
-          setSelectedGender(isFemale ? 'female' : 'male');
-          
-          setIsCloned(true);
-          setClonedVoiceName(profileName);
-          setIsTrainingClone(false);
-          showToast(`'${profileName}' (${isFemale ? '여성' : '남성'} 음색) AI 성우 프로필이 등록되었습니다!`, 'success');
-        });
+
+      const base64data: string = await new Promise((resolve) => {
+        const reader = new FileReader();
+        reader.onloadend = () => resolve(typeof reader.result === 'string' ? reader.result : '');
+        reader.onerror = () => resolve('');
+        reader.readAsDataURL(blob);
+      });
+
+      const nextId = (savedProfiles.length > 0
+        ? Math.max(...savedProfiles.map(p => parseInt(p.id) || 0)) + 1
+        : 1).toString();
+
+      const profileName = newProfileName.trim() || `내 목소리 모델 v${nextId}`;
+      const { pitch, rate, freq, vocalType } = await analyzeAudioVocalProfile(audioUrl);
+
+      const newProfile: ClonedVoiceProfile = {
+        id: nextId,
+        name: profileName,
+        pitch,
+        rate,
+        analyzedFreq: freq,
+        vocalType,
+        audioDataUrl: base64data || audioUrl,
+        createdAt: new Date().toLocaleDateString('ko-KR') + ' ' + new Date().toLocaleTimeString('ko-KR', { hour: '2-digit', minute: '2-digit' }),
       };
-      reader.readAsDataURL(blob);
+
+      const updated = [...savedProfiles, newProfile];
+      saveProfilesToStorage(updated);
+
+      setCurrentPitch(pitch);
+      setCurrentRate(rate);
+      setCurrentAnalyzedFreq(freq);
+      setCurrentVocalType(vocalType);
+
+      const isFemale = freq >= 165 || vocalType.includes('여성') || vocalType.includes('소프라노');
+      setSelectedGender(isFemale ? 'female' : 'male');
+
+      setIsCloned(true);
+      setClonedVoiceName(profileName);
+      showToast(`'${profileName}' (${isFemale ? '여성' : '남성'} 음색) AI 성우 프로필이 등록되었습니다! 이제 3단계에서 낭독을 시작해 보세요.`, 'success');
     } catch (err) {
       console.error('Training completion failed:', err);
+      showToast('목소리 추출 및 프로필 저장 중 오류가 발생했습니다.', 'error');
+    } finally {
       setIsTrainingClone(false);
-      showToast('목소리 추출 및 프로필 저장 중 오류 발생', 'error');
     }
   };
 
@@ -645,12 +764,25 @@ export default function MyVoiceCloneView() {
 
     // MODE 1: HIGH-FIDELITY AI NEURAL TTS (Default & Recommended - Zero Cracking!)
     if (voiceEngineMode === 'neural') {
+      // Unlock HTMLAudioElement synchronously inside user-gesture before async fetch for mobile Chrome/Safari
+      const preUnlockedAudio = new Audio();
+      preUnlockedAudio.preload = 'auto';
+      try {
+        preUnlockedAudio.src = 'data:audio/wav;base64,UklGRigAAABXQVZFZm10IBIAAAABAAEARKwAAIhYAQACABAAAABkYXRhAgAAAAEA';
+        void preUnlockedAudio.play().then(() => preUnlockedAudio.pause()).catch(() => {});
+      } catch {}
+
       setIsSynthesizingNeural(true);
       const isFemale = selectedGender === 'female';
-      showToast(`고음질 AI 뉴럴 ${isFemale ? '여성 성우 (갈라짐 없는 맑은 음색)' : '남성 성우 (신뢰감 있는 앵커)'} 낭독을 준비 중입니다...`, 'info');
+      showToast(
+        isCloned
+          ? `'${clonedVoiceName || '내 목소리'}' AI 성우 낭독을 생성하고 있습니다...`
+          : `기본 AI ${isFemale ? '여성' : '남성'} 성우 낭독을 생성하고 있습니다...`,
+        'info'
+      );
 
       try {
-        const presetId = isFemale 
+        const presetId = isFemale
           ? (femaleStyle === 'news' ? 'ko-news-female' : 'ko-narrator-female')
           : 'ko-news-male';
 
@@ -675,16 +807,23 @@ export default function MyVoiceCloneView() {
           const errJson = await res.json().catch(() => ({}));
           notifyTrialUpdated({ freeRemaining: 0 });
           openUpgradeCheckout('exhausted', '내 목소리로 음성만들기');
-          showToast(errJson.error || '무료 체험 3회를 모두 사용하셨습니다. 유료 이용권으로 전환해 주세요.', 'error');
+          showToast(errJson.error || '전체 서비스 통합 무료 체험 2회를 모두 사용하셨습니다. 유료 이용권으로 전환해 주세요.', 'error');
           setIsSynthesizingNeural(false);
           return;
         }
 
-        if (!res.ok) {
-          throw new Error('서버 음성 합성 응답 실패');
+        const rawBody = await res.text();
+        let data: any = null;
+        try {
+          data = JSON.parse(rawBody);
+        } catch {
+          throw new Error('서버 응답 형식이 올바르지 않습니다.');
         }
 
-        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data?.error || '서버 음성 합성 응답 실패');
+        }
+
         if (data._trial) {
           notifyTrialUpdated(data._trial);
         }
@@ -692,29 +831,48 @@ export default function MyVoiceCloneView() {
           throw new Error('오디오 데이터를 수신하지 못했습니다.');
         }
 
-        const audioUrl = `data:${data.mimeType || 'audio/mp3'};base64,${data.audioBase64}`;
-        setLastAudioUrl(audioUrl);
+        // Convert base64 to Blob URL for reliable mobile Chrome / iOS playback
+        const byteCharacters = atob(data.audioBase64);
+        const byteArray = new Uint8Array(byteCharacters.length);
+        for (let i = 0; i < byteCharacters.length; i++) {
+          byteArray[i] = byteCharacters.charCodeAt(i);
+        }
+        const audioBlob = new Blob([byteArray], { type: data.mimeType || 'audio/mp3' });
+        const blobUrl = URL.createObjectURL(audioBlob);
 
-        const audio = new Audio(audioUrl);
-        neuralAudioRef.current = audio;
+        setLastAudioUrl((prev) => {
+          if (prev && prev.startsWith('blob:')) {
+            try { URL.revokeObjectURL(prev); } catch {}
+          }
+          return blobUrl;
+        });
 
-        audio.onplay = () => {
+        neuralAudioRef.current = preUnlockedAudio;
+        preUnlockedAudio.src = blobUrl;
+        preUnlockedAudio.currentTime = 0;
+        preUnlockedAudio.onplay = () => {
           setIsPlayingClonedVoice(true);
         };
-        audio.onended = () => {
+        preUnlockedAudio.onended = () => {
           setIsPlayingClonedVoice(false);
         };
-        audio.onerror = (e) => {
+        preUnlockedAudio.onerror = (e) => {
           console.error('Neural Audio playback error:', e);
           setIsPlayingClonedVoice(false);
-          showToast('오디오 재생 중 오류가 발생했습니다.', 'error');
+          showToast('오디오 재생에 실패했습니다. 아래 플레이어의 재생(▶) 버튼을 눌러 주세요.', 'error');
         };
 
-        await audio.play();
-        showToast(`AI 뉴럴 ${isFemale ? '여성 성우 (지아/민서)' : '남성 성우 (도현)'} 고음질 낭독이 시작되었습니다!`, 'success');
+        try {
+          await preUnlockedAudio.play();
+          showToast(`AI ${isFemale ? '여성 성우' : '남성 성우'} 고음질 낭독이 시작되었습니다!`, 'success');
+        } catch (playErr: any) {
+          console.warn('Auto-play prevented by mobile browser:', playErr);
+          setIsPlayingClonedVoice(false);
+          showToast('음성이 생성되었습니다! 아래 오디오 플레이어의 재생(▶) 버튼을 눌러 들어보세요.', 'info');
+        }
       } catch (err: any) {
         console.warn('Neural TTS failed, falling back to safe browser speech:', err);
-        showToast('뉴럴 서버 응답 지연으로 기기 내장 음성으로 안전 전환합니다.', 'info');
+        showToast('뉴럴 서버 응답 지연으로 기기 내장 음성으로 전환합니다.', 'info');
         playBrowserTTSFallback();
       } finally {
         setIsSynthesizingNeural(false);
@@ -728,7 +886,7 @@ export default function MyVoiceCloneView() {
 
   const playBrowserTTSFallback = () => {
     if (typeof window === 'undefined' || !('speechSynthesis' in window)) {
-      alert('이 브라우저는 음성 합성을 지원하지 않습니다.');
+      showToast('이 브라우저는 내장 음성 합성을 지원하지 않습니다. 상단 [AI 뉴럴 성우] 모드를 사용해 주세요.', 'error');
       return;
     }
 
@@ -812,18 +970,18 @@ export default function MyVoiceCloneView() {
     <div className="space-y-8">
       {/* Dynamic Toast Display */}
       {toast && (
-        <div className={`fixed top-24 right-10 z-50 p-4 border rounded-none text-xs font-bold shadow-[0_0_20px_rgba(0,0,0,0.5)] flex items-center justify-between gap-4 transition-all ${
+        <div className={`fixed top-24 right-10 z-50 p-4 border rounded-2xl text-xs font-bold shadow-2xl flex items-center justify-between gap-4 transition-all ${
           toast.type === 'success' 
-            ? 'bg-neon/20 border-neon text-neon' 
+            ? 'bg-[#0B1426] border-neon text-neon' 
             : toast.type === 'error' 
-            ? 'bg-red-500/20 border-red-500 text-red-200' 
-            : 'bg-white/10 border-white/20 text-white'
+            ? 'bg-[#0B1426] border-red-500 text-red-200' 
+            : 'bg-[#0B1426] border-border-dark text-white'
         }`}>
           <span>{toast.message}</span>
           <button 
             type="button" 
             onClick={() => setToast(null)} 
-            className="text-[10px] hover:text-white uppercase font-black tracking-widest"
+            className="text-[10px] hover:text-white uppercase font-black tracking-widest cursor-pointer"
           >
             [X]
           </button>
@@ -831,18 +989,18 @@ export default function MyVoiceCloneView() {
       )}
 
       {/* Main Container */}
-      <div className="p-8 border border-border-dark bg-white/[0.01]">
-        <div className="mb-8 border-b border-white/5 pb-6">
+      <div className="p-6 sm:p-8 rounded-2xl border border-border-dark bg-[#0B1426]">
+        <div className="mb-8 border-b border-border-dark pb-6">
           <div className="flex items-center gap-2 mb-2">
-            <Sparkles className="text-neon animate-pulse" size={16} />
-            <span className="text-[10px] font-black tracking-widest uppercase text-neon font-bold">
+            <Sparkles className="text-neon" size={16} />
+            <span className="text-[11px] font-bold tracking-widest uppercase text-neon">
               AI Voice Creator Studio
             </span>
           </div>
-          <h2 className="text-2xl font-black italic uppercase tracking-tight text-white">
+          <h2 className="text-2xl font-extrabold tracking-tight text-white">
             내 목소리로 AI 성우 만들기
           </h2>
-          <p className="text-xs text-text-light/40 leading-relaxed font-medium mt-1">
+          <p className="text-xs text-text-light/60 leading-relaxed font-medium mt-1">
             외부 플랫폼 이용 없이 브라우저 내에서 직접 목소리를 녹음하거나 음원 파일을 업로드해 주파수 패턴을 훈련시킨 뒤, 원하는 한글 대본을 자신의 목소리 음색으로 자유롭게 낭독해 들을 수 있는 경량 고화질 통합 제작 환경입니다.
           </p>
         </div>
@@ -850,17 +1008,17 @@ export default function MyVoiceCloneView() {
         {/* STEP 1: Voice Preparation */}
         <div className="space-y-6 mb-8">
           <div>
-            <span className="text-[10px] font-black tracking-widest uppercase text-neon/60 block mb-3">
+            <span className="text-xs font-bold text-neon block mb-3">
               1단계. 목소리 소스 준비하기 (마이크 녹음 또는 파일 업로드)
             </span>
-            <div className="grid grid-cols-2 gap-4">
+            <div className="grid grid-cols-2 gap-3 bg-[#091121] p-1.5 rounded-2xl border border-border-dark">
               <button
                 type="button"
                 onClick={() => { setActiveTab('mic'); stopAllPlaybacks(); }}
-                className={`py-3.5 border text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-2 ${
+                className={`py-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
                   activeTab === 'mic' 
-                    ? 'border-neon bg-neon/10 text-neon' 
-                    : 'border-white/5 bg-white/5 text-text-light/50 hover:border-white/20'
+                    ? 'bg-neon text-bg-dark font-extrabold' 
+                    : 'text-text-light/60 hover:text-white'
                 }`}
               >
                 <Mic2 size={14} />
@@ -869,10 +1027,10 @@ export default function MyVoiceCloneView() {
               <button
                 type="button"
                 onClick={() => { setActiveTab('upload'); stopAllPlaybacks(); }}
-                className={`py-3.5 border text-xs font-black uppercase tracking-wider transition-all flex items-center justify-center gap-2 ${
+                className={`py-3 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-2 cursor-pointer ${
                   activeTab === 'upload' 
-                    ? 'border-neon bg-neon/10 text-neon' 
-                    : 'border-white/5 bg-white/5 text-text-light/50 hover:border-white/20'
+                    ? 'bg-neon text-bg-dark font-extrabold' 
+                    : 'text-text-light/60 hover:text-white'
                 }`}
               >
                 <Upload size={14} />
@@ -883,73 +1041,99 @@ export default function MyVoiceCloneView() {
 
           {/* Sub-panels based on tabs */}
           {activeTab === 'mic' ? (
-            <div className="p-6 bg-black/40 border border-white/5 rounded-none space-y-4">
+            <div className="p-6 bg-[#070D19] border border-border-dark rounded-2xl space-y-4">
               <div className="flex justify-between items-center">
-                <span className="text-[9px] font-black uppercase tracking-wider text-text-light/40 font-bold block">
+                <span className="text-xs font-bold text-text-light/65 block">
                   🎤 교정 대본을 읽으며 녹음하세요
                 </span>
                 {isRecording ? (
-                  <span className="text-[10px] font-black tracking-widest text-red-500 animate-pulse flex items-center gap-1.5">
-                    <span className="w-2 h-2 rounded-full bg-red-500 animate-ping" />
+                  <span className="text-xs font-bold text-red-400 flex items-center gap-1.5 tabular-nums">
+                    <span className="w-2 h-2 rounded-full bg-red-500" />
                     녹음 진행 중: {formatTime(recordingSeconds)}
                   </span>
                 ) : recordedURL ? (
-                  <span className="text-[9px] font-black tracking-wider text-neon flex items-center gap-1">
-                    <Check size={11} /> 녹음 획득 완료
+                  <span className="text-xs font-bold text-neon flex items-center gap-1">
+                    <Check size={12} /> 녹음 획득 완료
                   </span>
                 ) : null}
               </div>
               
-              <div className="p-4 bg-white/5 border border-white/5 text-center italic text-xs leading-relaxed text-neon/90 font-bold">
+              <div className="p-4 bg-[#0B1426] border border-border-dark rounded-xl text-center text-xs leading-relaxed text-neon font-semibold">
                 "숨 가쁜 하루의 끝에서, 우리는 잠시 멈춰 서서, 고요함을 찾습니다. 자연의 품 안에서 발견하는 따뜻한 치유의 시간입니다."
               </div>
 
               {/* Permission / Hardware error advice banner */}
               {micErrorMessage && (
-                <div className="p-3.5 bg-amber-500/10 border border-amber-500/30 rounded text-xs text-amber-200 space-y-2">
+                <div className="p-3.5 bg-amber-500/10 border border-amber-500/30 rounded-xl text-xs text-amber-200 space-y-2.5">
                   <div className="flex items-start gap-2">
                     <AlertCircle size={15} className="text-amber-400 shrink-0 mt-0.5" />
                     <p className="text-[11px] leading-relaxed font-semibold">{micErrorMessage}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-amber-500/20">
-                    <span className="text-[9px] text-amber-300 font-bold">마이크 없이 즉시 체험하기:</span>
+                    <button
+                      type="button"
+                      onClick={() => nativeMicInputRef.current?.click()}
+                      className="px-3 py-1.5 text-[11px] font-extrabold bg-neon hover:bg-[#f2d488] text-bg-dark rounded-xl transition-all cursor-pointer flex items-center gap-1"
+                    >
+                      <Mic2 size={11} />
+                      📱 기기 기본 녹음기로 내 목소리 녹음
+                    </button>
                     <button
                       type="button"
                       disabled={isLoadingSampleVoice}
                       onClick={() => handleLoadSampleVoice('female')}
-                      className="px-2.5 py-1 text-[10px] font-black bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 rounded transition-all cursor-pointer flex items-center gap-1"
+                      className="px-2.5 py-1.5 text-[11px] font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 rounded-xl transition-all cursor-pointer flex items-center gap-1"
                     >
                       {isLoadingSampleVoice ? <Loader2 size={10} className="animate-spin" /> : null}
-                      ♀ 여성 샘플 음성으로 녹음 대체
+                      ♀ 여성 샘플 음성
                     </button>
                     <button
                       type="button"
                       disabled={isLoadingSampleVoice}
                       onClick={() => handleLoadSampleVoice('male')}
-                      className="px-2.5 py-1 text-[10px] font-black bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 rounded transition-all cursor-pointer flex items-center gap-1"
+                      className="px-2.5 py-1.5 text-[11px] font-bold bg-amber-500/20 hover:bg-amber-500/30 text-amber-200 border border-amber-500/40 rounded-xl transition-all cursor-pointer flex items-center gap-1"
                     >
                       {isLoadingSampleVoice ? <Loader2 size={10} className="animate-spin" /> : null}
-                      ♂ 남성 샘플 음성으로 녹음 대체
+                      ♂ 남성 샘플 음성
                     </button>
                   </div>
                 </div>
               )}
 
+              <input
+                ref={nativeMicInputRef}
+                type="file"
+                accept="audio/*"
+                capture
+                onChange={handleFileUpload}
+                className="hidden"
+              />
+
               <div className="flex flex-wrap items-center gap-3">
                 {!isRecording ? (
-                  <button
-                    type="button"
-                    onClick={handleStartRecording}
-                    className="flex-1 min-w-[180px] py-3.5 bg-red-500/20 hover:bg-red-500/30 text-red-200 border border-red-500/40 font-black uppercase tracking-widest text-[10px] transition-all flex items-center justify-center gap-2 cursor-pointer rounded"
-                  >
-                    <Mic2 size={13} className="text-red-400" />
-                    {recordedURL ? '다시 녹음하기 (마이크)' : '녹음 시작하기 (마이크)'}
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={handleStartRecording}
+                      className="flex-1 min-w-[170px] py-3.5 bg-red-500/20 hover:bg-red-500/30 text-red-200 border border-red-500/40 font-black uppercase tracking-widest text-[10px] transition-all flex items-center justify-center gap-2 cursor-pointer rounded"
+                    >
+                      <Mic2 size={13} className="text-red-400" />
+                      {recordedURL ? '다시 녹음하기 (마이크)' : '녹음 시작하기 (마이크)'}
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => nativeMicInputRef.current?.click()}
+                      className="px-4 py-3.5 bg-white/5 hover:bg-neon/15 border border-white/15 hover:border-neon text-text-light hover:text-neon font-black text-[10px] transition-all flex items-center justify-center gap-1.5 cursor-pointer rounded"
+                    >
+                      <Mic2 size={12} />
+                      기본 녹음기 앱으로 녹음
+                    </button>
+                  </>
                 ) : (
                   <button
                     type="button"
                     onClick={handleStopRecording}
-                    className="flex-1 min-w-[180px] py-3.5 bg-red-600 text-white font-black uppercase tracking-widest text-[10px] transition-all flex items-center justify-center gap-2 animate-pulse cursor-pointer rounded shadow-[0_0_15px_rgba(239,68,68,0.5)]"
+                    className="flex-1 min-w-[180px] py-3.5 bg-red-600 hover:bg-red-500 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer rounded-xl tabular-nums"
                   >
                     <Square size={12} fill="currentColor" />
                     녹음 마칠게요 ({formatTime(recordingSeconds)})
@@ -960,8 +1144,8 @@ export default function MyVoiceCloneView() {
                   <button
                     type="button"
                     onClick={handleTogglePlayRaw}
-                    className={`px-6 py-3.5 border font-black uppercase tracking-widest text-[10px] transition-all flex items-center gap-2 cursor-pointer rounded ${
-                      isPlayingRawAudio ? 'bg-neon text-bg-dark border-neon' : 'border-white/10 text-text-light/80 hover:border-neon'
+                    className={`px-6 py-3.5 border font-bold text-xs transition-all flex items-center gap-2 cursor-pointer rounded-xl ${
+                      isPlayingRawAudio ? 'bg-neon text-bg-dark border-neon' : 'border-border-dark bg-[#0B1426] text-text-light/80 hover:border-neon'
                     }`}
                   >
                     {isPlayingRawAudio ? <Square size={10} fill="currentColor" /> : <Play size={10} fill="currentColor" />}
@@ -972,14 +1156,14 @@ export default function MyVoiceCloneView() {
 
               {/* Sample voice quick load helper */}
               {!isRecording && !recordedURL && !micErrorMessage && (
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[10px] text-text-light/40 border-t border-white/5 pt-3">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 text-[11px] text-text-light/55 border-t border-border-dark pt-3">
                   <span>💡 마이크 장치가 없거나 브라우저 권한 승인이 어려우신가요?</span>
                   <div className="flex gap-2">
                     <button
                       type="button"
                       disabled={isLoadingSampleVoice}
                       onClick={() => handleLoadSampleVoice('female')}
-                      className="px-2.5 py-1 bg-white/5 hover:bg-white/10 text-text-light/70 hover:text-white border border-white/10 rounded text-[9px] font-bold transition-all cursor-pointer flex items-center gap-1"
+                      className="px-3 py-1.5 bg-[#0B1426] hover:bg-white/10 text-text-light/80 hover:text-white border border-border-dark rounded-xl text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1"
                     >
                       {isLoadingSampleVoice ? <Loader2 size={9} className="animate-spin" /> : null}
                       ♀ 여성 샘플 음성 불러오기
@@ -988,7 +1172,7 @@ export default function MyVoiceCloneView() {
                       type="button"
                       disabled={isLoadingSampleVoice}
                       onClick={() => handleLoadSampleVoice('male')}
-                      className="px-2.5 py-1 bg-white/5 hover:bg-white/10 text-text-light/70 hover:text-white border border-white/10 rounded text-[9px] font-bold transition-all cursor-pointer flex items-center gap-1"
+                      className="px-3 py-1.5 bg-[#0B1426] hover:bg-white/10 text-text-light/80 hover:text-white border border-border-dark rounded-xl text-[11px] font-bold transition-all cursor-pointer flex items-center gap-1"
                     >
                       {isLoadingSampleVoice ? <Loader2 size={9} className="animate-spin" /> : null}
                       ♂ 남성 샘플 음성 불러오기
@@ -998,21 +1182,21 @@ export default function MyVoiceCloneView() {
               )}
             </div>
           ) : (
-            <div className="p-6 bg-black/40 border border-white/5 rounded-none space-y-4">
-              <span className="text-[9px] font-black uppercase tracking-wider text-text-light/40 font-bold block">
+            <div className="p-6 bg-[#070D19] border border-border-dark rounded-2xl space-y-4">
+              <span className="text-xs font-bold text-text-light/65 block">
                 📁 소리가 포함된 오디오 또는 비디오 파일 업로드
               </span>
 
               <div 
                 onClick={() => voiceUploadRef.current?.click()}
-                className="border border-dashed border-white/10 bg-white/[0.01] hover:border-neon hover:bg-neon/5 transition-all p-8 text-center cursor-pointer flex flex-col items-center justify-center gap-3 group rounded"
+                className="border border-dashed border-border-dark bg-[#0B1426] hover:border-neon hover:bg-neon/5 transition-all p-8 text-center cursor-pointer flex flex-col items-center justify-center gap-3 group rounded-2xl"
               >
-                <Upload size={24} className="text-text-light/20 group-hover:text-neon transition-colors" />
+                <Upload size={24} className="text-text-light/30 group-hover:text-neon transition-colors" />
                 <div className="space-y-1">
-                  <span className="text-[10px] font-black uppercase tracking-widest block text-text-light/60 group-hover:text-white">
+                  <span className="text-xs font-bold block text-text-light/75 group-hover:text-white">
                     {uploadedFileName ? '파일 변경하기' : '음원 또는 영상 파일 드래그 & 클릭'}
                   </span>
-                  <span className="text-[8px] text-text-light/30 block">Supports MP3, WAV, M4A, MP4, WebM (최대 100MB)</span>
+                  <span className="text-[11px] text-text-light/40 block">Supports MP3, WAV, M4A, MP4, WebM (최대 100MB)</span>
                 </div>
                 <input 
                   ref={voiceUploadRef}
@@ -1024,8 +1208,8 @@ export default function MyVoiceCloneView() {
               </div>
 
               {uploadedFileName && uploadedAudioURL && (
-                <div className="p-3.5 bg-neon/5 border border-neon/10 rounded flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-2 text-text-light/80">
+                <div className="p-3.5 bg-neon/5 border border-neon/20 rounded-xl flex items-center justify-between text-xs">
+                  <div className="flex items-center gap-2 text-text-light/85">
                     <FileText size={14} className="text-neon" />
                     <span className="font-bold truncate max-w-[200px]">{uploadedFileName}</span>
                   </div>
@@ -1033,7 +1217,7 @@ export default function MyVoiceCloneView() {
                     <button
                       type="button"
                       onClick={handleTogglePlayRaw}
-                      className="px-3 py-1.5 border border-white/15 hover:border-neon text-[9px] font-black uppercase tracking-wider transition-all flex items-center gap-1 text-white"
+                      className="px-3 py-1.5 rounded-xl border border-border-dark bg-[#0B1426] hover:border-neon text-xs font-bold transition-all flex items-center gap-1 text-white cursor-pointer"
                     >
                       {isPlayingRawAudio ? <Square size={8} fill="currentColor" /> : <Play size={8} fill="currentColor" />}
                       {isPlayingRawAudio ? '정지' : '듣기'}
@@ -1045,7 +1229,7 @@ export default function MyVoiceCloneView() {
                         setUploadedAudioURL(null);
                         setIsCloned(false);
                       }}
-                      className="text-text-light/40 hover:text-red-400 transition-colors p-1"
+                      className="text-text-light/40 hover:text-red-400 transition-colors p-1 cursor-pointer"
                     >
                       <X size={14} />
                     </button>
@@ -1058,21 +1242,21 @@ export default function MyVoiceCloneView() {
 
         {/* STEP 2: Training / Calibration */}
         {(recordedURL || uploadedAudioURL) && (
-          <div className="space-y-4 mb-8 p-6 border border-neon/20 bg-neon/[0.02]">
-            <span className="text-[10px] font-black tracking-widest uppercase text-neon block">
+          <div className="space-y-4 mb-8 p-6 rounded-2xl border border-neon/30 bg-[#070D19]">
+            <span className="text-xs font-bold text-neon block">
               2단계. AI 목소리 학습 & 성우 프로필 빌드
             </span>
 
             <div className="grid grid-cols-1 md:grid-cols-12 gap-4 items-end">
               <div className="md:col-span-8 space-y-2">
-                <label className="text-[9px] font-black uppercase tracking-widest text-text-light/40 block font-bold">
+                <label className="text-[11px] font-bold text-text-light/60 block">
                   성우 프로필 이름
                 </label>
                 <input 
                   type="text"
                   value={newProfileName}
                   onChange={(e) => setNewProfileName(e.target.value)}
-                  className="w-full bg-bg-dark border border-white/10 px-4 py-3 text-xs text-text-light font-bold focus:border-neon outline-none"
+                  className="w-full bg-[#091121] border border-border-dark rounded-xl px-4 py-3 text-xs text-text-light font-bold focus:border-neon outline-none"
                   placeholder="예: 내 진짜 목소리 v1"
                 />
               </div>
@@ -1082,9 +1266,9 @@ export default function MyVoiceCloneView() {
                   type="button"
                   onClick={handleTrainModel}
                   disabled={isTrainingClone}
-                  className="w-full py-3.5 bg-neon text-bg-dark font-black uppercase tracking-wider text-[10px] hover:bg-white transition-all flex items-center justify-center gap-1.5 shadow-[0_0_15px_rgba(163,230,53,0.15)] disabled:opacity-30"
+                  className="w-full py-3.5 bg-neon hover:bg-[#f2d488] text-bg-dark font-extrabold rounded-xl text-xs transition-all flex items-center justify-center gap-1.5 disabled:opacity-40 cursor-pointer"
                 >
-                  <Sparkles size={12} />
+                  <Sparkles size={13} />
                   {isTrainingClone ? '학습 모델 합성 중...' : 'AI 성우 학습하기 ⚡'}
                 </button>
               </div>
@@ -1092,8 +1276,8 @@ export default function MyVoiceCloneView() {
 
             {/* Simulated progress slider/bars */}
             {isTrainingClone && (
-              <div className="space-y-2 pt-3 border-t border-white/5">
-                <div className="flex justify-between items-center text-[9px] font-black text-neon">
+              <div className="space-y-2 pt-3 border-t border-border-dark">
+                <div className="flex justify-between items-center text-[11px] font-bold text-neon tabular-nums">
                   <span>{trainingStatus}</span>
                   <span>{trainingProgress}%</span>
                 </div>
@@ -1108,10 +1292,10 @@ export default function MyVoiceCloneView() {
 
             {isCloned && !isTrainingClone && (
               <div className="pt-3 border-t border-neon/20 flex items-center justify-between">
-                <span className="text-[10px] font-black text-neon animate-pulse flex items-center gap-1.5">
+                <span className="text-xs font-bold text-neon flex items-center gap-1.5">
                   🟢 '{clonedVoiceName}' 연동 활성화 완료
                 </span>
-                <span className="text-[9px] font-bold text-text-light/40">
+                <span className="text-[11px] font-medium text-text-light/55">
                   아래 3단계 낭독기에서 대본을 듣기하세요!
                 </span>
               </div>
@@ -1126,10 +1310,9 @@ export default function MyVoiceCloneView() {
           </span>
 
           {/* Voice Engine Selection Mode */}
-          {isCloned && (
-            <div className="space-y-3 p-4 border border-white/10 bg-black/60 rounded">
-              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-white/5 pb-3">
-                <span className="text-[10px] font-black uppercase tracking-widest text-neon flex items-center gap-2">
+          <div className="space-y-3 p-4 border border-border-dark bg-[#070D19] rounded-2xl">
+              <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 border-b border-border-dark pb-3">
+                <span className="text-xs font-bold text-neon flex items-center gap-2">
                   <Sparkles size={13} />
                   낭독 음성 합성 엔진 선택
                 </span>
@@ -1140,10 +1323,10 @@ export default function MyVoiceCloneView() {
                       setVoiceEngineMode('neural');
                       showToast('고음질 AI 뉴럴 성우 엔진으로 전환되었습니다. (갈라짐 없음)', 'success');
                     }}
-                    className={`px-3 py-1 text-[10px] font-mono font-bold uppercase transition-all rounded ${
+                    className={`px-3 py-1.5 text-xs font-bold transition-all rounded-xl cursor-pointer ${
                       voiceEngineMode === 'neural'
-                        ? 'bg-neon text-bg-dark font-black shadow-[0_0_15px_rgba(207,255,4,0.3)]'
-                        : 'bg-white/5 text-text-light/50 hover:text-white border border-white/10'
+                        ? 'bg-neon text-bg-dark'
+                        : 'bg-[#0B1426] text-text-light/65 hover:text-white border border-border-dark'
                     }`}
                   >
                     ✨ AI 뉴럴 성우 (추천 · 무결점 음질)
@@ -1154,10 +1337,10 @@ export default function MyVoiceCloneView() {
                       setVoiceEngineMode('browser');
                       showToast('기기 로컬 브라우저 음성 엔진으로 전환되었습니다.', 'info');
                     }}
-                    className={`px-3 py-1 text-[10px] font-mono font-bold uppercase transition-all rounded ${
+                    className={`px-3 py-1.5 text-xs font-bold transition-all rounded-xl cursor-pointer ${
                       voiceEngineMode === 'browser'
-                        ? 'bg-neon text-bg-dark font-black shadow-[0_0_15px_rgba(207,255,4,0.3)]'
-                        : 'bg-white/5 text-text-light/50 hover:text-white border border-white/10'
+                        ? 'bg-neon text-bg-dark'
+                        : 'bg-[#0B1426] text-text-light/65 hover:text-white border border-border-dark'
                     }`}
                   >
                     💻 기기 내장 엔진
@@ -1169,17 +1352,17 @@ export default function MyVoiceCloneView() {
               {voiceEngineMode === 'neural' ? (
                 <div className="space-y-3 pt-1">
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="text-[9px] font-mono text-text-light/40 uppercase mr-1">성우 성별 선택:</span>
+                    <span className="text-[11px] font-bold text-text-light/55 mr-1">성우 성별 선택:</span>
                     <button
                       type="button"
                       onClick={() => {
                         setSelectedGender('female');
                         showToast('여성 성우 음색이 선택되었습니다. (갈라짐 방지 적용)', 'success');
                       }}
-                      className={`px-3 py-1.5 border text-xs font-bold rounded flex items-center gap-1.5 transition-all ${
+                      className={`px-3 py-1.5 border text-xs font-bold rounded-xl flex items-center gap-1.5 transition-all cursor-pointer ${
                         selectedGender === 'female'
-                          ? 'border-rose-400 bg-rose-500/20 text-rose-300 font-black'
-                          : 'border-white/10 bg-white/5 text-text-light/50 hover:text-white'
+                          ? 'border-rose-400 bg-rose-500/20 text-rose-300 font-extrabold'
+                          : 'border-border-dark bg-[#0B1426] text-text-light/60 hover:text-white'
                       }`}
                     >
                       <span>♀</span> 여성 성우 (맑고 부드러운 음색)
@@ -1190,10 +1373,10 @@ export default function MyVoiceCloneView() {
                         setSelectedGender('male');
                         showToast('남성 성우 음색이 선택되었습니다.', 'info');
                       }}
-                      className={`px-3 py-1.5 border text-xs font-bold rounded flex items-center gap-1.5 transition-all ${
+                      className={`px-3 py-1.5 border text-xs font-bold rounded-xl flex items-center gap-1.5 transition-all cursor-pointer ${
                         selectedGender === 'male'
-                          ? 'border-blue-400 bg-blue-500/20 text-blue-300 font-black'
-                          : 'border-white/10 bg-white/5 text-text-light/50 hover:text-white'
+                          ? 'border-blue-400 bg-blue-500/20 text-blue-300 font-extrabold'
+                          : 'border-border-dark bg-[#0B1426] text-text-light/60 hover:text-white'
                       }`}
                     >
                       <span>♂</span> 남성 성우 (신뢰감 있는 앵커)
@@ -1201,18 +1384,18 @@ export default function MyVoiceCloneView() {
                   </div>
 
                   {selectedGender === 'female' && (
-                    <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-white/5">
-                      <span className="text-[9px] font-mono text-text-light/40 uppercase mr-1">여성 성우 음색 스타일:</span>
+                    <div className="flex flex-wrap items-center gap-2 pt-2 border-t border-border-dark">
+                      <span className="text-[11px] font-bold text-text-light/55 mr-1">여성 성우 음색 스타일:</span>
                       <button
                         type="button"
                         onClick={() => {
                           setFemaleStyle('narrator');
                           showToast('감성 오디오북 스타일 (지아 보이스) 적용', 'info');
                         }}
-                        className={`px-2.5 py-1 text-[10px] font-bold border rounded transition-all ${
+                        className={`px-3 py-1.5 text-xs font-bold border rounded-xl transition-all cursor-pointer ${
                           femaleStyle === 'narrator'
-                            ? 'border-neon bg-neon/15 text-neon font-black'
-                            : 'border-white/5 bg-white/5 text-text-light/50 hover:text-white'
+                            ? 'border-neon bg-neon/15 text-neon'
+                            : 'border-border-dark bg-[#0B1426] text-text-light/60 hover:text-white'
                         }`}
                       >
                         📖 부드러운 감성 오디오북 톤 (지아)
@@ -1223,10 +1406,10 @@ export default function MyVoiceCloneView() {
                           setFemaleStyle('news');
                           showToast('정통 뉴스 아나운서 스타일 (민서 보이스) 적용', 'info');
                         }}
-                        className={`px-2.5 py-1 text-[10px] font-bold border rounded transition-all ${
+                        className={`px-3 py-1.5 text-xs font-bold border rounded-xl transition-all cursor-pointer ${
                           femaleStyle === 'news'
-                            ? 'border-neon bg-neon/15 text-neon font-black'
-                            : 'border-white/5 bg-white/5 text-text-light/50 hover:text-white'
+                            ? 'border-neon bg-neon/15 text-neon'
+                            : 'border-border-dark bg-[#0B1426] text-text-light/60 hover:text-white'
                         }`}
                       >
                         📰 명료한 뉴스 아나운서 톤 (민서)
@@ -1234,8 +1417,8 @@ export default function MyVoiceCloneView() {
                     </div>
                   )}
 
-                  <div className="p-2.5 bg-neon/5 border border-neon/20 rounded text-[10px] text-neon/90 flex items-center gap-2">
-                    <span className="w-1.5 h-1.5 rounded-full bg-neon animate-pulse" />
+                  <div className="p-3 bg-neon/5 border border-neon/25 rounded-xl text-[11px] text-neon/90 flex items-center gap-2">
+                    <span className="w-1.5 h-1.5 rounded-full bg-neon shrink-0" />
                     <span>
                       <strong>고음질 신경망 보이스 탑재</strong>: 기계음 갈라짐, 금속성 떨림, 찢어지는 잡음을 100% 제거하여 실제 전문 성우의 따뜻하고 자연스러운 목소리로 낭독합니다.
                     </span>
@@ -1244,7 +1427,7 @@ export default function MyVoiceCloneView() {
               ) : (
                 /* Mode 2: Browser Local Engine Dropdown */
                 <div className="space-y-1.5 pt-1">
-                  <label className="text-[9px] font-black uppercase tracking-widest text-text-light/50 block">
+                  <label className="text-[11px] font-bold text-text-light/60 block">
                     기기 내장 성우 음성 선택 (로컬)
                   </label>
                   <select
@@ -1256,13 +1439,13 @@ export default function MyVoiceCloneView() {
                         showToast(`낭독 성우가 '${selected.name}' 음색으로 변경되었습니다.`, 'info');
                       }
                     }}
-                    className="w-full bg-bg-dark border border-white/10 px-4 py-2.5 text-xs text-text-light font-bold focus:border-neon outline-none cursor-pointer rounded"
+                    className="w-full bg-[#091121] border border-border-dark px-4 py-2.5 text-xs text-text-light font-bold focus:border-neon outline-none cursor-pointer rounded-xl"
                   >
                     <optgroup label="한국어 성우 라인업 (Korean Voices)">
                       {systemVoices
                         .filter(v => v.lang.startsWith('ko') || v.lang.includes('KR'))
                         .map((voice) => (
-                          <option key={voice.voiceURI} value={voice.voiceURI} className="bg-bg-dark text-text-light">
+                          <option key={voice.voiceURI} value={voice.voiceURI} className="bg-[#0B1426] text-text-light">
                             {voice.name} ({voice.lang}) {voice.localService ? '• 오프라인 로컬 엔진' : ''}
                           </option>
                         ))}
@@ -1271,49 +1454,47 @@ export default function MyVoiceCloneView() {
                       {systemVoices
                         .filter(v => !v.lang.startsWith('ko') && !v.lang.includes('KR'))
                         .map((voice) => (
-                          <option key={voice.voiceURI} value={voice.voiceURI} className="bg-bg-dark text-text-light">
+                          <option key={voice.voiceURI} value={voice.voiceURI} className="bg-[#0B1426] text-text-light">
                             {voice.name} [{voice.lang}]
                           </option>
                         ))}
                     </optgroup>
                   </select>
-                  <p className="text-[8px] text-text-light/40">
+                  <p className="text-[10px] text-text-light/45">
                     * 갈라짐 방지 피치 보호 회로가 활성화되어 음높이 왜곡을 안전 범위(0.95~1.05) 내로 자동 보정합니다.
                   </p>
                 </div>
               )}
             </div>
-          )}
 
           <textarea
             value={clonedVoiceText}
             onChange={(e) => setClonedVoiceText(e.target.value)}
-            className={`w-full bg-bg-dark border p-5 text-xs font-semibold text-text-light leading-relaxed h-[130px] focus:border-neon outline-none font-sans resize-none rounded ${
-              isCloned ? 'border-neon/30' : 'border-white/5 opacity-50'
+            className={`w-full bg-[#070D19] border p-5 text-xs sm:text-sm font-medium text-text-light leading-relaxed h-[130px] focus:border-neon outline-none font-sans resize-none rounded-2xl ${
+              isCloned ? 'border-neon/40' : 'border-border-dark'
             }`}
-            placeholder={isCloned ? "여기에 낭독시킬 한글 대본을 자유롭게 입력해 주세요..." : "학습이 완료되면 활성화되는 영역입니다. 먼저 1, 2단계를 진행해 주세요."}
-            disabled={!isCloned}
+            placeholder="여기에 낭독시킬 한글 대본을 자유롭게 입력해 주세요..."
           />
 
           {/* Dynamic Calibration Tuning Panel when Cloned */}
           {isCloned && (
-            <div className="p-5 border border-white/5 bg-black/40 rounded-none space-y-4">
-              <div className="flex items-center gap-1.5 border-b border-white/5 pb-2">
-                <Sparkles className="text-neon" size={12} />
-                <span className="text-[10px] font-black tracking-wider uppercase text-neon">
+            <div className="p-5 border border-border-dark bg-[#070D19] rounded-2xl space-y-4">
+              <div className="flex items-center gap-1.5 border-b border-border-dark pb-2.5">
+                <Sparkles className="text-neon" size={13} />
+                <span className="text-xs font-bold text-neon">
                   AI 목소리 주파수 진단 및 맞춤형 캘리브레이션 조정
                 </span>
               </div>
               
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6 text-xs text-text-light/80">
                 {/* Vocal Diagnosis Info Card */}
-                <div className="p-3.5 bg-white/[0.02] border border-white/5 rounded space-y-2">
-                  <span className="text-[8px] font-bold text-text-light/40 uppercase tracking-widest block">음성 주파수 자가진단</span>
+                <div className="p-4 bg-[#0B1426] border border-border-dark rounded-xl space-y-2">
+                  <span className="text-[11px] font-bold text-text-light/50 block">음성 주파수 자가진단</span>
                   <div className="flex items-baseline gap-2">
-                    <span className="text-lg font-black text-white">{currentAnalyzedFreq ? `${currentAnalyzedFreq} Hz` : '155 Hz'}</span>
-                    <span className="text-[9px] text-neon font-black uppercase">[{currentVocalType || '부드럽고 차분한 온화형 음색'}]</span>
+                    <span className="text-lg font-extrabold text-white tabular-nums">{currentAnalyzedFreq ? `${currentAnalyzedFreq} Hz` : '155 Hz'}</span>
+                    <span className="text-[11px] text-neon font-bold">[{currentVocalType || '부드럽고 차분한 온화형 음색'}]</span>
                   </div>
-                  <p className="text-[9px] text-text-light/40 leading-normal">
+                  <p className="text-[11px] text-text-light/50 leading-normal">
                     목소리 학습 데이터를 정밀 분석하여 고유 진동수를 검출했습니다. 음질 왜곡 및 갈라짐을 방지하는 최적의 음조 밸런스가 적용됩니다.
                   </p>
                 </div>
@@ -1321,9 +1502,9 @@ export default function MyVoiceCloneView() {
                 {/* Calibration Controls */}
                 <div className="space-y-4">
                   <div className="space-y-1.5">
-                    <div className="flex justify-between text-[9px] font-bold">
-                      <span className="text-text-light/60">목소리 높낮이 (피치/톤)</span>
-                      <span className="text-neon font-black">{currentPitch}x</span>
+                    <div className="flex justify-between text-[11px] font-bold">
+                      <span className="text-text-light/70">목소리 높낮이 (피치/톤)</span>
+                      <span className="text-neon font-extrabold tabular-nums">{currentPitch}x</span>
                     </div>
                     <input 
                       type="range"
@@ -1334,7 +1515,7 @@ export default function MyVoiceCloneView() {
                       onChange={(e) => setCurrentPitch(parseFloat(e.target.value))}
                       className="w-full h-1 bg-white/10 rounded-lg appearance-none cursor-pointer accent-neon"
                     />
-                    <div className="flex justify-between text-[8px] text-text-light/30">
+                    <div className="flex justify-between text-[10px] text-text-light/40">
                       <span>차분한 중저음 (0.85x)</span>
                       <span>원음 밸런스 (1.0x)</span>
                       <span>화사한 톤 (1.15x)</span>
@@ -1342,9 +1523,9 @@ export default function MyVoiceCloneView() {
                   </div>
 
                   <div className="space-y-1.5">
-                    <div className="flex justify-between text-[9px] font-bold">
-                      <span className="text-text-light/60">낭독 발화 속도 (속도)</span>
-                      <span className="text-neon font-black">{currentRate}x</span>
+                    <div className="flex justify-between text-[11px] font-bold">
+                      <span className="text-text-light/70">낭독 발화 속도 (속도)</span>
+                      <span className="text-neon font-extrabold tabular-nums">{currentRate}x</span>
                     </div>
                     <input 
                       type="range"
@@ -1355,7 +1536,7 @@ export default function MyVoiceCloneView() {
                       onChange={(e) => setCurrentRate(parseFloat(e.target.value))}
                       className="w-full h-1 bg-white/10 rounded-lg appearance-none cursor-pointer accent-neon"
                     />
-                    <div className="flex justify-between text-[8px] text-text-light/30">
+                    <div className="flex justify-between text-[10px] text-text-light/40">
                       <span>느리고 여유롭게 (0.75x)</span>
                       <span>표준 속도 (1.0x)</span>
                       <span>빠르게 (1.25x)</span>
@@ -1367,14 +1548,14 @@ export default function MyVoiceCloneView() {
           )}
 
           <div className="flex flex-col sm:flex-row items-center justify-between gap-4">
-            <div className="text-[9px] text-text-light/40 leading-snug">
+            <div className="text-[11px] text-text-light/55 leading-snug">
               {isCloned ? (
-                <span className="text-neon/90 font-bold flex items-center gap-1.5">
-                  <span className="w-1.5 h-1.5 rounded-full bg-neon animate-pulse" />
-                  스마트 갈라짐 방지 및 뉴럴 음향 스무딩 필터 가동 중
+                <span className="text-neon font-bold flex items-center gap-1.5">
+                  <span className="w-1.5 h-1.5 rounded-full bg-neon" />
+                  '{clonedVoiceName || '내 목소리'}' 모델 적용 중 · 스마트 갈라짐 방지 필터 가동
                 </span>
               ) : (
-                <span>* 마이크 녹음 또는 파일 업로드 후 학습 버튼을 누르면 이 낭독기가 개방됩니다.</span>
+                <span>* 1·2단계를 마치면 내 목소리 톤이 자동 보정되며, 지금도 바로 낭독을 들어보실 수 있습니다.</span>
               )}
             </div>
 
@@ -1383,7 +1564,7 @@ export default function MyVoiceCloneView() {
                 <a
                   href={lastAudioUrl}
                   download={`ANY1_Cloned_Voice_${Date.now()}.mp3`}
-                  className="px-4 py-3.5 text-xs font-bold border border-white/10 bg-white/5 hover:bg-white hover:text-bg-dark transition-all rounded text-text-light flex items-center gap-1.5"
+                  className="px-4 py-3.5 text-xs font-bold border border-border-dark bg-[#070D19] hover:border-neon hover:text-neon transition-all rounded-xl text-text-light flex items-center gap-1.5"
                 >
                   <Download size={13} />
                   MP3 다운로드
@@ -1392,14 +1573,14 @@ export default function MyVoiceCloneView() {
 
               <button
                 type="button"
-                disabled={!isCloned || isSynthesizingNeural}
+                disabled={isSynthesizingNeural}
                 onClick={handlePlayClonedVoiceTTS}
-                className={`px-8 py-3.5 text-xs font-black uppercase tracking-wider transition-all flex items-center gap-2 rounded ${
+                className={`px-8 py-3.5 text-xs font-extrabold transition-all flex items-center gap-2 rounded-xl ${
                   isPlayingClonedVoice 
-                    ? 'bg-red-600 text-white animate-pulse' 
+                    ? 'bg-red-600 hover:bg-red-500 text-white cursor-pointer' 
                     : isSynthesizingNeural
                     ? 'bg-neon/60 text-bg-dark cursor-wait'
-                    : 'bg-neon text-bg-dark hover:bg-white shadow-[0_0_15px_rgba(163,230,53,0.3)] disabled:opacity-30 disabled:shadow-none cursor-pointer'
+                    : 'bg-neon hover:bg-[#f2d488] text-bg-dark cursor-pointer'
                 }`}
               >
                 {isSynthesizingNeural ? (
@@ -1415,33 +1596,65 @@ export default function MyVoiceCloneView() {
                 ) : (
                   <>
                     <Volume2 size={14} />
-                    내 목소리로 낭독 시작
+                    {isCloned ? '내 목소리로 낭독 시작' : 'AI 음성 낭독 시작'}
                   </>
                 )}
               </button>
             </div>
           </div>
+
+          {lastAudioUrl && (
+            <div className="p-3.5 bg-[#070D19] border border-neon/30 rounded-xl flex flex-col sm:flex-row items-center gap-3">
+              <span className="text-xs font-bold text-neon shrink-0">🔊 생성된 낭독 오디오:</span>
+              <audio
+                controls
+                src={lastAudioUrl}
+                onPlay={() => setIsPlayingClonedVoice(true)}
+                onPause={() => setIsPlayingClonedVoice(false)}
+                onEnded={() => setIsPlayingClonedVoice(false)}
+                className="w-full h-9"
+              />
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    const savedFile = await downloadPlayableAudio(
+                      lastAudioUrl,
+                      `${clonedVoiceName || 'any1_ai_voice'}_낭독`
+                    );
+                    showToast(`낭독 음성 파일(${savedFile})이 저장되었습니다!`, 'success');
+                  } catch {
+                    showToast('오디오 파일 저장 중 오류가 발생했습니다.', 'error');
+                  }
+                }}
+                className="px-3.5 py-2 rounded-xl bg-neon hover:bg-[#f2d488] text-bg-dark text-xs font-extrabold flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors whitespace-nowrap"
+              >
+                <Download size={13} />
+                <span>음성 저장</span>
+              </button>
+            </div>
+          )}
         </div>
       </div>
 
       {/* Voice Profiles Storage & Archive (내 보관함) */}
-      <div className="p-8 border border-border-dark bg-white/[0.01]">
-        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 border-b border-white/5 pb-4">
+      <div className="p-6 sm:p-8 rounded-2xl border border-border-dark bg-[#0B1426]">
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-6 border-b border-border-dark pb-4">
           <div>
-            <span className="text-[10px] font-black tracking-widest uppercase text-neon block font-bold">
+            <span className="text-xs font-bold text-neon block">
               📁 AI VOICE PROFILES LIBRARY (AI 복제 성우 보관함)
             </span>
-            <p className="text-[9px] text-text-light/40 font-medium mt-0.5">
+            <p className="text-[11px] text-text-light/55 font-medium mt-0.5">
               학습 완료되어 등록한 나만의 성우 목록입니다. 파일로 백업 다운로드하거나, 언제든 불러와 낭독기로 즐길 수 있습니다.
             </p>
           </div>
 
-          {/* Import .voice file */}
+          {/* Import .voice / .json backup file */}
           <div>
             <input 
               type="file" 
               id="voice-file-import-direct" 
-              accept=".voice" 
+              accept=".voice,.json,application/json" 
               onChange={(e) => {
                 const file = e.target.files?.[0];
                 if (!file) return;
@@ -1471,10 +1684,12 @@ export default function MyVoiceCloneView() {
                       handleLoadProfile(newProfile);
                       showToast(`'${imported.name}' 가져오기 완료! 순번 #${nextId}번으로 즉시 등록되어 연동되었습니다.`, 'success');
                     } else {
-                      showToast('올바른 .voice 백업 파일 양식이 아닙니다.', 'error');
+                      showToast('올바른 목소리 백업(.voice / .json) 파일 양식이 아닙니다.', 'error');
                     }
                   } catch (err) {
                     showToast('파일 분석 중 오류가 발생했습니다.', 'error');
+                  } finally {
+                    e.target.value = '';
                   }
                 };
                 reader.readAsText(file);
@@ -1484,18 +1699,18 @@ export default function MyVoiceCloneView() {
             <button
               type="button"
               onClick={() => document.getElementById('voice-file-import-direct')?.click()}
-              className="px-3.5 py-2 bg-white/5 border border-white/10 hover:border-neon hover:text-neon text-[9px] font-black uppercase tracking-widest transition-all flex items-center gap-1.5 cursor-pointer"
+              className="px-3.5 py-2 rounded-xl bg-[#070D19] border border-border-dark hover:border-neon hover:text-neon text-xs font-bold transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
             >
-              <FileUp size={11} />
-              .voice 백업 파일 불러오기
+              <FileUp size={12} />
+              백업 파일 불러오기 (.voice/.json)
             </button>
           </div>
         </div>
 
         {/* Search bar inside Archive */}
-        <div className="flex gap-2 mb-4 bg-black/30 border border-white/5 p-3">
-          <div className="flex items-center gap-1.5 text-text-light/40 shrink-0 text-[10px] uppercase font-black tracking-wider px-1">
-            <Search size={11} className="text-neon" />
+        <div className="flex gap-2 mb-4 bg-[#070D19] border border-border-dark rounded-xl p-3">
+          <div className="flex items-center gap-1.5 text-text-light/55 shrink-0 text-xs font-bold px-1">
+            <Search size={12} className="text-neon" />
             목소리 검색:
           </div>
           <input 
@@ -1503,13 +1718,13 @@ export default function MyVoiceCloneView() {
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="이름이나 순번을 입력하여 검색..."
-            className="flex-1 bg-transparent text-[10px] text-text-light font-bold focus:outline-none placeholder:text-text-light/20"
+            className="flex-1 bg-transparent text-xs text-text-light font-semibold focus:outline-none placeholder:text-text-light/30"
           />
         </div>
 
         {/* Profile Grid list */}
         {filteredProfiles.length === 0 ? (
-          <div className="p-8 border border-white/5 bg-white/[0.005] text-center text-text-light/30 text-[10px] font-semibold">
+          <div className="p-8 rounded-2xl border border-border-dark bg-[#070D19] text-center text-text-light/45 text-xs font-semibold">
             {searchQuery ? '일치하는 목소리가 보관함에 없습니다.' : '아직 보관함에 저장된 보이스 모델 프로필이 없습니다. 위에서 첫 복제 모델을 생성해 보세요.'}
           </div>
         ) : (
@@ -1520,72 +1735,84 @@ export default function MyVoiceCloneView() {
                 <div 
                   key={p.id}
                   onClick={() => handleLoadProfile(p)}
-                  className={`p-4 border transition-all flex flex-col justify-between gap-3 cursor-pointer ${
+                  className={`p-4 rounded-2xl border transition-all flex flex-col justify-between gap-3 cursor-pointer ${
                     isActive 
                       ? 'border-neon bg-neon/10' 
-                      : 'border-white/5 bg-white/[0.01] hover:border-white/15'
+                      : 'border-border-dark bg-[#070D19] hover:border-neon/40'
                   }`}
                 >
                   <div className="space-y-1.5">
-                    <div className="flex justify-between items-center text-[8px] font-black">
-                      <span className="px-1.5 py-0.5 bg-white/10 text-white rounded">
+                    <div className="flex justify-between items-center text-[10px] font-bold">
+                      <span className="px-2 py-0.5 bg-white/10 text-white rounded-lg tabular-nums">
                         순번 #{p.id}
                       </span>
-                      <span className="text-text-light/30">
+                      <span className="text-text-light/40 tabular-nums">
                         {p.createdAt}
                       </span>
                     </div>
                     
-                    <h4 className="text-xs font-black text-white tracking-tight flex items-center gap-1.5">
-                      {isActive && <span className="w-1.5 h-1.5 rounded-full bg-neon animate-pulse" />}
+                    <h4 className="text-sm font-bold text-white tracking-tight flex items-center gap-1.5">
+                      {isActive && <span className="w-1.5 h-1.5 rounded-full bg-neon" />}
                       {p.name}
                     </h4>
                   </div>
 
-                  <div className="flex items-center gap-2 pt-2 border-t border-white/5">
+                  <div className="flex items-center gap-2 pt-2 border-t border-border-dark">
                     <button
                       type="button"
-                      className={`flex-1 py-1.5 text-[8px] font-black uppercase tracking-wider transition-all rounded ${
+                      className={`flex-1 py-1.5 text-[11px] font-bold transition-all rounded-xl ${
                         isActive 
-                          ? 'bg-neon text-bg-dark font-black' 
-                          : 'bg-white/10 hover:bg-neon hover:text-bg-dark text-white'
+                          ? 'bg-neon text-bg-dark font-extrabold' 
+                          : 'bg-[#0B1426] hover:bg-neon hover:text-bg-dark text-white border border-border-dark'
                       }`}
                     >
                       {isActive ? '연동 완료 🟢' : '이 목소리 선택'}
                     </button>
                     
-                    {/* Backup download button */}
+                    {/* Playable Audio download button (.mp3 / .wav) */}
                     <button
                       type="button"
-                      title="이 목소리 컴퓨터에 백업 보관 (.voice)"
+                      title="휴대폰·PC에서 바로 재생할 수 있는 음성 파일(.mp3/.wav) 다운로드"
+                      onClick={async (e) => {
+                        e.stopPropagation();
+                        try {
+                          const savedFile = await downloadPlayableAudio(p.audioDataUrl, p.name);
+                          showToast(`'${p.name}' 실제 음성 파일(${savedFile})을 저장했습니다!`, 'success');
+                        } catch {
+                          showToast('오디오 파일 변환/다운로드 중 오류가 발생했습니다.', 'error');
+                        }
+                      }}
+                      className="px-2.5 py-1.5 bg-emerald-500/15 hover:bg-emerald-500/30 border border-emerald-500/35 text-emerald-200 text-[11px] font-bold transition-all rounded-lg flex items-center gap-1 shrink-0 cursor-pointer whitespace-nowrap"
+                    >
+                      <Download size={11} />
+                      <span>음성</span>
+                    </button>
+
+                    {/* Settings Backup download button (.voice.json) */}
+                    <button
+                      type="button"
+                      title="보관함 복원용 설정 백업 파일 (.voice.json) 다운로드"
                       onClick={(e) => {
                         e.stopPropagation();
                         try {
                           const blob = new Blob([JSON.stringify(p, null, 2)], { type: 'application/json' });
-                          const url = URL.createObjectURL(blob);
-                          const link = document.createElement('a');
-                          link.href = url;
-                          const safeName = p.name.replace(/[^a-z0-9ㄱ-ㅎㅏ-ㅣ가-힣]/gi, '_').toLowerCase();
-                          link.download = `${safeName}.voice`;
-                          document.body.appendChild(link);
-                          link.click();
-                          document.body.removeChild(link);
-                          URL.revokeObjectURL(url);
-                          showToast(`'${p.name}' 목소리가 로컬 파일(${safeName}.voice)로 보관 다운로드 되었습니다!`, 'success');
-                        } catch (err) {
+                          const safeName = p.name.replace(/[^a-z0-9ㄱ-ㅎㅏ-ㅣ가-힣_-]/gi, '_').toLowerCase();
+                          triggerBlobDownload(blob, `${safeName}.voice.json`);
+                          showToast(`'${p.name}' 설정 백업(${safeName}.voice.json)이 저장되었습니다!`, 'success');
+                        } catch {
                           showToast('파일 백업 생성 중 오류 발생', 'error');
                         }
                       }}
-                      className="px-2 py-1.5 bg-white/5 hover:bg-white/15 border border-white/10 text-white transition-all rounded"
+                      className="px-2 py-1.5 bg-white/5 hover:bg-white/15 border border-white/10 text-text-light/80 text-[11px] font-semibold transition-all rounded-lg shrink-0 cursor-pointer whitespace-nowrap"
                     >
-                      <Download size={10} />
+                      백업
                     </button>
 
                     <button
                       type="button"
                       title="보관함에서 제거"
                       onClick={(e) => handleDeleteProfile(p, e)}
-                      className="px-2 py-1.5 bg-red-500/10 hover:bg-red-500/30 border border-red-500/20 text-red-200 transition-all rounded"
+                      className="px-2 py-1.5 bg-red-500/10 hover:bg-red-500/30 border border-red-500/20 text-red-200 text-[11px] transition-all rounded-lg shrink-0 cursor-pointer whitespace-nowrap"
                     >
                       제거
                     </button>

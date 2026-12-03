@@ -29,25 +29,25 @@ const ACCENT_STYLES: Record<
   lime: {
     border: 'border-neon/35',
     text: 'text-neon',
-    button: 'bg-neon hover:bg-white text-bg-dark',
+    button: 'bg-neon hover:bg-[#f2d488] text-bg-dark',
     tickerBg: 'bg-neon/10 border-t border-neon/25 text-neon'
   },
   cyan: {
-    border: 'border-cyan-400/35',
-    text: 'text-cyan-300',
-    button: 'bg-cyan-400 hover:bg-white text-bg-dark',
-    tickerBg: 'bg-cyan-500/10 border-t border-cyan-400/25 text-cyan-200'
+    border: 'border-sky-400/35',
+    text: 'text-sky-300',
+    button: 'bg-sky-400 hover:bg-sky-300 text-bg-dark',
+    tickerBg: 'bg-sky-500/10 border-t border-sky-400/25 text-sky-200'
   },
   amber: {
     border: 'border-amber-400/35',
     text: 'text-amber-300',
-    button: 'bg-amber-400 hover:bg-white text-bg-dark',
+    button: 'bg-amber-400 hover:bg-amber-300 text-bg-dark',
     tickerBg: 'bg-amber-500/10 border-t border-amber-400/25 text-amber-200'
   },
   rose: {
     border: 'border-rose-400/35',
     text: 'text-rose-300',
-    button: 'bg-rose-400 hover:bg-white text-bg-dark',
+    button: 'bg-rose-400 hover:bg-rose-300 text-bg-dark',
     tickerBg: 'bg-rose-500/10 border-t border-rose-400/25 text-rose-200'
   }
 };
@@ -144,7 +144,7 @@ export default function AdBillboard({ mode = 'dashboard', adminPassword, onBackT
     if (loading) {
       if (mode === 'dashboard') return null;
       return (
-        <div className="bg-[#0d0f12] border border-border-dark rounded-2xl p-6 sm:p-8 animate-pulse">
+        <div className="bg-[#0B1426] border border-border-dark rounded-2xl p-6 sm:p-8">
           <div className="h-5 w-40 bg-white/10 rounded mb-4" />
           <div className="h-44 w-full bg-white/5 rounded-xl" />
         </div>
@@ -154,11 +154,11 @@ export default function AdBillboard({ mode = 'dashboard', adminPassword, onBackT
     if (!currentAd) {
       if (mode === 'dashboard') return null;
       return (
-        <div className="bg-[#0d0f12] border border-border-dark rounded-2xl overflow-hidden">
+        <div className="bg-[#0B1426] border border-border-dark rounded-2xl overflow-hidden">
           <div className="px-6 py-4 border-b border-border-dark flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-2.5 text-xs">
               <Megaphone size={16} className="text-neon shrink-0" />
-              <span className="font-black text-white">홍보 · 광고판</span>
+              <span className="font-bold text-white">홍보 · 광고판</span>
               <span className="text-text-light/30">·</span>
               <span className="text-text-light/55">영상 · 배너 · 안내 문구 직접 게시</span>
             </div>
@@ -166,7 +166,7 @@ export default function AdBillboard({ mode = 'dashboard', adminPassword, onBackT
 
           <div className="p-6 sm:p-8 flex flex-col md:flex-row items-start md:items-center justify-between gap-6">
             <div className="space-y-2 max-w-2xl">
-              <h2 className="text-xl sm:text-2xl font-black text-white tracking-tight">
+              <h2 className="text-xl sm:text-2xl font-extrabold text-white tracking-tight">
                 현재 공개 중인 광고가 없습니다
               </h2>
               <p className="text-xs sm:text-sm text-text-light/65 leading-relaxed">
@@ -187,7 +187,7 @@ export default function AdBillboard({ mode = 'dashboard', adminPassword, onBackT
       <div
         onMouseEnter={() => setIsHovered(true)}
         onMouseLeave={() => setIsHovered(false)}
-        className={`bg-[#0d0f12] border ${accent.border} rounded-2xl overflow-hidden transition-colors`}
+        className={`bg-[#0B1426] border ${accent.border} rounded-2xl overflow-hidden transition-colors`}
       >
         {/* Top Billboard Header Bar */}
         <div className="px-5 sm:px-6 py-3.5 border-b border-border-dark flex flex-wrap items-center justify-between gap-3">
@@ -351,7 +351,7 @@ export default function AdBillboard({ mode = 'dashboard', adminPassword, onBackT
           )}
 
           {mediaErrorId === currentAd.id && currentAd.mediaType !== 'text' && (
-            <div className="lg:col-span-7 bg-black/60 flex flex-col items-center justify-center gap-2 p-8 border-b lg:border-b-0 lg:border-r border-border-dark text-center min-h-[220px]">
+            <div className="lg:col-span-7 bg-[#070D19] flex flex-col items-center justify-center gap-2 p-8 border-b lg:border-b-0 lg:border-r border-border-dark text-center min-h-[220px]">
               <Film size={28} className="text-text-light/40" />
               <p className="text-xs text-text-light/60">
                 영상을 불러오지 못했습니다. 관리 화면에서 영상 파일이나 주소를 다시 확인해 주세요.
@@ -478,7 +478,7 @@ export default function AdBillboard({ mode = 'dashboard', adminPassword, onBackT
               initial={{ opacity: 0, scale: 0.96, y: 12 }}
               animate={{ opacity: 1, scale: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.96, y: 12 }}
-              className="relative w-full max-w-4xl max-h-[90vh] overflow-y-auto bg-[#080a0d] border border-border-dark p-5 sm:p-7 rounded-2xl shadow-2xl z-10 my-auto"
+              className="relative w-full max-w-4xl max-h-[90vh] overflow-y-auto bg-[#0B1426] border border-border-dark p-5 sm:p-7 rounded-2xl shadow-2xl z-10 my-auto"
             >
               <div className="flex items-center justify-between gap-4 pb-4 mb-6 border-b border-border-dark">
                 <div>

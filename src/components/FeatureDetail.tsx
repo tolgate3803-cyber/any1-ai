@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Send, Loader2, Trash2, Lightbulb, Camera, Upload, X, Map as MapIcon, File as FileIcon, Image as ImageIcon, Play, Square, Volume2, Settings, Info, Sparkles, Mic2, Download, Save, Search, FileUp, Plus, Check, Copy, Video, AlertCircle, Key, Shield, CheckCircle, HelpCircle, Cpu, RefreshCw, Crown } from 'lucide-react';
+import { Send, Loader2, Trash2, Lightbulb, Camera, Upload, X, Map as MapIcon, File as FileIcon, Image as ImageIcon, Play, Square, Volume2, Settings, Info, Sparkles, Mic2, Download, Save, Search, FileUp, Plus, Check, Copy, Video, AlertCircle, Key, Shield, CheckCircle, HelpCircle, Cpu, RefreshCw, Crown, Code2, Globe } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import {
   fetchMembershipStatus,
@@ -18,6 +18,11 @@ import PungsuView from './PungsuView';
 import TextToSpeechView from './TextToSpeechView';
 import PlayStorePackagingGuide from './PlayStorePackagingGuide';
 import PlayStoreAssetDownloadCenter from './PlayStoreAssetDownloadCenter';
+import WebProgramWorkbench, {
+  buildStandaloneHtmlPackage,
+  CodeFormatHint,
+  ExtractedSourceInfo
+} from './WebProgramWorkbench';
 
 const cleanBoilerplate = (text: string) => {
   if (!text) return text;
@@ -26,6 +31,26 @@ const cleanBoilerplate = (text: string) => {
     .replace(/원광만세력\s+정통\s+산출\s+기준에\s+따라\s+귀하의\s+사주명조\s*를\s+정밀하게\s+산출하였습니다\.?\s*/g, '')
     .replace(/원광만세력\s+정통\s+산출\s+기준에\s+따라\s+귀하의\s+사주를\s+정밀하게\s+분석하였습니다\.?\s*/g, '')
     .trim();
+};
+
+const parseJsonSafe = async (res: Response): Promise<any> => {
+  const raw = await res.text();
+  if (!raw || !raw.trim()) {
+    throw new Error(`서버에서 빈 응답을 반환했습니다 (HTTP ${res.status}). 잠시 후 다시 시도해 주세요.`);
+  }
+  const trimmed = raw.trim();
+  if (trimmed.startsWith('<')) {
+    throw new Error(
+      res.status === 413
+        ? '업로드한 사진 또는 파일 용량이 너무 큽니다. 더 작은 사진으로 다시 시도해 주세요.'
+        : `서버가 일시 재시작 중이거나 응답 형식이 전환되었습니다 (HTTP ${res.status}). 잠시 후 다시 시도해 주세요.`
+    );
+  }
+  try {
+    return JSON.parse(raw);
+  } catch {
+    throw new Error(`서버 응답을 해석하지 못했습니다 (HTTP ${res.status}). 잠시 후 다시 시도해 주세요.`);
+  }
 };
 
 interface FeatureDetailProps {
@@ -110,10 +135,45 @@ export default function FeatureDetail({ featureId, title, description, suggestio
   const [copied, setCopied] = useState(false);
   const [textCopied, setTextCopied] = useState(false);
   const [youtubeUrl, setYoutubeUrl] = useState('');
+  const [webReferenceUrl, setWebReferenceUrl] = useState('');
+  const [webTargetStack, setWebTargetStack] = useState('즉시 실행 웹앱 (HTML 올인원 + 인터랙티브 UI)');
+  const [webExtractedSource, setWebExtractedSource] = useState<ExtractedSourceInfo | null>(null);
+  const [webAdminKeylessMode, setWebAdminKeylessMode] = useState(false);
+  const [webWorkspaceMode, setWebWorkspaceMode] = useState<'ai' | 'direct'>('ai');
+  const [directCodeInput, setDirectCodeInput] = useState(`<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>바로 실행 미니 웹앱</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-white min-h-screen flex items-center justify-center p-6">
+  <div class="max-w-md w-full p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
+    <h1 class="text-xl font-bold text-amber-300">⚡ 실시간 실행 테스트</h1>
+    <p class="text-xs text-slate-300">이곳에 HTML, CSS, JavaScript 또는 React 코드를 붙여넣고 실행하면 바로 동작합니다.</p>
+    <div class="flex items-center gap-3">
+      <button onclick="updateCount(1)" class="px-4 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-black">+1 증가</button>
+      <button onclick="updateCount(-1)" class="px-4 py-2 rounded-xl bg-slate-800 text-xs font-bold">-1 감소</button>
+      <span id="counter" class="text-2xl font-black text-emerald-300 ml-auto">0</span>
+    </div>
+  </div>
+  <script>
+    let count = 0;
+    function updateCount(delta) {
+      count += delta;
+      document.getElementById('counter').textContent = count;
+    }
+  </script>
+</body>
+</html>`);
+  const [directCodeFormat, setDirectCodeFormat] = useState<CodeFormatHint>('auto');
+  const [directSandboxActive, setDirectSandboxActive] = useState(false);
+  const [directCopied, setDirectCopied] = useState(false);
   const [trialStatus, setTrialStatus] = useState<TrialStatus>({
-    freeTrialLimit: 3,
+    freeTrialLimit: 2,
     freeUsed: 0,
-    freeRemaining: 3,
+    freeRemaining: 2,
     membership: null
   });
 
@@ -131,6 +191,8 @@ export default function FeatureDetail({ featureId, title, description, suggestio
       const detail = (ev as CustomEvent).detail || {};
       setTrialStatus((prev) => ({
         ...prev,
+        isAdmin: detail.isAdmin ?? prev.isAdmin,
+        hasWebDevPass: detail.hasWebDevPass ?? prev.hasWebDevPass,
         freeTrialLimit: detail.freeTrialLimit ?? prev.freeTrialLimit,
         freeUsed: detail.freeUsed ?? prev.freeUsed,
         freeRemaining: detail.freeRemaining ?? prev.freeRemaining
@@ -156,6 +218,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
   
   const ytId = getYouTubeId(youtubeUrl);
   const iconCanvasRef = useRef<HTMLCanvasElement>(null);
+  const outputBoxRef = useRef<HTMLDivElement>(null);
 
   // Saju specific states with localStorage cache to persist inputs across tab switches
   const [year, setYear] = useState(() => {
@@ -302,6 +365,8 @@ export default function FeatureDetail({ featureId, title, description, suggestio
   const [pungsuNotes, setPungsuNotes] = useState('');
   const [pungsuCompassDir, setPungsuCompassDir] = useState('남동쪽');
   const [pungsuWaterChecks, setPungsuWaterChecks] = useState<boolean[]>([false, false, false, false]);
+  const [analyzedPungsuImage, setAnalyzedPungsuImage] = useState<string | null>(null);
+  const [isDraggingPungsuPhoto, setIsDraggingPungsuPhoto] = useState(false);
 
   // Voice specific states
   const [voiceText, setVoiceText] = useState(`숨 가쁜 하루의 끝에서, 우리는 잠시 멈춰 서서, 고요함을 찾습니다.
@@ -517,6 +582,10 @@ export default function FeatureDetail({ featureId, title, description, suggestio
 
   useEffect(() => {
     setShowSajuInputPanel(false);
+    setSelectedImage(null);
+    setSelectedFile(null);
+    setAnalyzedPungsuImage(null);
+    stopCamera();
   }, [featureId]);
 
   // Load results state depending on current featureId and current inputs
@@ -1370,37 +1439,125 @@ export default function FeatureDetail({ featureId, title, description, suggestio
   const videoRef = useRef<HTMLVideoElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const imageInputRef = useRef<HTMLInputElement>(null);
+  const faceCameraInputRef = useRef<HTMLInputElement>(null);
+  const pungsuCameraInputRef = useRef<HTMLInputElement>(null);
+  const pungsuGalleryInputRef = useRef<HTMLInputElement>(null);
   const genericFileInputRef = useRef<HTMLInputElement>(null);
+  const [cameraFacingMode, setCameraFacingMode] = useState<'user' | 'environment'>('user');
+  const [isCameraReady, setIsCameraReady] = useState(false);
+  const [cameraError, setCameraError] = useState<string | null>(null);
 
   const isTravelCategory = featureId === 'travel-guide' || featureId === 'travel-assistant';
 
-  const startCamera = async () => {
+  const isMobileOrTouchDevice = () =>
+    typeof navigator !== 'undefined' &&
+    (/Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini/i.test(navigator.userAgent) ||
+      navigator.maxTouchPoints > 1);
+
+  const startCamera = async (facing: 'user' | 'environment' = 'user') => {
+    setCameraError(null);
+    setIsCameraReady(false);
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
-      alert("이 브라우저에서는 카메라를 지원하지 않거나 보안 연결(HTTPS)이 필요합니다.");
+      if (featureId === 'pungsu' && pungsuCameraInputRef.current) {
+        pungsuCameraInputRef.current.click();
+        return;
+      }
+      if (featureId === 'face' && faceCameraInputRef.current) {
+        faceCameraInputRef.current.click();
+        return;
+      }
+      setCameraError("이 브라우저에서는 실시간 카메라를 지원하지 않습니다. '사진 불러오기'를 이용해 주세요.");
+      setIsCameraActive(true);
       return;
     }
     try {
+      setCameraFacingMode(facing);
       setIsCameraActive(true);
-      // We'll attach the stream in a useEffect once the video element is rendered
     } catch (err: any) {
       console.error("Camera access error:", err);
-      alert("카메라를 시작할 수 없습니다: " + err.message);
+      setCameraError("카메라를 시작할 수 없습니다. 기본 카메라 앱이나 사진 업로드를 이용해 주세요.");
+      setIsCameraActive(true);
+    }
+  };
+
+  const handleFaceTakePhotoClick = () => {
+    if (isMobileOrTouchDevice() && faceCameraInputRef.current) {
+      faceCameraInputRef.current.click();
+      return;
+    }
+    void startCamera('user');
+  };
+
+  const handlePungsuTakePhotoClick = () => {
+    if (isMobileOrTouchDevice() && pungsuCameraInputRef.current) {
+      pungsuCameraInputRef.current.click();
+      return;
+    }
+    if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+      void startCamera('environment');
+    } else if (pungsuCameraInputRef.current) {
+      pungsuCameraInputRef.current.click();
     }
   };
 
   useEffect(() => {
     let currentStream: MediaStream | null = null;
+    let cancelled = false;
+    let readyTimeout: ReturnType<typeof setTimeout> | null = null;
 
     const setupCamera = async () => {
-      if (isCameraActive && videoRef.current && !videoRef.current.srcObject) {
+      if (!isCameraActive) {
+        setIsCameraReady(false);
+        setCameraError(null);
+        return;
+      }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+        setCameraError("현재 환경에서는 실시간 카메라 접근이 제한되어 있습니다. 아래 '기본 카메라 앱으로 찍기'를 이용해 주세요.");
+        return;
+      }
+      if (videoRef.current && !videoRef.current.srcObject) {
         try {
-          currentStream = await navigator.mediaDevices.getUserMedia({ video: true });
-          if (videoRef.current) {
-            videoRef.current.srcObject = currentStream;
+          setCameraError(null);
+          setIsCameraReady(false);
+          currentStream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: { ideal: cameraFacingMode } },
+            audio: false
+          });
+          if (cancelled) {
+            currentStream.getTracks().forEach(track => track.stop());
+            return;
           }
-        } catch (err) {
+          const videoEl = videoRef.current;
+          if (videoEl) {
+            const markReady = () => {
+              if (!cancelled && videoEl.videoWidth > 0) {
+                setIsCameraReady(true);
+                setCameraError(null);
+                if (readyTimeout) clearTimeout(readyTimeout);
+              }
+            };
+            videoEl.onloadedmetadata = () => {
+              void videoEl.play().catch(() => {});
+              markReady();
+            };
+            videoEl.oncanplay = markReady;
+            videoEl.onplaying = markReady;
+            videoEl.srcObject = currentStream;
+            await videoEl.play().catch(() => {});
+            markReady();
+
+            readyTimeout = setTimeout(() => {
+              if (!cancelled && (!videoRef.current || videoRef.current.videoWidth === 0)) {
+                setCameraError("실시간 카메라 화면이 열리지 않았습니다. 아래 '기본 카메라 앱으로 찍기' 버튼을 눌러 촬영해 주세요.");
+              }
+            }, 3000);
+          }
+        } catch (err: any) {
           console.error("Failed to get stream in effect:", err);
-          setIsCameraActive(false);
+          if (!cancelled) {
+            setIsCameraReady(false);
+            setCameraError("브라우저 카메라 권한이 없거나 제한된 화면입니다. 아래 '기본 카메라 앱으로 찍기' 또는 '사진 불러오기'를 이용해 주세요.");
+          }
         }
       }
     };
@@ -1408,11 +1565,13 @@ export default function FeatureDetail({ featureId, title, description, suggestio
     setupCamera();
 
     return () => {
+      cancelled = true;
+      if (readyTimeout) clearTimeout(readyTimeout);
       if (currentStream) {
         currentStream.getTracks().forEach(track => track.stop());
       }
     };
-  }, [isCameraActive]);
+  }, [isCameraActive, cameraFacingMode, featureId]);
 
   // Real-time canvas drawing engine for 512x512 Play Store App Icon with 3D Globe & Orbit Lines
   useEffect(() => {
@@ -1730,40 +1889,108 @@ export default function FeatureDetail({ featureId, title, description, suggestio
       stream.getTracks().forEach(track => track.stop());
       videoRef.current.srcObject = null;
     }
+    setIsCameraReady(false);
+    setCameraError(null);
     setIsCameraActive(false);
   };
 
   const capturePhoto = () => {
-    if (videoRef.current && canvasRef.current) {
-      const video = videoRef.current;
-      const canvas = canvasRef.current;
-      // Use video dimensions for high quality
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      const ctx = canvas.getContext('2d');
-      if (ctx) {
-        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-        const dataUrl = canvas.toDataURL('image/jpeg', 0.9);
-        setSelectedImage(dataUrl);
-        stopCamera();
+    const video = videoRef.current;
+    if (!video || video.readyState < 2 || video.videoWidth <= 0 || video.videoHeight <= 0) {
+      setCameraError("카메라 화면이 아직 준비되지 않았습니다. 아래 '기본 카메라 앱으로 찍기'를 눌러 바로 촬영해 주세요.");
+      return;
+    }
+    const canvas = canvasRef.current || document.createElement('canvas');
+    const rawW = video.videoWidth;
+    const rawH = video.videoHeight;
+    const maxSide = 1280;
+    const scale = Math.min(1, maxSide / Math.max(rawW, rawH));
+    canvas.width = Math.max(1, Math.round(rawW * scale));
+    canvas.height = Math.max(1, Math.round(rawH * scale));
+    const ctx = canvas.getContext('2d');
+    if (ctx) {
+      ctx.save();
+      if (cameraFacingMode === 'user') {
+        ctx.translate(canvas.width, 0);
+        ctx.scale(-1, 1);
       }
+      ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+      ctx.restore();
+      const dataUrl = canvas.toDataURL('image/jpeg', 0.85);
+      setSelectedImage(dataUrl);
+      setSelectedFile(null);
+      stopCamera();
+    }
+  };
+
+  const compressImageFileToDataUrl = (file: File, maxDimension = 1280, quality = 0.85): Promise<string> => {
+    return new Promise((resolve, reject) => {
+      const objectUrl = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const maxSide = Math.max(img.width, img.height);
+          const scale = maxSide > maxDimension ? maxDimension / maxSide : 1;
+          const targetW = Math.max(1, Math.round(img.width * scale));
+          const targetH = Math.max(1, Math.round(img.height * scale));
+          const canvas = document.createElement('canvas');
+          canvas.width = targetW;
+          canvas.height = targetH;
+          const ctx = canvas.getContext('2d');
+          if (!ctx) {
+            throw new Error('Canvas context unavailable');
+          }
+          ctx.drawImage(img, 0, 0, targetW, targetH);
+          const dataUrl = canvas.toDataURL('image/jpeg', quality);
+          URL.revokeObjectURL(objectUrl);
+          resolve(dataUrl);
+        } catch (err) {
+          URL.revokeObjectURL(objectUrl);
+          reject(err);
+        }
+      };
+      img.onerror = () => {
+        URL.revokeObjectURL(objectUrl);
+        const reader = new FileReader();
+        reader.onloadend = () => {
+          if (typeof reader.result === 'string') {
+            resolve(reader.result);
+          } else {
+            reject(new Error('이미지 파일을 읽지 못했습니다.'));
+          }
+        };
+        reader.onerror = () => reject(new Error('이미지 파일을 읽지 못했습니다.'));
+        reader.readAsDataURL(file);
+      };
+      img.src = objectUrl;
+    });
+  };
+
+  const processSelectedImageFile = async (file: File) => {
+    if (!file.type.startsWith('image/') && !/\.(jpe?g|png|webp|gif|heic|heif)$/i.test(file.name)) {
+      alert("이미지 파일(JPG, PNG, WEBP 등)만 업로드할 수 있습니다.");
+      return;
+    }
+    if (file.size > 25 * 1024 * 1024) {
+      alert("이미지 용량이 너무 큽니다. 25MB 이하의 사진을 사용해 주세요.");
+      return;
+    }
+    try {
+      const compressedDataUrl = await compressImageFileToDataUrl(file);
+      setSelectedImage(compressedDataUrl);
+      setSelectedFile(null);
+      stopCamera();
+    } catch (err: any) {
+      alert(err?.message || "사진을 불러오는 중 오류가 발생했습니다.");
     }
   };
 
   const handleImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      if (file.size > 10 * 1024 * 1024) {
-        alert("이미지 크기가 너무 큽니다. 10MB 이하의 이미지를 사용해주세요.");
-        return;
-      }
-      const reader = new FileReader();
-      reader.onloadend = () => {
-        setSelectedImage(reader.result as string);
-        setSelectedFile(null); // Clear file if image is selected
-      };
-      reader.readAsDataURL(file);
+      void processSelectedImageFile(file);
     }
+    e.target.value = '';
   };
 
   const handleGenericFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -1787,7 +2014,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
     }
   };
 
-  const handleSubmit = async (e?: React.FormEvent, customPrompt?: string) => {
+  const handleSubmit = async (e?: React.FormEvent, customPrompt?: string, isWebIteration = false) => {
     e?.preventDefault();
     
     let finalPrompt = '';
@@ -1810,6 +2037,8 @@ export default function FeatureDetail({ featureId, title, description, suggestio
       const basePrompt = customPrompt || prompt;
       if (featureId === 'creation' && youtubeUrl.trim()) {
         finalPrompt = `[참고 유튜브 동영상 링크: ${youtubeUrl}]\n\n위 유튜브 동영상의 내용을 분석하고 참고하여, 다음 요청에 맞춰 새로운 글/이야기를 창작해 주세요:\n${basePrompt || '이 동영상의 내용을 바탕으로 독창적이고 흥미로운 이야기를 작성해 주세요.'}`;
+      } else if (featureId === 'web-gen' && !basePrompt.trim() && webReferenceUrl.trim()) {
+        finalPrompt = `참고 링크(${webReferenceUrl.trim()})의 핵심 기능과 워크플로우를 실제로 동작하는 완성형 프로그램 코드로 제작해 주세요.`;
       } else {
         finalPrompt = basePrompt;
       }
@@ -1817,10 +2046,22 @@ export default function FeatureDetail({ featureId, title, description, suggestio
 
     if (!finalPrompt.trim() && !selectedImage && !selectedFile && !loading) return;
 
+    if (featureId === 'web-gen' && !trialStatus.isAdmin && !trialStatus.hasWebDevPass) {
+      openUpgradeCheckout('exhausted', title);
+      setResponse(
+        '프로그램·웹 제작 도우미는 무료 체험 없이 50,000원 이상 이용권(웹·개발 전용 패스 또는 1년 VIP 연간 이용권) 결제 후 바로 이용하실 수 있습니다.'
+      );
+      return;
+    }
+
+    const previousWebResponse = isWebIteration && featureId === 'web-gen' ? response : '';
     setLoading(true);
     setResponse('');
     setIsQuotaError(false);
     setIsApiKeyError(false);
+    setWebExtractedSource(null);
+    setWebAdminKeylessMode(false);
+    setDirectSandboxActive(false);
     setSajuData(null);
     setFaceData(null);
     setNamingData(null);
@@ -1832,40 +2073,56 @@ export default function FeatureDetail({ featureId, title, description, suggestio
           ...getMembershipHeaders()
         },
         body: JSON.stringify({ 
-          prompt: finalPrompt || (featureId === 'face' ? '이미지의 얼굴 관상을 정밀하게 분석하여 운세를 풀이해 주세요.' : ''), 
+          prompt: finalPrompt || (featureId === 'face'
+            ? '이미지의 얼굴 관상을 정밀하게 분석하여 운세를 풀이해 주세요.'
+            : featureId === 'pungsu'
+              ? '첨부한 공간 사진을 풍수지리 관점에서 정밀하게 분석하여 공간 길흉과 비보 처방을 내려주세요.'
+              : ''), 
           feature: title,
           image: selectedImage,
           file: selectedFile,
-          customApiKey: customApiKey
+          customApiKey: customApiKey,
+          ...(featureId === 'web-gen'
+            ? {
+                referenceUrl: webReferenceUrl.trim() || undefined,
+                targetStack: webTargetStack,
+                conversationContext: previousWebResponse || undefined
+              }
+            : {})
         }),
       });
 
       if (res.status === 402) {
-        const errData = await res.json().catch(() => ({}));
-        notifyTrialUpdated({ freeRemaining: 0 });
+        const errData = await parseJsonSafe(res).catch(() => ({}));
+        if (errData?.code === 'FREE_TRIAL_EXHAUSTED' || errData?.code === 'DAILY_IP_FREE_LIMIT_REACHED') {
+          notifyTrialUpdated({ freeRemaining: 0 });
+        }
         openUpgradeCheckout('exhausted', title);
         setResponse(
           errData.error ||
-            '초기 무료 체험 3회를 모두 사용하셨습니다. 상단 또는 팝업의 [이용권 결제]에서 유료 이용권으로 전환하시면 무제한 이용하실 수 있습니다.'
+            '전체 서비스 통합 무료 체험 2회를 모두 사용하셨습니다. 상단 또는 팝업의 [이용권 결제]에서 유료 이용권으로 전환하시면 무제한 이용하실 수 있습니다.'
         );
         return;
       }
 
+      const data = await parseJsonSafe(res);
+
       if (!res.ok) {
-        let errorMessage = '서버 응답 오류';
-        try {
-          const errData = await res.json();
-          errorMessage = errData.error || errorMessage;
-        } catch (e) {
-          errorMessage = `서버 오류 (${res.status})`;
+        if (data?.code === 'AI_KEY_REQUIRED' || data?.code === 'AI_API_KEY_INVALID') {
+          setIsApiKeyError(true);
+        } else if (data?.code === 'AI_QUOTA_EXCEEDED') {
+          setIsQuotaError(true);
         }
-        throw new Error(errorMessage);
+        throw new Error(data?.error || `서버 오류 (${res.status})`);
       }
 
-      const data = await res.json();
       if (data._trial) {
         notifyTrialUpdated(data._trial);
       }
+      if (data.extractedSource) {
+        setWebExtractedSource(data.extractedSource);
+      }
+      setWebAdminKeylessMode(Boolean(data.adminKeylessMode));
       const rawText = data.text || '';
 
       
@@ -1986,6 +2243,11 @@ export default function FeatureDetail({ featureId, title, description, suggestio
       } else if (featureId === 'pungsu') {
         const jsonMatch = rawText.match(/```json\s*([\s\S]*?)\s*```/);
         const currentKey = `${year}-${month}-${day}-${hour}-${calendar}-${gender}`;
+        if (data.sajuChart) {
+          sessionStorage.setItem('any1_saju_data', JSON.stringify(data.sajuChart));
+          sessionStorage.setItem('any1_saju_key', currentKey);
+        }
+        setAnalyzedPungsuImage(selectedImage || null);
         if (jsonMatch) {
           try {
             const parsed = JSON.parse(jsonMatch[1]);
@@ -2082,22 +2344,20 @@ export default function FeatureDetail({ featureId, title, description, suggestio
       });
 
       if (res.status === 402) {
-        const errData = await res.json().catch(() => ({}));
-        notifyTrialUpdated({ freeRemaining: 0 });
+        const errData = await parseJsonSafe(res).catch(() => ({}));
+        if (errData?.code === 'FREE_TRIAL_EXHAUSTED' || errData?.code === 'DAILY_IP_FREE_LIMIT_REACHED') {
+          notifyTrialUpdated({ freeRemaining: 0 });
+        }
         openUpgradeCheckout('exhausted', '정밀 사주 1:1 추가 상담');
-        throw new Error(errData.error || '무료 체험 3회를 모두 사용하셨습니다. 유료 이용권으로 전환해 주세요.');
+        throw new Error(errData.error || '전체 서비스 통합 무료 체험 2회를 모두 사용하셨습니다. 유료 이용권으로 전환해 주세요.');
       }
+
+      const data = await parseJsonSafe(res);
 
       if (!res.ok) {
-        let errMessage = '상담 응답 생성 실패';
-        try {
-          const errData = await res.json();
-          errMessage = errData.error || errMessage;
-        } catch (e) {}
-        throw new Error(errMessage);
+        throw new Error(data?.error || `상담 응답 생성 실패 (${res.status})`);
       }
 
-      const data = await res.json();
       if (data._trial) {
         notifyTrialUpdated(data._trial);
       }
@@ -2128,29 +2388,29 @@ export default function FeatureDetail({ featureId, title, description, suggestio
   };
 
   const renderApiKeyBanner = () => {
+    if (!trialStatus.isAdmin) return null;
     return (
-      <div className="mb-8 border border-border-dark bg-black/40 p-5 font-sans rounded-sm relative overflow-hidden">
-        {/* Futuristic accent border */}
-        <div className="absolute top-0 left-0 w-1 h-full bg-neon animate-pulse" />
+      <div className="mb-8 border border-[#1D2B46] bg-[#0B1426] p-6 font-sans rounded-2xl relative overflow-hidden">
+        <div className="absolute top-0 left-0 w-1 h-full bg-neon" />
         
         <div className="flex flex-col lg:flex-row justify-between items-start lg:items-center gap-4">
           <div className="space-y-1 flex-1">
             <div className="flex items-center gap-2 flex-wrap">
-              <span className="text-[10px] font-black uppercase tracking-[0.2em] text-neon">NEXUS QUOTA CONTROL</span>
+              <span className="text-[10px] font-bold uppercase tracking-[0.2em] text-neon">NEXUS QUOTA CONTROL</span>
               {customApiKey ? (
-                <span className="text-[9px] px-2 py-0.5 bg-neon/15 border border-neon/35 text-neon font-black tracking-wider rounded-sm uppercase flex items-center gap-1">
+                <span className="text-[10px] px-2.5 py-0.5 bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 font-bold tracking-wider rounded-md flex items-center gap-1">
                   <Cpu size={10} /> 개인 전용 회선 활성화됨
                 </span>
               ) : (
-                <span className="text-[9px] px-2 py-0.5 bg-blue-500/15 border border-blue-500/35 text-blue-400 font-black tracking-wider rounded-sm uppercase flex items-center gap-1">
+                <span className="text-[10px] px-2.5 py-0.5 bg-sky-500/15 border border-sky-400/35 text-sky-300 font-bold tracking-wider rounded-md flex items-center gap-1">
                   <HelpCircle size={10} /> 공용 서버 한도 공유 중
                 </span>
               )}
             </div>
-            <h4 className="text-[14px] font-black text-text-light uppercase tracking-wide">
+            <h4 className="text-[14px] font-bold text-white tracking-tight">
               {customApiKey ? "나만의 독립된 무제한 무료 API 한도 동작 중" : "처음부터 다른 방문자와 분리된 100% 무료 전용 한도 확보하기"}
             </h4>
-            <p className="text-[11px] text-text-light/50 leading-relaxed max-w-3xl">
+            <p className="text-[11px] text-text-light/55 leading-relaxed max-w-3xl">
               {customApiKey ? (
                 "축하합니다! 현재 다른 방문자들의 동시 테스트로 인한 한도 초과 오류와 상관없이, 본인의 전용 구글 한도로 쾌적하고 가장 신속하게 테스트하고 있습니다."
               ) : (
@@ -2166,7 +2426,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                   href="https://aistudio.google.com/app/apikey" 
                   target="_blank" 
                   rel="noopener noreferrer"
-                  className="px-4 py-2.5 bg-white/5 border border-white/10 hover:border-neon hover:text-neon text-[11px] font-bold uppercase tracking-wider text-center transition-all flex items-center justify-center gap-1.5 rounded-sm"
+                  className="px-4 py-2.5 bg-[#070D19] border border-[#1D2B46] hover:border-neon/60 hover:text-neon text-[11px] font-bold text-center transition-all flex items-center justify-center gap-1.5 rounded-xl"
                 >
                   <Key size={12} /> 무료 API Key 발급 (10초 소요) ↗
                 </a>
@@ -2176,7 +2436,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                     value={embedKeyInput}
                     onChange={(e) => setEmbedKeyInput(e.target.value)}
                     placeholder="AIzaSy..."
-                    className="bg-bg-dark border border-border-dark px-3 py-2 text-xs text-text-light placeholder:text-text-light/20 outline-none focus:border-neon font-mono rounded-sm min-w-[150px] flex-grow"
+                    className="bg-[#070D19] border border-[#1D2B46] px-3 py-2 text-xs text-text-light placeholder:text-text-light/25 outline-none focus:border-neon font-mono rounded-xl min-w-[150px] flex-grow"
                   />
                   <button
                     type="button"
@@ -2189,7 +2449,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                         alert('올바른 API Key를 입력해 주세요 (AIzaSy로 시작하는 키)');
                       }
                     }}
-                    className="px-4 py-2 bg-neon hover:bg-white text-bg-dark text-[11px] font-black transition-all rounded-sm uppercase tracking-wider shrink-0"
+                    className="px-4 py-2 bg-neon hover:bg-[#f2d488] text-bg-dark text-[11px] font-bold transition-all rounded-xl shrink-0 cursor-pointer"
                   >
                     연동 및 즉시 독립
                   </button>
@@ -2203,7 +2463,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                     onApiKeyChange('');
                   }
                 }}
-                className="w-full lg:w-auto px-5 py-2.5 border border-red-500/20 text-red-400 hover:bg-red-500/10 text-[11px] font-bold uppercase tracking-wider transition-all rounded-sm"
+                className="w-full lg:w-auto px-5 py-2.5 border border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20 text-[11px] font-bold transition-all rounded-xl cursor-pointer"
               >
                 개인 전용 회선 해제 (공용 서버 복귀)
               </button>
@@ -2214,13 +2474,50 @@ export default function FeatureDetail({ featureId, title, description, suggestio
     );
   };
 
+  const isWebDevFeature = featureId === 'web-gen';
+  const isLightFreeFeature =
+    featureId === 'creation' ||
+    featureId === 'travel-guide' ||
+    featureId === 'travel-assistant';
+
   const renderFreemiumStatusBar = () => {
+    if (trialStatus.isAdmin) {
+      return (
+        <div className="mb-8 px-4 py-3 rounded-xl bg-emerald-500/15 border border-emerald-400/45 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
+            <Shield size={15} />
+            <span>관리자 무제한 프리 패스 적용 중 · 결제·횟수 제한 없이 전 기능 무료 이용</span>
+          </div>
+          <span className="text-[11px] font-mono text-emerald-200/85">ADMIN FREE PASS</span>
+        </div>
+      );
+    }
+    if (isWebDevFeature && !trialStatus.hasWebDevPass) {
+      return (
+        <div className="mb-8 px-4 py-3.5 rounded-xl bg-amber-500/10 border border-amber-400/45 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs text-amber-200 font-bold">
+            <Crown size={15} className="text-amber-300 shrink-0" />
+            <span>
+              프로그램·웹 제작 도우미는 무료 체험 없이 <strong className="text-white">50,000원 이상 이용권(웹·개발 전용 패스 또는 1년 VIP)</strong> 결제 후 즉시 이용 가능합니다.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => openUpgradeCheckout('exhausted', title)}
+            className="px-3.5 py-1.5 rounded-lg bg-amber-400 hover:bg-amber-300 text-bg-dark text-xs font-black transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+          >
+            <Crown size={12} />
+            <span>50,000원 결제하기</span>
+          </button>
+        </div>
+      );
+    }
     if (trialStatus.membership?.active) {
       return (
         <div className="mb-8 px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/35 flex flex-wrap items-center justify-between gap-3">
           <div className="flex items-center gap-2 text-xs font-bold text-emerald-300">
             <Crown size={15} />
-            <span>{trialStatus.membership.planName} 활성화됨 · 전 기능 무제한 이용 중</span>
+            <span>{trialStatus.membership.planName} 활성화됨 · 무제한 이용 중</span>
           </div>
           <span className="text-[11px] font-mono text-emerald-200/80">
             주문번호: {trialStatus.membership.orderId}
@@ -2228,13 +2525,23 @@ export default function FeatureDetail({ featureId, title, description, suggestio
         </div>
       );
     }
-    if (customApiKey) {
+    if (isLightFreeFeature) {
       return (
-        <div className="mb-8 px-4 py-3 rounded-xl bg-neon/10 border border-neon/35 flex items-center justify-between gap-3 text-xs font-bold text-neon">
-          <span className="flex items-center gap-2">
-            <Shield size={14} />
-            <span>개인 Gemini API 키 연결됨 · 무제한 이용 중</span>
-          </span>
+        <div className="mb-8 px-4 py-3 rounded-xl bg-emerald-500/10 border border-emerald-500/35 flex flex-wrap items-center justify-between gap-3">
+          <div className="flex items-center gap-2 text-xs text-emerald-200 font-semibold">
+            <Cpu size={14} className="text-emerald-400 shrink-0" />
+            <span>
+              무료 개방 카테고리 · 사주·타로 2회 체험을 차감하지 않고 <strong className="text-white">하루 5회까지 무료 이용</strong> 가능합니다.
+            </span>
+          </div>
+          <button
+            type="button"
+            onClick={() => openUpgradeCheckout('voluntary', title)}
+            className="px-3.5 py-1.5 rounded-lg bg-white/5 hover:bg-emerald-400 text-emerald-300 hover:text-bg-dark border border-emerald-500/40 text-xs font-black transition-colors flex items-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+          >
+            <Crown size={12} />
+            <span>유료 무제한 전환</span>
+          </button>
         </div>
       );
     }
@@ -2244,7 +2551,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
           <Cpu size={14} className={trialStatus.freeRemaining > 0 ? 'text-neon' : 'text-amber-400'} />
           {trialStatus.freeRemaining > 0 ? (
             <span>
-              초기 무료 체험{' '}
+              전체 통합 무료 체험{' '}
               <strong className="text-neon">
                 {trialStatus.freeRemaining} / {trialStatus.freeTrialLimit}회
               </strong>{' '}
@@ -2252,35 +2559,37 @@ export default function FeatureDetail({ featureId, title, description, suggestio
             </span>
           ) : (
             <span className="text-amber-300 font-bold">
-              무료 체험 {trialStatus.freeTrialLimit}회를 모두 사용하셨습니다. 유료 이용권으로 전환하면 바로 무제한 이용 가능합니다.
+              전체 통합 무료 체험 {trialStatus.freeTrialLimit}회를 모두 사용하셨습니다. 유료 이용권으로 전환하면 바로 무제한 이용 가능합니다.
             </span>
           )}
         </div>
-        <button
-          type="button"
-          onClick={() =>
-            openUpgradeCheckout(trialStatus.freeRemaining > 0 ? 'voluntary' : 'exhausted', title)
-          }
-          className="px-3.5 py-1.5 rounded-lg bg-amber-400/20 hover:bg-amber-400 text-amber-200 hover:text-bg-dark border border-amber-400/50 text-xs font-black transition-colors flex items-center gap-1.5 cursor-pointer shrink-0"
-        >
-          <Crown size={12} />
-          <span>{trialStatus.freeRemaining > 0 ? '유료 이용권 전환하기' : '유료 이용권 결제·인증'}</span>
-        </button>
+        <div className="flex flex-wrap items-center gap-2 shrink-0">
+          <button
+            type="button"
+            onClick={() =>
+              openUpgradeCheckout(trialStatus.freeRemaining > 0 ? 'voluntary' : 'exhausted', title)
+            }
+            className="px-3.5 py-1.5 rounded-lg bg-amber-400/20 hover:bg-amber-400 text-amber-200 hover:text-bg-dark border border-amber-400/50 text-xs font-black transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
+          >
+            <Crown size={12} />
+            <span>{trialStatus.freeRemaining > 0 ? '유료 이용권 전환하기' : '유료 이용권 결제·인증'}</span>
+          </button>
+        </div>
       </div>
     );
   };
 
   if (featureId === 'tts') {
     return (
-      <div className="max-w-5xl mx-auto py-8">
+      <div className="max-w-5xl mx-auto py-8 font-sans">
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="mb-6 border-l-4 border-neon pl-6"
+          className="mb-6 border-l-4 border-neon pl-5"
         >
-          <span className="text-[10px] tracking-[0.4em] font-bold text-neon uppercase mb-2 block">Module / Active</span>
-          <h1 className="text-5xl font-black italic tracking-tighter uppercase mb-4 text-text-light">{title}</h1>
-          <p className="text-text-light/40 text-sm font-medium uppercase tracking-widest leading-relaxed max-w-2xl">{description}</p>
+          <span className="text-[11px] tracking-[0.22em] font-bold text-neon uppercase mb-2 block">ANY1 AI STUDIO</span>
+          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight mb-3 text-white">{title}</h1>
+          <p className="text-text-light/65 text-sm leading-relaxed max-w-2xl">{description}</p>
         </motion.div>
 
         {renderFreemiumStatusBar()}
@@ -2292,15 +2601,15 @@ export default function FeatureDetail({ featureId, title, description, suggestio
 
   if (featureId === 'voice-analysis') {
     return (
-      <div className="max-w-5xl mx-auto py-8">
+      <div className="max-w-5xl mx-auto py-8 font-sans">
         <motion.div
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="mb-6 border-l-4 border-neon pl-6"
+          className="mb-6 border-l-4 border-neon pl-5"
         >
-          <span className="text-[10px] tracking-[0.4em] font-bold text-neon uppercase mb-2 block">Module / Active</span>
-          <h1 className="text-5xl font-black italic tracking-tighter uppercase mb-4 text-text-light">{title}</h1>
-          <p className="text-text-light/40 text-sm font-medium uppercase tracking-widest leading-relaxed max-w-2xl">{description}</p>
+          <span className="text-[11px] tracking-[0.22em] font-bold text-neon uppercase mb-2 block">ANY1 AI STUDIO</span>
+          <h1 className="text-3xl sm:text-4xl font-bold tracking-tight mb-3 text-white">{title}</h1>
+          <p className="text-text-light/65 text-sm leading-relaxed max-w-2xl">{description}</p>
         </motion.div>
 
         {renderFreemiumStatusBar()}
@@ -2311,18 +2620,258 @@ export default function FeatureDetail({ featureId, title, description, suggestio
   }
 
   return (
-    <div className="max-w-5xl mx-auto py-8">
+    <div className="max-w-5xl mx-auto py-8 font-sans">
       <motion.div
         initial={{ opacity: 0, y: 10 }}
         animate={{ opacity: 1, y: 0 }}
-        className="mb-6 border-l-4 border-neon pl-6"
+        className="mb-6 border-l-4 border-neon pl-5"
       >
-        <span className="text-[10px] tracking-[0.4em] font-bold text-neon uppercase mb-2 block">Module / Active</span>
-        <h1 className="text-5xl font-black italic tracking-tighter uppercase mb-4 text-text-light">{title}</h1>
-        <p className="text-text-light/40 text-sm font-medium uppercase tracking-widest leading-relaxed max-w-2xl">{description}</p>
+        <span className="text-[11px] tracking-[0.22em] font-bold text-neon uppercase mb-2 block">ANY1 AI STUDIO</span>
+        <h1 className="text-3xl sm:text-4xl font-bold tracking-tight mb-3 text-white">{title}</h1>
+        <p className="text-text-light/65 text-sm leading-relaxed max-w-2xl">{description}</p>
       </motion.div>
 
       {renderFreemiumStatusBar()}
+
+      {featureId === 'web-gen' && (
+        <div className="mb-8 space-y-5">
+          {/* Top Mode Switcher: AI Code Builder vs Direct Code Paste & Run */}
+          <div className="flex flex-wrap items-center justify-between gap-3 p-2 rounded-2xl bg-[#0B1426] border border-[#1D2B46]">
+            <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+              <button
+                type="button"
+                onClick={() => setWebWorkspaceMode('ai')}
+                className={`flex-1 sm:flex-initial px-4 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                  webWorkspaceMode === 'ai'
+                    ? 'bg-neon text-bg-dark shadow-lg'
+                    : 'bg-[#070D19] text-text-light/75 border border-[#1D2B46] hover:border-neon/50 hover:text-white'
+                }`}
+              >
+                <Sparkles size={14} />
+                <span>AI로 프로그램 자동 제작</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setWebWorkspaceMode('direct')}
+                className={`flex-1 sm:flex-initial px-4 py-2.5 rounded-xl text-xs font-bold flex items-center justify-center gap-2 transition-all cursor-pointer ${
+                  webWorkspaceMode === 'direct'
+                    ? 'bg-emerald-400 text-bg-dark shadow-lg'
+                    : 'bg-[#070D19] text-text-light/75 border border-[#1D2B46] hover:border-emerald-400/50 hover:text-white'
+                }`}
+              >
+                <Play size={14} />
+                <span>직접 코드 붙여넣기 · 즉시 실행</span>
+              </button>
+            </div>
+            <span className="text-[11px] text-text-light/55 px-2 hidden md:inline">
+              {webWorkspaceMode === 'direct'
+                ? 'HTML · CSS · JS · React 코드를 붙여넣고 즉시 실행한 뒤 다른 곳용 완성 HTML로 복사하세요'
+                : '관리자는 API 키 등록 없이도 즉시 코드 생성·테스트가 가능합니다'}
+            </span>
+          </div>
+
+          {/* Direct Code Paste & Live Execution Playground */}
+          {webWorkspaceMode === 'direct' && (
+            <div className="p-5 sm:p-6 rounded-2xl bg-[#0B1426] border border-emerald-500/35 space-y-4">
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 className="text-sm font-bold text-emerald-300 flex items-center gap-2">
+                    <Code2 size={16} />
+                    <span>직접 코드 입력 · 즉시 동작 테스트 (Sandbox Runner)</span>
+                  </h3>
+                  <p className="text-[11px] text-text-light/65 mt-1">
+                    HTML, CSS+JS 조각, React JSX/TSX 코드를 넣고 <strong className="text-white">[코드 즉시 실행]</strong>을 누르면 바로 동작하는 화면이 실행됩니다.
+                  </p>
+                </div>
+                <div className="flex flex-wrap gap-1.5">
+                  {[
+                    { id: 'auto' as CodeFormatHint, label: '자동 감지' },
+                    { id: 'html' as CodeFormatHint, label: 'HTML 전체' },
+                    { id: 'fragment' as CodeFormatHint, label: 'HTML/JS 조각' },
+                    { id: 'react' as CodeFormatHint, label: 'React JSX/TSX' }
+                  ].map((fmt) => (
+                    <button
+                      key={fmt.id}
+                      type="button"
+                      onClick={() => setDirectCodeFormat(fmt.id)}
+                      className={`px-2.5 py-1 rounded-lg text-[11px] font-bold border transition-colors cursor-pointer ${
+                        directCodeFormat === fmt.id
+                          ? 'bg-emerald-400 text-bg-dark border-emerald-400'
+                          : 'bg-[#070D19] text-text-light/70 border-[#1D2B46] hover:text-white'
+                      }`}
+                    >
+                      {fmt.label}
+                    </button>
+                  ))}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDirectCodeFormat('html');
+                    setDirectCodeInput(`<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>즉시 실행 할일 & 타이머 앱</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-slate-950 text-white min-h-screen p-6 font-sans">
+  <div class="max-w-lg mx-auto p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
+    <h1 class="text-lg font-bold text-amber-300">✅ 실시간 작동 체크리스트 앱</h1>
+    <form onsubmit="addTodo(event)" class="flex gap-2">
+      <input id="todoIn" required placeholder="할 일을 입력하세요..." class="flex-1 rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs outline-none" />
+      <button class="px-4 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-black">추가</button>
+    </form>
+    <ul id="list" class="space-y-2 text-xs"></ul>
+  </div>
+  <script>
+    let todos = ['직접 코드 실행 테스트', '완성 HTML 복사해 다른 곳에 실행하기'];
+    function render() {
+      document.getElementById('list').innerHTML = todos.map((t, i) =>
+        '<li class="flex justify-between items-center p-2.5 rounded-xl bg-slate-950 border border-slate-800"><span>' + t + '</span><button onclick="todos.splice(' + i + ',1);render()" class="text-rose-400 font-bold">삭제</button></li>'
+      ).join('');
+    }
+    function addTodo(e) { e.preventDefault(); todos.unshift(document.getElementById('todoIn').value); e.target.reset(); render(); }
+    render();
+  </script>
+</body>
+</html>`);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-[#070D19] border border-[#1D2B46] hover:border-emerald-400/50 text-[11px] font-bold text-text-light/80 cursor-pointer"
+                >
+                  HTML 웹앱 샘플 불러오기
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDirectCodeFormat('react');
+                    setDirectCodeInput(`import React, { useState } from 'react';
+
+export default function App() {
+  const [items, setItems] = useState([
+    { id: 1, title: '매출 정산 자동화', amount: 120000 },
+    { id: 2, title: '디자인 리뉴얼', amount: 85000 }
+  ]);
+  const [title, setTitle] = useState('');
+  const [amount, setAmount] = useState('50000');
+
+  const addItem = (e) => {
+    e.preventDefault();
+    if (!title.trim()) return;
+    setItems([{ id: Date.now(), title, amount: Number(amount) || 0 }, ...items]);
+    setTitle('');
+  };
+
+  const total = items.reduce((acc, cur) => acc + cur.amount, 0);
+
+  return (
+    <div className="min-h-screen bg-slate-950 text-white p-6">
+      <div className="max-w-lg mx-auto p-6 rounded-2xl bg-slate-900 border border-slate-800 space-y-4">
+        <div className="flex justify-between items-center">
+          <h1 className="text-lg font-bold text-emerald-300">⚛️ React 즉시 실행 계산기</h1>
+          <span className="text-sm font-black text-amber-300">합계 {total.toLocaleString()}원</span>
+        </div>
+        <form onSubmit={addItem} className="flex gap-2">
+          <input value={title} onChange={(e) => setTitle(e.target.value)} placeholder="항목명" className="flex-1 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs" />
+          <input type="number" value={amount} onChange={(e) => setAmount(e.target.value)} className="w-28 bg-slate-950 border border-slate-700 rounded-xl px-3 py-2 text-xs" />
+          <button type="submit" className="px-4 py-2 bg-emerald-400 text-slate-950 rounded-xl text-xs font-black">추가</button>
+        </form>
+        <div className="space-y-2">
+          {items.map((it) => (
+            <div key={it.id} className="flex justify-between p-3 rounded-xl bg-slate-950 border border-slate-800 text-xs">
+              <span>{it.title}</span>
+              <span className="font-bold text-amber-300">{it.amount.toLocaleString()}원</span>
+            </div>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}`);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-[#070D19] border border-[#1D2B46] hover:border-emerald-400/50 text-[11px] font-bold text-text-light/80 cursor-pointer"
+                >
+                  React JSX 샘플 불러오기
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setDirectCodeInput('');
+                    setDirectSandboxActive(false);
+                  }}
+                  className="px-3 py-1.5 rounded-lg bg-[#070D19] border border-red-500/30 text-[11px] font-bold text-red-300 hover:bg-red-500/15 cursor-pointer"
+                >
+                  입력창 비우기
+                </button>
+              </div>
+
+              <textarea
+                value={directCodeInput}
+                spellCheck={false}
+                onChange={(e) => setDirectCodeInput(e.target.value)}
+                rows={12}
+                placeholder="여기에 실행할 HTML, CSS+JavaScript 또는 React JSX/TSX 코드를 붙여넣으세요..."
+                className="w-full rounded-xl bg-[#050914] border border-[#1D2B46] focus:border-emerald-400 p-4 text-xs font-mono text-sky-100 leading-relaxed outline-none resize-y"
+              />
+
+              <div className="flex flex-wrap items-center justify-between gap-3">
+                <span className="text-[11px] text-text-light/60">
+                  ※ 복사 버튼은 React/JS 조각도 외부 브라우저·CodePen에서 바로 열리는 독립 HTML 문서로 변환해 복사합니다.
+                </span>
+                <div className="flex flex-wrap gap-2">
+                  <button
+                    type="button"
+                    disabled={!directCodeInput.trim()}
+                    onClick={async () => {
+                      const lang = directCodeFormat === 'react' ? 'tsx' : 'html';
+                      const { standaloneHtml } = buildStandaloneHtmlPackage(directCodeInput, lang, directCodeFormat);
+                      try {
+                        await navigator.clipboard.writeText(standaloneHtml);
+                        setDirectCopied(true);
+                        setTimeout(() => setDirectCopied(false), 2200);
+                      } catch (err) {
+                        console.error('Copy failed:', err);
+                      }
+                    }}
+                    className="px-4 py-2.5 rounded-xl bg-[#070D19] hover:bg-white/10 border border-[#1D2B46] text-xs font-bold text-text-light flex items-center gap-1.5 cursor-pointer disabled:opacity-40"
+                  >
+                    {directCopied ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                    <span>{directCopied ? '외부 실행용 HTML 복사 완료!' : '다른 곳에서 바로 실행용 HTML 복사'}</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={!directCodeInput.trim()}
+                    onClick={() => {
+                      if (!trialStatus.isAdmin && !trialStatus.hasWebDevPass) {
+                        openUpgradeCheckout('exhausted', title);
+                        return;
+                      }
+                      const langTag = directCodeFormat === 'react' ? 'tsx' : 'html';
+                      setDirectSandboxActive(true);
+                      setIsApiKeyError(false);
+                      setIsQuotaError(false);
+                      setWebExtractedSource(null);
+                      setWebAdminKeylessMode(false);
+                      setResponse(`\`\`\`${langTag}\n${directCodeInput.trim()}\n\`\`\``);
+                      setTimeout(() => {
+                        outputBoxRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+                      }, 80);
+                    }}
+                    className="px-6 py-2.5 rounded-xl bg-emerald-400 hover:bg-emerald-300 text-bg-dark text-xs font-black flex items-center gap-1.5 shadow-lg cursor-pointer disabled:opacity-40"
+                  >
+                    <Play size={14} />
+                    <span>코드 즉시 실행하기 ▶</span>
+                  </button>
+                </div>
+              </div>
+            </div>
+          )}
+        </div>
+      )}
 
       {featureId === 'playstore-builder' ? (
         <div className="space-y-10 mb-12">
@@ -2332,17 +2881,17 @@ export default function FeatureDetail({ featureId, title, description, suggestio
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-8">
             {/* Left Column: Icon Creator */}
             <div className="lg:col-span-7 flex flex-col gap-6">
-              <div className="p-8 border border-border-dark bg-white/[0.02] flex flex-col items-center">
-                <span className="text-[10px] font-black tracking-widest uppercase text-neon mb-4 self-start">512 x 512 Realtime Preview</span>
+              <div className="p-8 border border-[#1D2B46] bg-[#0B1426] rounded-2xl flex flex-col items-center">
+                <span className="text-[11px] font-bold tracking-wider uppercase text-neon mb-4 self-start">512 x 512 Realtime Preview</span>
               
-              <div className="relative p-4 bg-black/60 border border-white/5 rounded-xl mb-6 shadow-2xl">
+              <div className="relative p-4 bg-[#070D19] border border-[#1D2B46] rounded-2xl mb-6 shadow-xl">
                 <canvas 
                   ref={iconCanvasRef} 
                   width={512} 
                   height={512} 
-                  className="w-[280px] h-[280px] md:w-[320px] md:h-[320px] bg-black shadow-[0_0_30px_rgba(0,243,255,0.15)] rounded-2xl"
+                  className="w-[280px] h-[280px] md:w-[320px] md:h-[320px] bg-[#050810] border border-[#1D2B46] rounded-2xl"
                 />
-                <div className="absolute top-2 right-2 px-2 py-0.5 bg-neon text-bg-dark text-[8px] font-black tracking-wider rounded uppercase">512px HD</div>
+                <div className="absolute top-3 right-3 px-2.5 py-0.5 bg-neon text-bg-dark text-[9px] font-bold tracking-wider rounded-md uppercase">512px HD</div>
               </div>
 
               {/* Controls */}
@@ -2455,7 +3004,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                       link.click();
                     }
                   }}
-                  className="w-full py-4 bg-neon text-bg-dark font-black uppercase tracking-[0.25em] text-xs hover:bg-white transition-all shadow-[0_0_20px_rgba(207,255,4,0.2)] active:scale-[0.98]"
+                  className="w-full py-4 rounded-xl bg-neon text-bg-dark font-bold tracking-wider text-xs hover:bg-[#f2d488] transition-all cursor-pointer active:scale-[0.98]"
                 >
                   Download 512x512 PNG Icon
                 </button>
@@ -2466,12 +3015,12 @@ export default function FeatureDetail({ featureId, title, description, suggestio
           {/* Right Column: Deployment Hub */}
           <div className="lg:col-span-5 flex flex-col gap-6">
             {/* Domain Copy Box */}
-            <div className="p-8 border border-border-dark bg-white/[0.02]">
-              <span className="text-[10px] font-black tracking-widest uppercase text-neon mb-3 block">Connected Web App URL</span>
-              <p className="text-xs text-text-light/40 mb-5 leading-relaxed font-medium">구글 플레이스토어 앱(Webview / TWA) 패키징 시 앱 시작 주소(Start URL)에 연동할 전용 웹 주소입니다.</p>
+            <div className="p-8 border border-[#1D2B46] bg-[#0B1426] rounded-2xl">
+              <span className="text-[11px] font-bold tracking-wider uppercase text-neon mb-3 block">Connected Web App URL</span>
+              <p className="text-xs text-text-light/55 mb-5 leading-relaxed">구글 플레이스토어 앱(Webview / TWA) 패키징 시 앱 시작 주소(Start URL)에 연동할 전용 웹 주소입니다.</p>
               
-              <div className="flex gap-2 bg-bg-dark border border-border-dark p-3 items-center">
-                <span className="font-mono text-xs text-text-light/80 truncate flex-1 select-all">
+              <div className="flex gap-2 bg-[#070D19] border border-[#1D2B46] rounded-xl p-3 items-center">
+                <span className="font-mono text-xs text-text-light/85 truncate flex-1 select-all">
                   {typeof window !== 'undefined' ? window.location.origin : 'https://ais-pre-euuwt3omoxka4yawduuy2q-307819514387.asia-northeast1.run.app'}
                 </span>
                 <button
@@ -2482,8 +3031,8 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                     setCopied(true);
                     setTimeout(() => setCopied(false), 2000);
                   }}
-                  className={`px-4 py-1.5 text-[9px] font-black uppercase tracking-widest transition-all shrink-0 ${
-                    copied ? 'bg-neon text-bg-dark' : 'bg-white/10 hover:bg-white/20 text-white'
+                  className={`px-4 py-1.5 rounded-lg text-[10px] font-bold transition-all shrink-0 cursor-pointer ${
+                    copied ? 'bg-neon text-bg-dark' : 'bg-[#0B1426] border border-[#1D2B46] hover:border-neon/50 text-white'
                   }`}
                 >
                   {copied ? 'Copied! ⚡' : 'Copy'}
@@ -2492,7 +3041,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
             </div>
 
             {/* Step-by-Step Play Store Release Guide & Keystore Generator */}
-            <div className="p-6 md:p-8 border border-border-dark bg-white/[0.02] flex-grow">
+            <div className="p-6 md:p-8 border border-[#1D2B46] bg-[#0B1426] rounded-2xl flex-grow">
               <PlayStorePackagingGuide />
             </div>
 
@@ -2511,24 +3060,24 @@ export default function FeatureDetail({ featureId, title, description, suggestio
             >
               {/* Left Column: Voice Synthesis Controls */}
               <div className="lg:col-span-7 flex flex-col gap-6">
-                <div id="voice-synthesis-section" className="p-8 border border-border-dark bg-white/[0.02] flex flex-col transition-all duration-300">
+                <div id="voice-synthesis-section" className="p-8 border border-[#1D2B46] bg-[#0B1426] rounded-2xl flex flex-col transition-all duration-300">
                   <div className="flex justify-between items-center mb-6">
-                    <span className="text-[10px] font-black tracking-widest uppercase text-neon">AI VOICE ENGINE & WAVEFORM</span>
-                    <span className="px-2 py-0.5 bg-neon text-bg-dark text-[8px] font-black tracking-wider rounded uppercase">
+                    <span className="text-[11px] font-bold tracking-wider uppercase text-neon">AI VOICE ENGINE & WAVEFORM</span>
+                    <span className="px-2.5 py-0.5 bg-neon text-bg-dark text-[9px] font-bold tracking-wider rounded-md uppercase">
                       {isPlayingVoice ? 'Synthesizing...' : 'Live Ready'}
                     </span>
                   </div>
 
                   {/* Waveform Visualization Canvas */}
-                  <div className="relative p-6 bg-black/60 border border-white/5 rounded-xl mb-6 shadow-2xl flex flex-col items-center">
+                  <div className="relative p-6 bg-[#070D19] border border-[#1D2B46] rounded-2xl mb-6 flex flex-col items-center">
                     <canvas 
                       ref={voiceCanvasRef} 
                       width={600} 
                       height={120} 
-                      className="w-full h-[120px] bg-black/40 rounded border border-white/5"
+                      className="w-full h-[120px] bg-[#050A14] rounded-xl border border-[#1D2B46]/60"
                     />
-                    <div className="absolute top-2 right-2 flex items-center gap-2 text-[9px] font-bold text-text-light/30">
-                      <Mic2 size={10} className={isPlayingVoice ? "text-neon animate-pulse" : ""} />
+                    <div className="absolute top-3 right-3 flex items-center gap-2 text-[9px] font-bold text-text-light/40">
+                      <Mic2 size={10} className={isPlayingVoice ? "text-neon" : ""} />
                       <span>REALTIME WEB SPEECH ENGINE</span>
                     </div>
                   </div>
@@ -2665,7 +3214,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                     <button
                       type="button"
                       onClick={handlePlayVoice}
-                      className="flex-1 py-4 bg-neon text-bg-dark font-black uppercase tracking-[0.3em] text-xs hover:bg-white transition-all flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(207,255,4,0.2)]"
+                      className="flex-1 py-4 rounded-xl bg-neon text-bg-dark font-bold tracking-wider text-xs hover:bg-[#f2d488] transition-all flex items-center justify-center gap-2 cursor-pointer"
                     >
                       {isPlayingVoice ? (
                         <>
@@ -2685,13 +3234,13 @@ export default function FeatureDetail({ featureId, title, description, suggestio
 
               {/* Right Column: Audio Engineering & Guide */}
               <div className="lg:col-span-5 flex flex-col gap-6">
-                <div className="p-8 border border-border-dark bg-white/[0.02] flex flex-col h-full">
-                  <span className="text-[10px] font-black tracking-widest uppercase text-neon mb-4 block font-bold">Script Editor (대본 및 엔지니어링 가이드)</span>
+                <div className="p-8 border border-[#1D2B46] bg-[#0B1426] rounded-2xl flex flex-col h-full">
+                  <span className="text-[11px] font-bold tracking-wider uppercase text-neon mb-4 block">Script Editor (대본 및 엔지니어링 가이드)</span>
                   
                   <textarea
                     value={voiceText}
                     onChange={(e) => setVoiceText(e.target.value)}
-                    className="w-full bg-bg-dark border border-border-dark p-4 text-xs font-medium text-text-light leading-relaxed h-[180px] focus:border-neon outline-none font-sans mb-4 resize-none"
+                    className="w-full bg-[#070D19] border border-[#1D2B46] rounded-xl p-4 text-xs font-medium text-text-light leading-relaxed h-[180px] focus:border-neon outline-none font-sans mb-4 resize-none"
                     placeholder="여기에 나레이션 스크립트를 입력하세요..."
                   />
 
@@ -2700,16 +3249,16 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                     <motion.div 
                       initial={{ opacity: 0, scale: 0.95 }}
                       animate={{ opacity: 1, scale: 1 }}
-                      className="p-4 bg-neon/10 border border-neon/30 rounded-lg space-y-2 mb-4"
+                      className="p-4 bg-neon/10 border border-neon/30 rounded-xl space-y-2 mb-4"
                     >
-                      <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-neon font-bold">
-                        <Sparkles size={12} className="animate-pulse text-neon" />
-                        <span>✨ 복제된 목소리로 다른 대본 읽는 방법</span>
+                      <div className="flex items-center gap-2 text-[11px] font-bold tracking-wider text-neon">
+                        <Sparkles size={12} className="text-neon" />
+                        <span>복제된 목소리로 다른 대본 읽는 방법</span>
                       </div>
-                      <p className="text-[10px] text-text-light/90 leading-relaxed font-medium">
+                      <p className="text-[11px] text-text-light/85 leading-relaxed">
                         성공적으로 목소리 복제가 완료되었습니다! 복제된 목소리로 새로운 텍스트를 읽히시려면 아래 순서대로 실행해 주세요:
                       </p>
-                      <ol className="text-[10px] text-text-light/80 space-y-1 pl-4 list-decimal leading-relaxed font-semibold">
+                      <ol className="text-[11px] text-text-light/80 space-y-1 pl-4 list-decimal leading-relaxed">
                         <li>좌측 <span className="text-neon font-bold">브라우저 지원 성우</span> 선택창에서 <span className="text-white font-bold">&quot;✨ {clonedVoiceName}&quot;</span> 옵션이 선택되어 있는지 확인합니다. (완료 시 자동 선택됨)</li>
                         <li>위의 <span className="text-neon font-bold">Script Editor (대본 입력창)</span>에 읽히고 싶은 새로운 한글 텍스트를 자유롭게 입력해 주세요.</li>
                         <li>좌측 하단의 <span className="text-neon font-bold">Listen Voice (음성 테스트하기)</span> 버튼을 클릭하면, 복제된 목소리 톤과 속도로 새로운 대본을 낭독해 드립니다!</li>
@@ -2718,34 +3267,34 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                   )}
 
                   {/* Audio Engineering Instructions */}
-                  <div className="p-4 bg-neon/5 border border-neon/10 rounded space-y-3 mb-4 overflow-y-auto max-h-[140px] scrollbar-thin">
-                    <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-neon font-bold">
+                  <div className="p-4 bg-[#070D19] border border-[#1D2B46] rounded-xl space-y-3 mb-4 overflow-y-auto max-h-[140px] scrollbar-thin">
+                    <div className="flex items-center gap-2 text-[11px] font-bold text-neon">
                       <Info size={12} />
                       <span>중저음 부드러운 목소리 연출 가이드</span>
                     </div>
-                    <ul className="text-[10px] text-text-light/70 space-y-1.5 leading-relaxed font-medium list-disc list-inside">
-                      <li><strong className="text-neon">Pitch:</strong> 힐링 톤을 위해 <span className="text-neon">0.8x - 0.9x</span> 범위로 낮추는 것을 추천합니다.</li>
-                      <li><strong className="text-neon">Speed:</strong> 다큐멘터리 연출은 <span className="text-neon">0.75x</span> 전후로 차분하게 설정해야 여운이 깊어집니다.</li>
+                    <ul className="text-[11px] text-text-light/70 space-y-1.5 leading-relaxed list-disc list-inside">
+                      <li><strong className="text-neon">Pitch:</strong> 힐링 톤을 위해 <span className="text-neon tabular-nums">0.8x - 0.9x</span> 범위로 낮추는 것을 추천합니다.</li>
+                      <li><strong className="text-neon">Speed:</strong> 다큐멘터리 연출은 <span className="text-neon tabular-nums">0.75x</span> 전후로 차분하게 설정해야 여운이 깊어집니다.</li>
                       <li><strong className="text-neon">전문 제작 방법:</strong> 상용 AI 제작(Typecast, ElevenLabs 등) 활용 시 <strong className="text-white">성우 프리셋 &apos;다큐멘터리/힐링&apos;</strong>을 선택하고, 세부 속도를 <strong className="text-white">-15%</strong> 감속 조정하십시오.</li>
                     </ul>
                   </div>
 
                   {/* Cracked Voice Troubleshooting Advice */}
-                  <div className="p-4 bg-red-500/5 border border-red-500/20 rounded space-y-3">
-                    <div className="flex items-center justify-between">
-                      <div className="flex items-center gap-2 text-[10px] font-black uppercase tracking-widest text-red-400 font-bold">
-                        <Sparkles size={12} className="text-red-400 animate-pulse" />
+                  <div className="p-4 bg-red-500/10 border border-red-500/25 rounded-xl space-y-3">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="flex items-center gap-2 text-[11px] font-bold text-red-300">
+                        <Sparkles size={12} className="text-red-400" />
                         <span>Q. 목소리가 뚝뚝 끊기거나 갈라지나요?</span>
                       </div>
                       <button
                         type="button"
                         onClick={handleRestoreOriginalVoice}
-                        className="px-2.5 py-1.5 bg-red-500/20 hover:bg-red-500/40 text-red-200 border border-red-500/30 text-[9px] font-black uppercase tracking-tight rounded transition-all shadow-[0_0_10px_rgba(239,68,68,0.1)] active:scale-95 cursor-pointer"
+                        className="px-2.5 py-1.5 bg-red-500/20 hover:bg-red-500/35 text-red-200 border border-red-500/35 text-[10px] font-bold rounded-lg transition-all cursor-pointer"
                       >
                         원음 복원 (Standard 1.0x)
                       </button>
                     </div>
-                    <p className="text-[10px] text-text-light/70 leading-relaxed font-medium">
+                    <p className="text-[11px] text-text-light/75 leading-relaxed">
                       <strong className="text-white block mb-1">원인과 즉각적인 해결책:</strong>
                       1. <strong className="text-red-300">브라우저 내장 엔진의 한계:</strong> 웹 표준 재생기(Web Speech API)는 음높이(Pitch)나 속도를 기본값(<span className="text-white">1.0x</span>) 미만으로 크게 낮출 경우, 고성능 AI 보정 필터가 없어 음역대가 지직거리거나 갈라지는 기계음 현상이 자연스럽게 발생합니다.
                       <br />
@@ -2763,35 +3312,35 @@ export default function FeatureDetail({ featureId, title, description, suggestio
               initial={{ opacity: 0, y: 15 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.1 }}
-              className="mb-10 p-8 border border-border-dark bg-white/[0.01] rounded-none flex flex-col gap-8"
+              className="mb-10 p-8 border border-[#1D2B46] bg-[#0B1426] rounded-2xl flex flex-col gap-8"
             >
               <div>
                 <div className="flex items-center gap-2 mb-2">
-                  <div className="w-2 h-2 bg-neon rounded-full animate-ping" />
-                  <span className="text-[10px] font-black tracking-widest uppercase text-neon font-bold">ANY1 AI CUSTOM VOICE CLONE & TRANSFORM STUDIO</span>
+                  <div className="w-2 h-2 bg-neon rounded-full" />
+                  <span className="text-[11px] font-bold tracking-wider uppercase text-neon">ANY1 AI CUSTOM VOICE CLONE & TRANSFORM STUDIO</span>
                 </div>
-                <h3 className="text-xl font-black italic uppercase tracking-tight text-white mb-2">커스텀 보이스 복제 및 오디오 변환 스튜디오</h3>
-                <p className="text-xs text-text-light/40 leading-relaxed max-w-4xl font-medium">
+                <h3 className="text-xl font-bold tracking-tight text-white mb-2">커스텀 보이스 복제 및 오디오 변환 스튜디오</h3>
+                <p className="text-xs text-text-light/60 leading-relaxed max-w-4xl">
                   일레븐렙스(ElevenLabs) 같은 유료 외부 사이트에 갈 필요 없이, 본 어플리케이션 내에서 마이크로 자신의 목소리를 직접 녹음하여 AI 힐링 보이스로 복제·학습하거나, 소리가 좋은 외부 동영상/오디오 파일을 올려 실시간으로 음성을 추출하고 따뜻한 공간감 필터를 입혀 감상할 수 있습니다.
                 </p>
               </div>
 
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-8">
                 {/* Section A: Record & Clone My Voice */}
-                <div className="p-6 border border-white/5 bg-black/40 rounded-xl space-y-6">
+                <div className="p-6 border border-[#1D2B46] bg-[#070D19] rounded-2xl space-y-6">
                   <div className="flex justify-between items-center">
-                    <span className="text-[10px] font-black uppercase tracking-wider text-neon font-bold">1. 내 목소리 마이크 녹음 및 실시간 복제 학습</span>
-                    <span className={`px-2 py-0.5 text-[8px] font-black uppercase tracking-wider rounded ${
-                      isRecording ? 'bg-red-500 text-white animate-pulse' : 'bg-white/10 text-text-light/40'
+                    <span className="text-[11px] font-bold text-neon">1. 내 목소리 마이크 녹음 및 실시간 복제 학습</span>
+                    <span className={`px-2.5 py-0.5 text-[9px] font-bold uppercase tracking-wider rounded-md ${
+                      isRecording ? 'bg-red-500 text-white' : 'bg-[#0B1426] border border-[#1D2B46] text-text-light/60'
                     }`}>
                       {isRecording ? 'Recording Live...' : 'Mic Ready'}
                     </span>
                   </div>
 
                   {/* Calibration text card */}
-                  <div className="p-4 bg-white/5 border border-white/5 rounded space-y-2">
-                    <span className="text-[9px] font-black tracking-widest uppercase text-text-light/40 block font-bold">🎤 목소리 분석용 교정 대본 (읽어보세요)</span>
-                    <p className="text-xs text-neon italic leading-relaxed font-semibold">
+                  <div className="p-4 bg-[#0B1426] border border-[#1D2B46] rounded-xl space-y-2">
+                    <span className="text-[10px] font-bold text-text-light/55 block">목소리 분석용 교정 대본 (읽어보세요)</span>
+                    <p className="text-xs text-neon leading-relaxed font-semibold">
                       &quot;숨 가쁜 하루의 끝에서, 우리는 잠시 멈춰 서서, 고요함을 찾습니다. 자연의 품 안에서 발견하는 따뜻한 치유의 시간입니다.&quot;
                     </p>
                   </div>
@@ -2802,16 +3351,16 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                       <button
                         type="button"
                         onClick={handleStartRecording}
-                        className="flex-1 py-3 bg-red-500/20 hover:bg-red-500/30 text-red-200 border border-red-500/40 font-black uppercase tracking-widest text-[10px] transition-all flex items-center justify-center gap-2"
+                        className="flex-1 py-3 rounded-xl bg-red-500/15 hover:bg-red-500/25 text-red-200 border border-red-500/40 font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
                       >
-                        <Mic2 size={12} className="text-red-400" />
+                        <Mic2 size={13} className="text-red-400" />
                         마이크 녹음 시작
                       </button>
                     ) : (
                       <button
                         type="button"
                         onClick={handleStopRecording}
-                        className="flex-1 py-3 bg-red-600 text-white font-black uppercase tracking-widest text-[10px] transition-all flex items-center justify-center gap-2 animate-pulse"
+                        className="flex-1 py-3 rounded-xl bg-red-600 text-white font-bold text-xs transition-all flex items-center justify-center gap-2 cursor-pointer"
                       >
                         <Square size={10} fill="currentColor" />
                         녹음 완료 및 분석
@@ -2822,10 +3371,10 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                       <button
                         type="button"
                         onClick={() => playFilteredAudio(recordedURL)}
-                        className={`px-4 py-3 border font-black uppercase tracking-widest text-[10px] transition-all flex items-center gap-2 ${
+                        className={`px-4 py-3 rounded-xl border font-bold text-xs transition-all flex items-center gap-2 cursor-pointer ${
                           isPlayingFilteredAudio && activeFilter === 'none'
                             ? 'bg-neon text-bg-dark border-neon'
-                            : 'border-white/10 text-text-light/80 hover:border-neon'
+                            : 'border-[#1D2B46] bg-[#0B1426] text-text-light/80 hover:border-neon/60'
                         }`}
                       >
                         {isPlayingFilteredAudio ? <Square size={10} /> : <Play size={10} />}
@@ -2836,50 +3385,50 @@ export default function FeatureDetail({ featureId, title, description, suggestio
 
                   {/* Voice training station */}
                   {recordedURL && (
-                    <div className="p-4 border border-neon/10 bg-neon/5 rounded space-y-4">
+                    <div className="p-4 border border-neon/25 bg-neon/5 rounded-xl space-y-4">
                       <div className="flex justify-between items-center">
-                        <span className="text-[9px] font-black uppercase tracking-widest text-neon font-bold">AI Voice Model Generation (목소리 복제 신경망 학습)</span>
-                        <span className="text-[10px] font-bold text-white">{clonedVoiceName}</span>
+                        <span className="text-[10px] font-bold text-neon">AI Voice Model Generation (목소리 복제 신경망 학습)</span>
+                        <span className="text-[11px] font-bold text-white">{clonedVoiceName}</span>
                       </div>
 
                       {isTrainingClone ? (
                         <div className="space-y-2">
-                          <div className="h-1.5 w-full bg-white/10 rounded-full overflow-hidden">
+                          <div className="h-1.5 w-full bg-[#0B1426] rounded-full overflow-hidden">
                             <div 
                               className="h-full bg-neon transition-all duration-150" 
                               style={{ width: `${trainingProgress}%` }}
                             />
                           </div>
-                          <div className="flex justify-between text-[8px] font-bold text-text-light/50">
+                          <div className="flex justify-between text-[9px] font-bold text-text-light/55">
                             <span>
                               {trainingProgress < 30 && '주파수 음향 구조 매핑 중...'}
                               {trainingProgress >= 30 && trainingProgress < 60 && '공명 포먼트 및 배음 모델링...'}
                               {trainingProgress >= 60 && trainingProgress < 90 && '중저음 대역 극대화 필터 훈련...'}
                               {trainingProgress >= 90 && '힐링 보이스 가중치 결합 중...'}
                             </span>
-                            <span className="text-neon">{trainingProgress}%</span>
+                            <span className="text-neon tabular-nums">{trainingProgress}%</span>
                           </div>
                         </div>
                       ) : (
                         <div className="space-y-3">
                           <div className="space-y-1">
-                            <label className="text-[8px] font-black uppercase tracking-widest text-text-light/40 block">
+                            <label className="text-[10px] font-bold text-text-light/55 block">
                               복제 성우 이름/프로필 명칭 설정 (Trained Profile Name)
                             </label>
                             <input 
                               type="text" 
                               value={newProfileName}
                               onChange={(e) => setNewProfileName(e.target.value)}
-                              className="w-full bg-bg-dark border border-white/10 p-2 text-[10px] font-bold text-text-light focus:border-neon outline-none"
+                              className="w-full bg-[#0B1426] border border-[#1D2B46] rounded-xl p-2.5 text-xs font-bold text-text-light focus:border-neon outline-none"
                               placeholder="예: 영희의 나른한 보이스, 엄마 목소리 v1"
                             />
                           </div>
                           <button
                             type="button"
                             onClick={() => handleTrainVoiceModel('mic')}
-                            className="w-full py-2.5 bg-neon text-bg-dark font-black uppercase tracking-wider text-[9px] hover:bg-white transition-all flex items-center justify-center gap-1.5 shadow-[0_0_15px_rgba(163,230,53,0.15)]"
+                            className="w-full py-2.5 rounded-xl bg-neon text-bg-dark font-bold text-xs hover:bg-[#f2d488] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                           >
-                            <Sparkles size={11} />
+                            <Sparkles size={12} />
                             내 목소리로 AI 복제 모델 생성 및 영구 보관하기
                           </button>
                         </div>
@@ -2887,34 +3436,34 @@ export default function FeatureDetail({ featureId, title, description, suggestio
 
                       {/* Filtered listening once trained */}
                       {isCloned && (
-                        <div className="pt-3 border-t border-neon/10 space-y-3">
+                        <div className="pt-3 border-t border-neon/15 space-y-3">
                           {/* Jump to synthesis button */}
-                          <div className="p-3 bg-neon/10 border border-neon/20 rounded space-y-2">
-                            <p className="text-[10px] text-text-light/90 leading-relaxed font-semibold">
+                          <div className="p-3 bg-neon/10 border border-neon/25 rounded-xl space-y-2">
+                            <p className="text-[11px] text-text-light/90 leading-relaxed font-semibold">
                               내 목소리 학습 성공! 이제 아래 버튼을 클릭하여 원하는 아무 문장이나 복제된 목소리로 낭독시켜 볼 수 있습니다.
                             </p>
                             <button
                               type="button"
                               onClick={handleUseClonedVoiceForTTS}
-                              className="w-full py-2 bg-neon text-bg-dark font-black uppercase tracking-wider text-[9px] hover:bg-white transition-all flex items-center justify-center gap-1 shadow-[0_0_10px_rgba(163,230,53,0.15)] animate-pulse"
+                              className="w-full py-2.5 rounded-xl bg-neon text-bg-dark font-bold text-xs hover:bg-[#f2d488] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                             >
-                              <Sparkles size={11} />
+                              <Sparkles size={12} />
                               복제 목소리로 원하는 문장 낭독시켜 보기 (바로가기 ⚡)
                             </button>
                           </div>
 
                           <div className="flex items-center justify-between">
-                            <span className="text-[9px] font-black uppercase tracking-widest text-white/60 block font-bold">🎉 복제 완료! 힐링 음향 필터 적용 청취</span>
+                            <span className="text-[10px] font-bold text-white/75 block">복제 완료 · 힐링 음향 필터 적용 청취</span>
                             <div className="flex gap-2">
                               {['healing', 'meditation', 'radio'].map((f) => (
                                 <button
                                   key={f}
                                   type="button"
                                   onClick={() => setActiveFilter(f as any)}
-                                  className={`px-2 py-0.5 text-[8px] font-black uppercase tracking-tight border ${
+                                  className={`px-2.5 py-1 rounded-lg text-[10px] font-bold border ${
                                     activeFilter === f 
                                       ? 'border-neon text-neon bg-neon/10' 
-                                      : 'border-white/5 text-text-light/40 hover:text-white'
+                                      : 'border-[#1D2B46] text-text-light/55 hover:text-white'
                                   }`}
                                 >
                                   {f === 'healing' && '힐링 다큐'}
@@ -2926,9 +3475,9 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                           </div>
 
                           {/* Echo / Howling Control Toggle */}
-                          <div className="flex items-center justify-between p-2.5 bg-black/40 border border-white/5 rounded-lg">
-                            <span className="text-[9px] font-bold text-text-light/70 flex items-center gap-1.5">
-                              🔇 메아리(하울링) 제거 및 깨끗한 원음 필터
+                          <div className="flex items-center justify-between p-2.5 bg-[#0B1426] border border-[#1D2B46] rounded-xl">
+                            <span className="text-[10px] font-bold text-text-light/75 flex items-center gap-1.5">
+                              메아리(하울링) 제거 및 깨끗한 원음 필터
                             </span>
                             <label className="relative inline-flex items-center cursor-pointer">
                               <input 
@@ -2938,7 +3487,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                                 className="sr-only peer"
                               />
                               <div className="w-8 h-4.5 bg-white/10 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3.5 after:w-3.5 after:transition-all peer-checked:bg-neon"></div>
-                              <span className="ml-2 text-[8px] font-black tracking-wider text-neon">
+                              <span className="ml-2 text-[9px] font-bold text-neon">
                                 {!isEchoEnabled ? '제거 완료(추천)' : '메아리 적용'}
                               </span>
                             </label>
@@ -2947,7 +3496,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                           <button
                             type="button"
                             onClick={() => playFilteredAudio(recordedURL!)}
-                            className="w-full py-2.5 bg-white text-bg-dark font-black uppercase tracking-widest text-[9px] hover:bg-neon transition-all flex items-center justify-center gap-2"
+                            className="w-full py-2.5 rounded-xl bg-neon text-bg-dark font-bold text-xs hover:bg-[#f2d488] transition-all flex items-center justify-center gap-2 cursor-pointer"
                           >
                             {isPlayingFilteredAudio ? (
                               <>
@@ -2956,7 +3505,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                               </>
                             ) : (
                               <>
-                                <Volume2 size={11} />
+                                <Volume2 size={12} />
                                 AI 복제 힐링 음색으로 재생하기 (실시간 오디오 필터링)
                               </>
                             )}
@@ -2968,7 +3517,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                 </div>
 
                 {/* Section B: Upload Audio/Video & Extract Voice */}
-                <div className="p-6 border border-white/5 bg-black/40 rounded-xl space-y-6 flex flex-col justify-between">
+                <div className="p-6 border border-[#1D2B46] bg-[#070D19] rounded-2xl space-y-6 flex flex-col justify-between">
                   <div className="space-y-4">
                     <div className="flex justify-between items-center">
                       <span className="text-[10px] font-black uppercase tracking-wider text-neon font-bold">2. 외부 동영상 및 오디오 파일 보이스 가공 및 AI 복제</span>
@@ -3067,26 +3616,26 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                             <button
                               type="button"
                               onClick={() => handleTrainVoiceModel('upload')}
-                              className="w-full py-3 bg-neon text-bg-dark font-black uppercase tracking-wider text-[10px] hover:bg-white transition-all flex items-center justify-center gap-1.5 shadow-[0_0_15px_rgba(163,230,53,0.15)]"
+                              className="w-full py-3 rounded-xl bg-neon text-bg-dark font-bold text-xs hover:bg-[#f2d488] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                             >
-                              <Sparkles size={11} />
+                              <Sparkles size={12} />
                               이 파일에서 AI 힐링 목소리 모델 추출 및 영구 저장하기 (클릭!)
                             </button>
                           </div>
                         ) : (
                           <div className="space-y-3 text-xs">
-                            <p className="text-neon font-bold text-[10px] flex items-center gap-1">
-                              <span>✨ AI 힐링 목소리 복제 완료!</span>
+                            <p className="text-neon font-bold text-[11px] flex items-center gap-1">
+                              <span>AI 힐링 목소리 복제 완료</span>
                             </p>
-                            <p className="text-[10px] text-text-light/80 leading-relaxed font-medium font-semibold">
+                            <p className="text-[11px] text-text-light/85 leading-relaxed">
                               성공적으로 목소리를 학습하였습니다! 아래 버튼을 누르면 <span className="text-white font-bold">&quot;✨ {clonedVoiceName}&quot;</span> 성우가 자동으로 선택되며, 대본 입력기 및 낭독 공간으로 바로 이동합니다.
                             </p>
                             <button
                               type="button"
                               onClick={handleUseClonedVoiceForTTS}
-                              className="w-full py-2.5 bg-neon text-bg-dark font-black uppercase tracking-wider text-[10px] hover:bg-white transition-all flex items-center justify-center gap-1.5 shadow-[0_0_15px_rgba(163,230,53,0.15)] animate-pulse"
+                              className="w-full py-2.5 rounded-xl bg-neon text-bg-dark font-bold text-xs hover:bg-[#f2d488] transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                             >
-                              <Sparkles size={11} />
+                              <Sparkles size={12} />
                               복제된 목소리로 원하는 문장 낭독시켜 보기 (바로가기 ⚡)
                             </button>
                           </div>
@@ -3095,7 +3644,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
 
                       {/* Filter selection for uploaded file */}
                       <div className="space-y-2">
-                        <span className="text-[9px] font-black uppercase tracking-widest text-text-light/40 block font-bold">오디오 변환 필터 선택 (Filter Presets)</span>
+                        <span className="text-[10px] font-bold text-text-light/55 block">오디오 변환 필터 선택 (Filter Presets)</span>
                         <div className="grid grid-cols-3 gap-2">
                           {[
                             { id: 'healing', name: '힐링 다큐', desc: '중저음 배음 부스트' },
@@ -3111,23 +3660,23 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                                   stopFilteredAudio();
                                 }
                               }}
-                              className={`p-2.5 text-left border transition-all flex flex-col justify-between h-[56px] ${
+                              className={`p-2.5 rounded-xl text-left border transition-all flex flex-col justify-between h-[56px] cursor-pointer ${
                                 activeFilter === f.id 
                                   ? 'border-neon bg-neon/10 text-neon' 
-                                  : 'border-white/5 bg-white/[0.02] text-text-light/60 hover:border-white/20'
+                                  : 'border-[#1D2B46] bg-[#0B1426] text-text-light/65 hover:border-neon/40'
                               }`}
                             >
-                              <span className="text-[9px] font-bold block">{f.name}</span>
-                              <span className="text-[7px] text-text-light/40 block leading-none">{f.desc}</span>
+                              <span className="text-[10px] font-bold block">{f.name}</span>
+                              <span className="text-[8px] text-text-light/45 block leading-none">{f.desc}</span>
                             </button>
                           ))}
                         </div>
                       </div>
 
                       {/* Echo / Howling Control Toggle */}
-                      <div className="flex items-center justify-between p-2.5 bg-black/40 border border-white/5 rounded-lg">
-                        <span className="text-[9px] font-bold text-text-light/70 flex items-center gap-1.5">
-                          🔇 메아리(하울링) 제거 및 깨끗한 원음 필터
+                      <div className="flex items-center justify-between p-2.5 bg-[#0B1426] border border-[#1D2B46] rounded-xl">
+                        <span className="text-[10px] font-bold text-text-light/75 flex items-center gap-1.5">
+                          메아리(하울링) 제거 및 깨끗한 원음 필터
                         </span>
                         <label className="relative inline-flex items-center cursor-pointer">
                           <input 
@@ -3137,7 +3686,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                             className="sr-only peer"
                           />
                           <div className="w-8 h-4.5 bg-white/10 peer-focus:outline-none rounded-full peer peer-checked:after:translate-x-full peer-checked:after:border-white after:content-[''] after:absolute after:top-[2px] after:left-[2px] after:bg-white after:border-gray-300 after:border after:rounded-full after:h-3.5 after:w-3.5 after:transition-all peer-checked:bg-neon"></div>
-                          <span className="ml-2 text-[8px] font-black tracking-wider text-neon">
+                          <span className="ml-2 text-[9px] font-bold text-neon">
                             {!isEchoEnabled ? '제거 완료(추천)' : '메아리 적용'}
                           </span>
                         </label>
@@ -3147,7 +3696,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                       <button
                         type="button"
                         onClick={() => playFilteredAudio(uploadedAudioURL)}
-                        className="w-full py-3.5 bg-white text-bg-dark font-black uppercase tracking-[0.2em] text-[10px] hover:bg-neon transition-all flex items-center justify-center gap-2"
+                        className="w-full py-3.5 rounded-xl bg-neon text-bg-dark font-bold text-xs hover:bg-[#f2d488] transition-all flex items-center justify-center gap-2 cursor-pointer"
                       >
                         {isPlayingFilteredAudio ? (
                           <>
@@ -3173,22 +3722,22 @@ export default function FeatureDetail({ featureId, title, description, suggestio
               initial={{ opacity: 0, y: 15 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.15 }}
-              className={`mb-10 p-8 border ${
-                isCloned ? 'border-neon bg-neon/5 shadow-[0_0_25px_rgba(163,230,53,0.1)]' : 'border-border-dark bg-white/[0.01]'
-              } transition-all duration-500`}
+              className={`mb-10 p-8 border rounded-2xl ${
+                isCloned ? 'border-neon/60 bg-[#0B1426]' : 'border-[#1D2B46] bg-[#0B1426]'
+              } transition-all duration-300`}
             >
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 mb-6">
                 <div>
                   <div className="flex items-center gap-2 mb-1.5">
-                    <div className={`w-2.5 h-2.5 rounded-full ${isCloned ? 'bg-neon animate-pulse' : 'bg-white/20'}`} />
-                    <span className="text-[10px] font-black tracking-widest uppercase text-neon font-bold">
-                      {isCloned ? '✨ PREMIUM AI CLONED VOICE TEXT-TO-SPEECH' : '🔒 AI CLONED VOICE TTS ENGINE [LOCKED]'}
+                    <div className={`w-2 h-2 rounded-full ${isCloned ? 'bg-emerald-400' : 'bg-white/25'}`} />
+                    <span className="text-[11px] font-bold tracking-wider uppercase text-neon">
+                      {isCloned ? 'PREMIUM AI CLONED VOICE TEXT-TO-SPEECH' : 'AI CLONED VOICE TTS ENGINE'}
                     </span>
                   </div>
-                  <h3 className="text-xl font-black italic uppercase tracking-tight text-white">
+                  <h3 className="text-xl font-bold tracking-tight text-white">
                     AI 복제 성우 전용 한글 낭독기 (Custom Voice TTS Card)
                   </h3>
-                  <p className="text-xs text-text-light/40 leading-relaxed font-medium mt-1">
+                  <p className="text-xs text-text-light/60 leading-relaxed mt-1">
                     자신의 목소리로 학습된 특수 AI 성우 모델을 사용하여 임의의 한글 텍스트를 아늑하고 깊은 울림의 낭독으로 들어볼 수 있는 고유 플레이어 카드입니다.
                   </p>
                 </div>
@@ -3196,22 +3745,22 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                   <button
                     type="button"
                     onClick={handleUseClonedVoiceForTTS}
-                    className="px-3.5 py-1.5 bg-neon text-bg-dark text-[9px] font-black tracking-wider uppercase self-start md:self-center hover:bg-white transition-all flex items-center gap-1 cursor-pointer shadow-[0_0_15px_rgba(163,230,53,0.25)]"
+                    className="px-4 py-2 rounded-xl bg-neon text-bg-dark text-[11px] font-bold self-start md:self-center hover:bg-[#f2d488] transition-all flex items-center gap-1.5 cursor-pointer"
                     title="클릭 시 아래 낭독기 대본 입력창으로 화면을 스크롤하고 집중 연동합니다."
                   >
-                    🟢 복제 보이스 연동 완료 (낭독기 이동 ⚡)
+                    복제 보이스 연동 완료 (낭독기 이동 ⚡)
                   </button>
                 )}
               </div>
 
               {!isCloned ? (
-                <div className="p-8 border border-white/5 bg-black/40 text-center rounded-xl space-y-4">
-                  <div className="w-12 h-12 rounded-full bg-white/5 flex items-center justify-center mx-auto text-text-light/40">
+                <div className="p-8 border border-[#1D2B46] bg-[#070D19] text-center rounded-2xl space-y-4">
+                  <div className="w-12 h-12 rounded-full bg-[#0B1426] border border-[#1D2B46] flex items-center justify-center mx-auto text-neon">
                     <Sparkles size={20} />
                   </div>
                   <div className="space-y-1">
-                    <p className="text-xs font-black text-text-light/80">AI 복제 성우 기능이 대기 중입니다.</p>
-                    <p className="text-[11px] text-text-light/40 max-w-xl mx-auto leading-relaxed">
+                    <p className="text-sm font-bold text-white">AI 복제 성우 기능이 대기 중입니다.</p>
+                    <p className="text-xs text-text-light/60 max-w-xl mx-auto leading-relaxed">
                       위의 <strong className="text-neon">1. 내 목소리 마이크 녹음 및 실시간 복제 학습</strong> 단계를 통해 마이크 녹음 후 학습 버튼을 클릭해 주세요. 완료되면 복제된 목소리로 무엇이든 읽힐 수 있는 전용 카드 컨트롤러가 즉시 활성화됩니다!
                     </p>
                   </div>
@@ -3223,7 +3772,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                         element.scrollIntoView({ behavior: 'smooth', block: 'center' });
                       }
                     }}
-                    className="px-6 py-2.5 bg-white/10 hover:bg-neon hover:text-bg-dark border border-white/10 text-[9px] font-black uppercase tracking-widest transition-all"
+                    className="px-6 py-2.5 rounded-xl bg-[#0B1426] hover:bg-neon hover:text-bg-dark border border-[#1D2B46] hover:border-neon text-xs font-bold transition-all cursor-pointer"
                   >
                     마이크 녹음 위치로 이동하기 (바로가기 ⚡)
                   </button>
@@ -3233,58 +3782,58 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                   {/* Script Input Column */}
                   <div className="lg:col-span-7 flex flex-col gap-4">
                     <div className="space-y-2">
-                      <label className="text-[9px] font-black uppercase tracking-widest text-text-light/40 block font-bold">
+                      <label className="text-[11px] font-bold text-text-light/65 block">
                         복제 성우 전용 낭독 대본 입력기 (Custom Cloned Script)
                       </label>
                       <textarea
                         value={clonedVoiceText}
                         onChange={(e) => setClonedVoiceText(e.target.value)}
-                        className="w-full bg-bg-dark border border-neon/30 p-4 text-xs font-semibold text-text-light leading-relaxed h-[150px] focus:border-neon outline-none font-sans resize-none rounded-lg"
+                        className="w-full bg-[#070D19] border border-[#1D2B46] p-4 text-xs font-semibold text-text-light leading-relaxed h-[150px] focus:border-neon outline-none font-sans resize-none rounded-xl"
                         placeholder="복제된 목소리로 읽게 하고 싶은 한글 문장을 여기에 자유롭게 적어보세요..."
                       />
                     </div>
 
                     {/* Quality Badges */}
                     <div className="flex flex-wrap gap-2">
-                      <span className="px-2.5 py-1 bg-neon/10 border border-neon/30 rounded text-[9px] font-bold text-neon flex items-center gap-1">
-                        🛡️ 스마트 음질 갈라짐 방지 필터 가동 중
+                      <span className="px-2.5 py-1 bg-neon/10 border border-neon/30 rounded-lg text-[10px] font-bold text-neon flex items-center gap-1">
+                        스마트 음질 갈라짐 방지 필터 가동 중
                       </span>
-                      <span className="px-2.5 py-1 bg-white/5 border border-white/10 rounded text-[9px] font-bold text-text-light/60 flex items-center gap-1">
-                        🔊 136.1Hz OM 명상 음향 자동 동시출력
+                      <span className="px-2.5 py-1 bg-[#070D19] border border-[#1D2B46] rounded-lg text-[10px] font-bold text-text-light/70 flex items-center gap-1">
+                        136.1Hz OM 명상 음향 자동 동시출력
                       </span>
-                      <span className="px-2.5 py-1 bg-white/5 border border-white/10 rounded text-[9px] font-bold text-text-light/60 flex items-center gap-1">
-                        🎙️ {clonedVoiceName}
+                      <span className="px-2.5 py-1 bg-[#070D19] border border-[#1D2B46] rounded-lg text-[10px] font-bold text-text-light/70 flex items-center gap-1">
+                        {clonedVoiceName}
                       </span>
                     </div>
                   </div>
 
                   {/* Audio Playback Controls Column */}
-                  <div className="lg:col-span-5 flex flex-col justify-between p-6 bg-black/60 border border-white/5 rounded-xl">
+                  <div className="lg:col-span-5 flex flex-col justify-between p-6 bg-[#070D19] border border-[#1D2B46] rounded-2xl">
                     <div className="space-y-4">
-                      <div className="flex items-center gap-2 text-[10px] font-black text-neon uppercase tracking-widest">
-                        <Volume2 size={13} className="text-neon animate-pulse" />
+                      <div className="flex items-center gap-2 text-[11px] font-bold text-neon uppercase tracking-wider">
+                        <Volume2 size={14} className="text-neon" />
                         <span>AI CLONED VOICE PLAYER STATIONS</span>
                       </div>
-                      <p className="text-[10px] text-text-light/60 leading-relaxed font-medium">
+                      <p className="text-xs text-text-light/65 leading-relaxed">
                         녹음·학습한 내 목소리에 우아한 오디오 필터를 직접 씌워 재생하거나, 임의로 기재한 새 대본을 초고음질 스마트 TTS 엔진으로 편안히 낭독합니다.
                       </p>
                     </div>
 
-                    <div className="space-y-3 pt-6 border-t border-white/5">
+                    <div className="space-y-3 pt-6 border-t border-[#1D2B46]">
                       {/* Button 1: Original Recorded/Uploaded Voice with AI Studio filters */}
                       {(recordedURL || uploadedAudioURL) && (
                         <button
                           type="button"
                           onClick={() => playFilteredAudio(recordedURL || uploadedAudioURL || '')}
-                          className={`w-full py-3 text-[10px] font-black uppercase tracking-wider border transition-all flex items-center justify-center gap-2 ${
+                          className={`w-full py-3 rounded-xl text-xs font-bold border transition-all flex items-center justify-center gap-2 cursor-pointer ${
                             isPlayingFilteredAudio 
                               ? 'bg-red-500/20 text-red-200 border-red-500/40' 
-                              : 'bg-white/5 text-text-light hover:bg-white/15 border-white/10'
+                              : 'bg-[#0B1426] text-text-light hover:border-neon/50 border-[#1D2B46]'
                           }`}
                         >
                           {isPlayingFilteredAudio ? (
                             <>
-                              <Square size={12} fill="currentColor" className="text-red-400 animate-pulse" />
+                              <Square size={12} fill="currentColor" className="text-red-400" />
                               실제 복제 목소리 재생 중지
                             </>
                           ) : (
@@ -3300,7 +3849,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                       <button
                         type="button"
                         onClick={handlePlayClonedVoice}
-                        className="w-full py-4 bg-neon text-bg-dark font-black uppercase tracking-[0.15em] text-[10px] hover:bg-white transition-all flex items-center justify-center gap-2 shadow-[0_0_20px_rgba(163,230,53,0.3)]"
+                        className="w-full py-4 rounded-xl bg-neon text-bg-dark font-bold text-xs hover:bg-[#f2d488] transition-all flex items-center justify-center gap-2 cursor-pointer"
                       >
                         {isPlayingClonedVoice ? (
                           <>
@@ -3315,7 +3864,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                         )}
                       </button>
 
-                      <p className="text-[8px] text-text-light/30 leading-normal text-center">
+                      <p className="text-[10px] text-text-light/40 leading-normal text-center">
                         ※ 플레이백 완료 전까지 브라우저 창을 유지해 주시기 바랍니다.
                       </p>
                     </div>
@@ -3409,9 +3958,9 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                 )}
 
                 {/* Direct Command / Search bar to load */}
-                <div className="p-4 bg-black/40 border border-white/5 rounded-lg flex flex-col md:flex-row items-stretch md:items-center gap-3">
-                  <span className="text-[10px] font-black uppercase tracking-wider text-text-light/60 whitespace-nowrap flex items-center gap-1 font-bold">
-                    <Search size={11} className="text-neon" />
+                <div className="p-4 bg-[#070D19] border border-[#1D2B46] rounded-xl flex flex-col md:flex-row items-stretch md:items-center gap-3">
+                  <span className="text-[11px] font-bold text-text-light/70 whitespace-nowrap flex items-center gap-1.5">
+                    <Search size={12} className="text-neon" />
                     순번(#) 또는 이름으로 즉시 로딩:
                   </span>
                   <div className="flex-1 flex gap-2">
@@ -3421,12 +3970,12 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                       onChange={(e) => setProfileSearchQuery(e.target.value)}
                       onKeyDown={(e) => { if (e.key === 'Enter') handleSearchAndLoadProfile(); }}
                       placeholder="예: 1 또는 엄마 목소리 v1"
-                      className="flex-1 bg-bg-dark border border-white/10 px-3 py-2 text-[10px] text-text-light font-bold focus:border-neon outline-none"
+                      className="flex-1 bg-[#0B1426] border border-[#1D2B46] rounded-xl px-3 py-2 text-xs text-text-light font-bold focus:border-neon outline-none"
                     />
                     <button
                       type="button"
                       onClick={handleSearchAndLoadProfile}
-                      className="px-4 py-2 bg-neon text-bg-dark font-black uppercase tracking-wider text-[10px] hover:bg-white transition-all cursor-pointer"
+                      className="px-4 py-2 rounded-xl bg-neon text-bg-dark font-bold text-xs hover:bg-[#f2d488] transition-all cursor-pointer"
                     >
                       불러오기
                     </button>
@@ -3435,9 +3984,9 @@ export default function FeatureDetail({ featureId, title, description, suggestio
 
                 {/* Saved list table/grid */}
                 {savedProfiles.length === 0 ? (
-                  <div className="p-6 border border-white/5 text-center bg-white/[0.01]">
-                    <span className="text-[10px] text-text-light/30 block font-bold">저장된 복제 성우 프로필이 아직 없습니다.</span>
-                    <span className="text-[9px] text-text-light/20 block mt-1 font-medium">상단의 AI 학습 모델 생성을 클릭하여 첫 복제 성우를 보관함에 등록하세요.</span>
+                  <div className="p-6 border border-[#1D2B46] rounded-xl text-center bg-[#070D19]">
+                    <span className="text-xs text-text-light/50 block font-bold">저장된 복제 성우 프로필이 아직 없습니다.</span>
+                    <span className="text-[11px] text-text-light/35 block mt-1">상단의 AI 학습 모델 생성을 클릭하여 첫 복제 성우를 보관함에 등록하세요.</span>
                   </div>
                 ) : (
                   <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -3446,46 +3995,46 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                       return (
                         <div 
                           key={p.id}
-                          className={`p-4 border transition-all flex flex-col justify-between gap-3 ${
+                          className={`p-4 border rounded-2xl transition-all flex flex-col justify-between gap-3 ${
                             isActive 
                               ? 'border-neon bg-neon/10' 
-                              : 'border-white/5 bg-white/[0.02] hover:border-white/15'
+                              : 'border-[#1D2B46] bg-[#070D19] hover:border-neon/40'
                           }`}
                         >
                           <div className="space-y-1.5">
                             <div className="flex justify-between items-center">
-                              <span className="px-2 py-0.5 bg-white/10 text-white text-[8px] font-black rounded">
+                              <span className="px-2 py-0.5 bg-[#0B1426] border border-[#1D2B46] text-white text-[9px] font-bold rounded-md tabular-nums">
                                 순번 #{p.id}
                               </span>
-                              <span className="text-[8px] text-text-light/30 font-medium">
+                              <span className="text-[10px] text-text-light/45 tabular-nums">
                                 {p.createdAt}
                               </span>
                             </div>
-                            <h4 className="text-xs font-black text-white tracking-tight flex items-center gap-1.5">
-                              {isActive && <span className="w-1.5 h-1.5 rounded-full bg-neon animate-pulse" />}
+                            <h4 className="text-xs font-bold text-white tracking-tight flex items-center gap-1.5">
+                              {isActive && <span className="w-1.5 h-1.5 rounded-full bg-emerald-400" />}
                               {p.name}
                             </h4>
                             <div className="flex flex-wrap gap-1">
-                              <span className="px-1.5 py-0.5 bg-black/40 text-text-light/60 text-[8px] font-bold">
+                              <span className="px-2 py-0.5 bg-[#0B1426] border border-[#1D2B46] rounded-md text-text-light/70 text-[9px] font-bold tabular-nums">
                                 Pitch {p.pitch.toFixed(2)}x
                               </span>
-                              <span className="px-1.5 py-0.5 bg-black/40 text-text-light/60 text-[8px] font-bold">
+                              <span className="px-2 py-0.5 bg-[#0B1426] border border-[#1D2B46] rounded-md text-text-light/70 text-[9px] font-bold tabular-nums">
                                 Rate {p.rate.toFixed(2)}x
                               </span>
-                              <span className="px-1.5 py-0.5 bg-black/40 text-text-light/60 text-[8px] font-bold">
+                              <span className="px-2 py-0.5 bg-[#0B1426] border border-[#1D2B46] rounded-md text-text-light/70 text-[9px] font-bold">
                                 {p.filterType === 'healing' ? '힐링 다큐' : p.filterType === 'meditation' ? '깊은 명상' : p.filterType === 'radio' ? '레트로 라디오' : '필터 없음'}
                               </span>
                             </div>
                           </div>
 
-                          <div className="flex items-center gap-2 pt-2 border-t border-white/5">
+                          <div className="flex items-center gap-2 pt-2 border-t border-[#1D2B46]">
                             <button
                               type="button"
                               onClick={() => loadVoiceProfile(p)}
-                              className={`flex-1 py-1.5 text-[8px] font-black uppercase tracking-wider transition-all cursor-pointer ${
+                              className={`flex-1 py-1.5 rounded-lg text-[10px] font-bold transition-all cursor-pointer ${
                                 isActive 
-                                  ? 'bg-neon text-bg-dark hover:bg-white' 
-                                  : 'bg-white/10 hover:bg-neon hover:text-bg-dark text-white'
+                                  ? 'bg-neon text-bg-dark hover:bg-[#f2d488]' 
+                                  : 'bg-[#0B1426] border border-[#1D2B46] hover:bg-neon hover:text-bg-dark hover:border-neon text-white'
                               }`}
                             >
                               사용하기
@@ -3514,7 +4063,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                                   showToast('파일 저장에 실패했습니다.', 'error');
                                 }
                               }}
-                              className="px-2 py-1.5 bg-white/5 hover:bg-white/15 border border-white/10 hover:border-white/35 text-white transition-all cursor-pointer flex items-center justify-center"
+                              className="px-2.5 py-1.5 rounded-lg bg-[#0B1426] hover:border-neon/50 border border-[#1D2B46] text-white transition-all cursor-pointer flex items-center justify-center"
                             >
                               <Download size={11} />
                             </button>
@@ -3529,7 +4078,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                                   showToast('보이스 프로필이 영구 삭제되었습니다.', 'info');
                                 }
                               }}
-                              className="px-2 py-1.5 bg-red-500/10 hover:bg-red-500/30 border border-red-500/20 text-red-200 transition-all cursor-pointer flex items-center justify-center"
+                              className="px-2.5 py-1.5 rounded-lg bg-red-500/10 hover:bg-red-500/25 border border-red-500/25 text-red-200 text-[10px] font-bold transition-all cursor-pointer flex items-center justify-center"
                             >
                               삭제
                             </button>
@@ -3549,31 +4098,31 @@ export default function FeatureDetail({ featureId, title, description, suggestio
         <motion.div 
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="mb-10 p-8 border border-border-dark bg-white/5"
+          className="mb-10 p-6 sm:p-8 border border-[#1D2B46] bg-[#0B1426] rounded-2xl"
         >
           {response && showSajuInputPanel && (
-            <div className="mb-6 flex items-center justify-between gap-4 pb-4 border-b border-white/10">
-              <span className="text-xs font-black text-neon">
+            <div className="mb-6 flex items-center justify-between gap-4 pb-4 border-b border-[#1D2B46]">
+              <span className="text-xs font-bold text-neon">
                 생년월일시 다시 입력 (아래에서 수정 후 분석 버튼을 누르면 새 사주로 계산됩니다)
               </span>
               <button
                 type="button"
                 onClick={() => setShowSajuInputPanel(false)}
-                className="px-3 py-1.5 text-[11px] font-bold border border-white/20 text-text-light/70 hover:text-white hover:border-white/40 cursor-pointer"
+                className="px-3.5 py-1.5 rounded-lg text-xs font-bold bg-[#070D19] border border-[#1D2B46] text-text-light/75 hover:text-white hover:border-neon/50 cursor-pointer"
               >
                 입력창 접기
               </button>
             </div>
           )}
           {/* Input Mode Toggle */}
-          <div className="flex border border-border-dark mb-8">
+          <div className="flex bg-[#091121] border border-[#1D2B46] rounded-xl p-1 gap-1 mb-8">
             {(['date', 'direct'] as const).map((mode) => (
               <button
                 key={mode}
                 type="button"
                 onClick={() => setSajuInputMode(mode)}
-                className={`flex-1 py-3 text-xs font-black uppercase tracking-widest transition-all ${
-                  sajuInputMode === mode ? 'bg-neon text-bg-dark font-black' : 'text-text-light/40 hover:text-white'
+                className={`flex-1 py-2.5 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                  sajuInputMode === mode ? 'bg-neon text-bg-dark shadow-sm' : 'text-text-light/60 hover:text-white'
                 }`}
               >
                 {mode === 'date' ? '생년월일시 입력' : '사주명식 직접 입력'}
@@ -3672,14 +4221,14 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                           setHour(branch.time);
                           localStorage.setItem('any1_saju_hour', branch.time);
                         }}
-                        className={`p-1.5 text-center border rounded transition-all text-xs font-bold ${
+                        className={`p-2 text-center border rounded-xl transition-all text-xs font-bold cursor-pointer ${
                           isSelected 
-                            ? 'bg-neon text-bg-dark border-neon shadow-[0_0_10px_rgba(207,255,4,0.3)]' 
-                            : 'bg-black/30 border-white/5 text-text-light/60 hover:border-neon/40 hover:text-white'
+                            ? 'bg-neon text-bg-dark border-neon shadow-sm' 
+                            : 'bg-[#070D19] border-[#1D2B46] text-text-light/70 hover:border-neon/50 hover:text-white'
                         }`}
                       >
-                        <div className="font-black text-[11px]">{branch.label}</div>
-                        <div className="text-[8px] opacity-60 tracking-tighter truncate">{branch.range}</div>
+                        <div className="font-bold text-[11px]">{branch.label}</div>
+                        <div className="text-[9px] opacity-65 tracking-tight truncate tabular-nums">{branch.range}</div>
                       </button>
                     );
                   })}
@@ -3687,9 +4236,9 @@ export default function FeatureDetail({ featureId, title, description, suggestio
               </div>
 
               <div className="flex flex-wrap gap-8">
-                <div className="space-y-4">
-                  <span className="text-[10px] font-black uppercase tracking-[0.2em] text-neon block">Calendar Type</span>
-                  <div className="flex flex-wrap items-center gap-4">
+                <div className="space-y-3">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-neon block">Calendar Type</span>
+                  <div className="flex flex-wrap items-center gap-3">
                     {['solar', 'lunar'].map((type) => (
                       <button
                         key={type}
@@ -3698,8 +4247,8 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                           setCalendar(type);
                           if (type === 'solar') setIsLeapMonth(false);
                         }}
-                        className={`px-6 py-2 text-[10px] font-black uppercase tracking-widest border transition-all ${
-                          calendar === type ? 'bg-neon text-bg-dark border-neon' : 'text-text-light/40 border-border-dark hover:border-neon/50'
+                        className={`px-6 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                          calendar === type ? 'bg-neon text-bg-dark border-neon' : 'bg-[#070D19] text-text-light/60 border-[#1D2B46] hover:border-neon/50'
                         }`}
                       >
                         {type === 'solar' ? '양력' : '음력'}
@@ -3722,16 +4271,16 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                   </div>
                 </div>
 
-                <div className="space-y-4">
-                  <span className="text-[10px] font-black uppercase tracking-[0.2em] text-neon block">Gender</span>
-                  <div className="flex gap-4">
+                <div className="space-y-3">
+                  <span className="text-[11px] font-bold uppercase tracking-wider text-neon block">Gender</span>
+                  <div className="flex gap-3">
                     {['male', 'female'].map((type) => (
                       <button
                         key={type}
                         type="button"
                         onClick={() => setGender(type)}
-                        className={`px-6 py-2 text-[10px] font-black uppercase tracking-widest border transition-all ${
-                          gender === type ? 'bg-neon text-bg-dark border-neon' : 'text-text-light/40 border-border-dark hover:border-neon/50'
+                        className={`px-6 py-2.5 rounded-xl text-xs font-bold border transition-all cursor-pointer ${
+                          gender === type ? 'bg-neon text-bg-dark border-neon' : 'bg-[#070D19] text-text-light/60 border-[#1D2B46] hover:border-neon/50'
                         }`}
                       >
                         {type === 'male' ? '남성' : '여성'}
@@ -3743,13 +4292,13 @@ export default function FeatureDetail({ featureId, title, description, suggestio
             </>
           ) : (
             <div className="space-y-6">
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pb-6 border-b border-white/5">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-6 pb-6 border-b border-[#1D2B46]">
                 <div className="space-y-2">
-                  <label className="text-[10px] font-black uppercase tracking-[0.2em] text-neon block">출생 연도 (Daeun 산출용)</label>
+                  <label className="text-[11px] font-bold text-neon block">출생 연도 (Daeun 산출용)</label>
                   <select 
                     value={directBirthYear} 
                     onChange={(e) => setDirectBirthYear(e.target.value)}
-                    className="w-full bg-bg-dark border border-border-dark p-3 text-text-light font-bold text-sm focus:border-neon outline-none"
+                    className="w-full bg-[#070D19] border border-[#1D2B46] rounded-xl p-3 text-text-light font-bold text-sm focus:border-neon outline-none"
                   >
                     {Array.from({ length: 101 }, (_, i) => 2026 - i).map(y => (
                       <option key={y} value={y.toString()}>{y}년</option>
@@ -3757,15 +4306,15 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                   </select>
                 </div>
                 <div className="space-y-2">
-                  <span className="text-[10px] font-black uppercase tracking-[0.2em] text-neon block">Gender (성별)</span>
-                  <div className="flex border border-border-dark rounded-none overflow-hidden h-[46px]">
+                  <span className="text-[11px] font-bold text-neon block">Gender (성별)</span>
+                  <div className="flex bg-[#091121] border border-[#1D2B46] rounded-xl p-1 gap-1 h-[46px]">
                     {['male', 'female'].map((type) => (
                       <button
                         key={type}
                         type="button"
                         onClick={() => setGender(type)}
-                        className={`flex-1 text-[11px] font-bold transition-all ${
-                          gender === type ? 'bg-neon text-bg-dark border-neon' : 'text-text-light/40 hover:text-white'
+                        className={`flex-1 rounded-lg text-xs font-bold transition-all cursor-pointer ${
+                          gender === type ? 'bg-neon text-bg-dark' : 'text-text-light/60 hover:text-white'
                         }`}
                       >
                         {type === 'male' ? '남성' : '여성'}
@@ -3775,16 +4324,16 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                 </div>
               </div>
 
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-6">
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-5">
                 {/* 시주 */}
-                <div className="space-y-3 p-4 bg-white/[0.02] border border-white/5">
-                  <span className="text-xs font-black text-neon block border-b border-white/5 pb-1.5 text-center">시주 (Hour Pillar)</span>
+                <div className="space-y-3 p-4 bg-[#070D19] border border-[#1D2B46] rounded-2xl">
+                  <span className="text-xs font-bold text-neon block border-b border-[#1D2B46] pb-1.5 text-center">시주 (Hour Pillar)</span>
                   <div className="space-y-2">
-                    <label className="text-[9px] text-text-light/40 font-bold block">천간</label>
+                    <label className="text-[10px] text-text-light/55 font-bold block">천간</label>
                     <select
                       value={directHourStem}
                       onChange={(e) => setDirectHourStem(e.target.value)}
-                      className="w-full bg-bg-dark border border-border-dark p-2 text-text-light font-bold text-xs focus:border-neon outline-none"
+                      className="w-full bg-[#0B1426] border border-[#1D2B46] rounded-xl p-2 text-text-light font-bold text-xs focus:border-neon outline-none"
                     >
                       {['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'].map(stem => (
                         <option key={stem} value={stem}>{stem} ({
@@ -3794,11 +4343,11 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                     </select>
                   </div>
                   <div className="space-y-2">
-                    <label className="text-[9px] text-text-light/40 font-bold block">지지</label>
+                    <label className="text-[10px] text-text-light/55 font-bold block">지지</label>
                     <select
                       value={directHourBranch}
                       onChange={(e) => setDirectHourBranch(e.target.value)}
-                      className="w-full bg-bg-dark border border-border-dark p-2 text-text-light font-bold text-xs focus:border-neon outline-none"
+                      className="w-full bg-[#0B1426] border border-[#1D2B46] rounded-xl p-2 text-text-light font-bold text-xs focus:border-neon outline-none"
                     >
                       {['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'].map(branch => (
                         <option key={branch} value={branch}>{branch} ({
@@ -3810,14 +4359,14 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                 </div>
 
                 {/* 일주 */}
-                <div className="space-y-3 p-4 bg-white/[0.02] border border-white/5">
-                  <span className="text-xs font-black text-neon block border-b border-white/5 pb-1.5 text-center">일주 (Day Pillar)</span>
+                <div className="space-y-3 p-4 bg-[#070D19] border border-[#1D2B46] rounded-2xl">
+                  <span className="text-xs font-bold text-neon block border-b border-[#1D2B46] pb-1.5 text-center">일주 (Day Pillar)</span>
                   <div className="space-y-2">
-                    <label className="text-[9px] text-text-light/40 font-bold block">천간</label>
+                    <label className="text-[10px] text-text-light/55 font-bold block">천간</label>
                     <select
                       value={directDayStem}
                       onChange={(e) => setDirectDayStem(e.target.value)}
-                      className="w-full bg-bg-dark border border-border-dark p-2 text-text-light font-bold text-xs focus:border-neon outline-none"
+                      className="w-full bg-[#0B1426] border border-[#1D2B46] rounded-xl p-2 text-text-light font-bold text-xs focus:border-neon outline-none"
                     >
                       {['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'].map(stem => (
                         <option key={stem} value={stem}>{stem} ({
@@ -3827,11 +4376,11 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                     </select>
                   </div>
                   <div className="space-y-2">
-                    <label className="text-[9px] text-text-light/40 font-bold block">지지</label>
+                    <label className="text-[10px] text-text-light/55 font-bold block">지지</label>
                     <select
                       value={directDayBranch}
                       onChange={(e) => setDirectDayBranch(e.target.value)}
-                      className="w-full bg-bg-dark border border-border-dark p-2 text-text-light font-bold text-xs focus:border-neon outline-none"
+                      className="w-full bg-[#0B1426] border border-[#1D2B46] rounded-xl p-2 text-text-light font-bold text-xs focus:border-neon outline-none"
                     >
                       {['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'].map(branch => (
                         <option key={branch} value={branch}>{branch} ({
@@ -3843,14 +4392,14 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                 </div>
 
                 {/* 월주 */}
-                <div className="space-y-3 p-4 bg-white/[0.02] border border-white/5">
-                  <span className="text-xs font-black text-neon block border-b border-white/5 pb-1.5 text-center">월주 (Month Pillar)</span>
+                <div className="space-y-3 p-4 bg-[#070D19] border border-[#1D2B46] rounded-2xl">
+                  <span className="text-xs font-bold text-neon block border-b border-[#1D2B46] pb-1.5 text-center">월주 (Month Pillar)</span>
                   <div className="space-y-2">
-                    <label className="text-[9px] text-text-light/40 font-bold block">천간</label>
+                    <label className="text-[10px] text-text-light/55 font-bold block">천간</label>
                     <select
                       value={directMonthStem}
                       onChange={(e) => setDirectMonthStem(e.target.value)}
-                      className="w-full bg-bg-dark border border-border-dark p-2 text-text-light font-bold text-xs focus:border-neon outline-none"
+                      className="w-full bg-[#0B1426] border border-[#1D2B46] rounded-xl p-2 text-text-light font-bold text-xs focus:border-neon outline-none"
                     >
                       {['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'].map(stem => (
                         <option key={stem} value={stem}>{stem} ({
@@ -3860,11 +4409,11 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                     </select>
                   </div>
                   <div className="space-y-2">
-                    <label className="text-[9px] text-text-light/40 font-bold block">지지</label>
+                    <label className="text-[10px] text-text-light/55 font-bold block">지지</label>
                     <select
                       value={directMonthBranch}
                       onChange={(e) => setDirectMonthBranch(e.target.value)}
-                      className="w-full bg-bg-dark border border-border-dark p-2 text-text-light font-bold text-xs focus:border-neon outline-none"
+                      className="w-full bg-[#0B1426] border border-[#1D2B46] rounded-xl p-2 text-text-light font-bold text-xs focus:border-neon outline-none"
                     >
                       {['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'].map(branch => (
                         <option key={branch} value={branch}>{branch} ({
@@ -3876,14 +4425,14 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                 </div>
 
                 {/* 년주 */}
-                <div className="space-y-3 p-4 bg-white/[0.02] border border-white/5">
-                  <span className="text-xs font-black text-neon block border-b border-white/5 pb-1.5 text-center">년주 (Year Pillar)</span>
+                <div className="space-y-3 p-4 bg-[#070D19] border border-[#1D2B46] rounded-2xl">
+                  <span className="text-xs font-bold text-neon block border-b border-[#1D2B46] pb-1.5 text-center">년주 (Year Pillar)</span>
                   <div className="space-y-2">
-                    <label className="text-[9px] text-text-light/40 font-bold block">천간</label>
+                    <label className="text-[10px] text-text-light/55 font-bold block">천간</label>
                     <select
                       value={directYearStem}
                       onChange={(e) => setDirectYearStem(e.target.value)}
-                      className="w-full bg-bg-dark border border-border-dark p-2 text-text-light font-bold text-xs focus:border-neon outline-none"
+                      className="w-full bg-[#0B1426] border border-[#1D2B46] rounded-xl p-2 text-text-light font-bold text-xs focus:border-neon outline-none"
                     >
                       {['甲', '乙', '丙', '丁', '戊', '己', '庚', '辛', '壬', '癸'].map(stem => (
                         <option key={stem} value={stem}>{stem} ({
@@ -3893,11 +4442,11 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                     </select>
                   </div>
                   <div className="space-y-2">
-                    <label className="text-[9px] text-text-light/40 font-bold block">지지</label>
+                    <label className="text-[10px] text-text-light/55 font-bold block">지지</label>
                     <select
                       value={directYearBranch}
                       onChange={(e) => setDirectYearBranch(e.target.value)}
-                      className="w-full bg-bg-dark border border-border-dark p-2 text-text-light font-bold text-xs focus:border-neon outline-none"
+                      className="w-full bg-[#0B1426] border border-[#1D2B46] rounded-xl p-2 text-text-light font-bold text-xs focus:border-neon outline-none"
                     >
                       {['子', '丑', '寅', '卯', '辰', '巳', '午', '未', '申', '酉', '戌', '亥'].map(branch => (
                         <option key={branch} value={branch}>{branch} ({
@@ -3912,15 +4461,15 @@ export default function FeatureDetail({ featureId, title, description, suggestio
           )}
 
           {/* 철학관 1:1 고객 맞춤 상담 고민 패널 */}
-          <div className="mt-8 pt-6 border-t border-white/10 space-y-4">
+          <div className="mt-8 pt-6 border-t border-[#1D2B46] space-y-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <div className="w-2 h-2 rounded-full bg-neon animate-pulse" />
-                <span className="text-[11px] font-black uppercase tracking-wider text-neon flex items-center gap-1.5">
-                  🏛️ 철학관 고객 1:1 맞춤 상담 고민 설정 (선택 사항)
+                <div className="w-2 h-2 rounded-full bg-neon" />
+                <span className="text-xs font-bold text-neon flex items-center gap-1.5">
+                  철학관 고객 1:1 맞춤 상담 고민 설정 (선택 사항)
                 </span>
               </div>
-              <span className="text-[9px] text-text-light/40 font-medium">
+              <span className="text-[11px] text-text-light/55">
                 ※ 고민을 선택하거나 적어주시면, 만세력 풀이와 함께 실전 역학 상담가의 핀포인트 처방이 함께 제공됩니다.
               </span>
             </div>
@@ -3954,10 +4503,10 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                         localStorage.setItem('any1_saju_clientQuestion', chip.prompt);
                       }
                     }}
-                    className={`px-3 py-1.5 text-[10px] font-bold rounded-sm border transition-all cursor-pointer ${
+                    className={`px-3.5 py-1.5 text-[11px] font-bold rounded-xl border transition-all cursor-pointer ${
                       isSelected
-                        ? 'bg-neon text-bg-dark border-neon shadow-[0_0_12px_rgba(207,255,4,0.3)] font-black'
-                        : 'bg-black/50 border-white/10 text-text-light/70 hover:text-white hover:border-neon/40'
+                        ? 'bg-neon text-bg-dark border-neon'
+                        : 'bg-[#070D19] border-[#1D2B46] text-text-light/75 hover:text-white hover:border-neon/50'
                     }`}
                   >
                     {chip.label}
@@ -3976,7 +4525,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                 }}
                 placeholder="고객이 상담 시 묻는 구체적인 질문을 자유롭게 입력하세요 (예: 10월에 직장 이직을 제안받았는데 가도 될까요?, 동업으로 식당을 차리려는데 길한가요? 등)..."
                 rows={2}
-                className="w-full bg-black/60 border border-border-dark focus:border-neon/60 p-3 text-xs text-text-light placeholder-text-light/30 outline-none rounded-sm font-sans resize-none"
+                className="w-full bg-[#070D19] border border-[#1D2B46] focus:border-neon p-3.5 text-xs text-text-light placeholder-text-light/35 outline-none rounded-xl font-sans resize-none"
               />
             </div>
           </div>
@@ -3984,7 +4533,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
           <button
             onClick={() => handleSubmit()}
             disabled={loading}
-            className="w-full mt-10 py-4 bg-neon text-bg-dark font-black uppercase tracking-[0.3em] text-sm hover:bg-white transition-all disabled:opacity-20"
+            className="w-full mt-10 py-4 rounded-xl bg-neon text-bg-dark font-bold tracking-wider text-sm hover:bg-[#f2d488] transition-all disabled:opacity-20 cursor-pointer"
           >
             {loading ? 'Processing...' : 'Generate Saju Analysis'}
           </button>
@@ -3996,7 +4545,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
         <motion.div 
           initial={{ opacity: 0, y: 10 }}
           animate={{ opacity: 1, y: 0 }}
-          className="mb-10 p-8 border border-border-dark bg-white/5"
+          className="mb-10 p-6 sm:p-8 border border-[#1D2B46] bg-[#0B1426] rounded-2xl"
         >
           <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-8">
             <div className="space-y-2">
@@ -4132,7 +4681,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
           <button
             onClick={() => handleSubmit()}
             disabled={loading}
-            className="w-full mt-4 py-4 bg-neon text-bg-dark font-black uppercase tracking-[0.3em] text-sm hover:bg-white transition-all disabled:opacity-20"
+            className="w-full mt-4 py-4 rounded-xl bg-neon text-bg-dark font-bold tracking-wider text-sm hover:bg-[#f2d488] transition-all disabled:opacity-20 cursor-pointer"
           >
             {loading ? 'Processing...' : 'Generate Recommended Names'}
           </button>
@@ -4144,20 +4693,20 @@ export default function FeatureDetail({ featureId, title, description, suggestio
         <motion.div
           initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
-          className="mb-8 p-6 md:p-8 border border-border-dark bg-white/[0.01]"
+          className="mb-8 p-6 md:p-8 border border-[#1D2B46] bg-[#0B1426] rounded-2xl"
         >
-          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8 border-b border-border-dark pb-6">
+          <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 mb-8 border-b border-[#1D2B46] pb-6">
             <div>
-              <span className="text-[10px] font-black uppercase tracking-[0.3em] text-neon block mb-1">AI MASTER FENG SHUI</span>
-              <h3 className="text-lg font-black text-white italic uppercase tracking-tight">AI 풍수지리 처방 진단</h3>
+              <span className="text-[11px] font-bold uppercase tracking-wider text-neon block mb-1">AI MASTER FENG SHUI</span>
+              <h3 className="text-lg font-bold text-white tracking-tight">AI 풍수지리 처방 진단</h3>
             </div>
-            <div className="flex border border-border-dark">
+            <div className="flex bg-[#091121] border border-[#1D2B46] rounded-xl p-1 gap-1">
               {(['interior', 'compass', 'water-veins'] as const).map((type) => (
                 <button
                   key={type}
                   onClick={() => setPungsuType(type)}
-                  className={`px-4 py-2.5 text-[10px] font-black uppercase tracking-widest border-r last:border-r-0 border-border-dark transition-all ${
-                    pungsuType === type ? 'bg-neon text-bg-dark' : 'text-text-light/40 hover:text-white'
+                  className={`px-4 py-2 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                    pungsuType === type ? 'bg-neon text-bg-dark shadow-sm' : 'text-text-light/60 hover:text-white'
                   }`}
                 >
                   {type === 'interior' ? '인테리어 진단' : type === 'compass' ? '나침반 분석' : '수맥 자가진단'}
@@ -4166,21 +4715,221 @@ export default function FeatureDetail({ featureId, title, description, suggestio
             </div>
           </div>
 
-          {/* Saju Birth Info Input Block for AI Feng Shui */}
-          <div className="mb-8 p-6 bg-black/40 border border-white/5 rounded-none space-y-4">
-            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 pb-3 border-b border-white/5">
+          {/* Space Photo Capture & Upload Box for AI Feng Shui */}
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDraggingPungsuPhoto(true);
+            }}
+            onDragLeave={() => setIsDraggingPungsuPhoto(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setIsDraggingPungsuPhoto(false);
+              const droppedFile = e.dataTransfer.files?.[0];
+              if (droppedFile) {
+                void processSelectedImageFile(droppedFile);
+              }
+            }}
+            className={`mb-8 p-5 md:p-6 border-2 border-dashed rounded-2xl transition-all ${
+              isDraggingPungsuPhoto
+                ? 'border-neon bg-neon/10'
+                : selectedImage
+                  ? 'border-neon/60 bg-[#070D19]'
+                  : 'border-[#1D2B46] bg-[#070D19] hover:border-neon/50'
+            }`}
+          >
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 mb-4 pb-3 border-b border-[#1D2B46]">
               <div className="flex items-center gap-2">
-                <Sparkles size={14} className="text-neon animate-pulse" />
-                <span className="text-xs font-black uppercase tracking-wider text-white">
+                <Camera size={16} className="text-neon shrink-0" />
+                <span className="text-xs md:text-sm font-bold tracking-tight text-white">
+                  공간 사진 바로 찍기 · 찍은 사진 넣기
+                </span>
+              </div>
+              <span className="px-2.5 py-0.5 rounded-md bg-neon/10 border border-neon/30 text-neon text-[10px] font-bold">
+                {selectedImage ? '✓ 사진 첨부됨 · AI 비전 분석 준비' : '카메라 촬영 & 앨범 불러오기 지원'}
+              </span>
+            </div>
+
+            {selectedImage ? (
+              <div className="space-y-4">
+                <div className="relative w-full h-56 sm:h-64 bg-[#050A14] border border-[#1D2B46] rounded-xl overflow-hidden flex items-center justify-center">
+                  <img
+                    src={selectedImage}
+                    alt="풍수 분석할 공간 사진"
+                    className="w-full h-full object-contain"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setSelectedImage(null)}
+                    title="첨부한 사진 삭제"
+                    className="absolute top-3 right-3 p-2 bg-[#070D19]/85 hover:bg-red-500 text-white border border-[#1D2B46] rounded-full transition-colors cursor-pointer"
+                  >
+                    <X size={14} />
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="text-[11px] text-text-light/70">
+                    사진 속 가구 배치·문·창문·거울·조명·색감을 AI가 직접 보고 풍수지리로 분석합니다.
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button
+                      type="button"
+                      onClick={handlePungsuTakePhotoClick}
+                      className="px-3.5 py-2 rounded-xl bg-[#0B1426] hover:bg-neon hover:text-bg-dark border border-[#1D2B46] hover:border-neon text-[11px] font-bold text-white transition-all flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Camera size={13} />
+                      다시 찍기
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => pungsuGalleryInputRef.current?.click()}
+                      className="px-3.5 py-2 rounded-xl bg-[#0B1426] hover:bg-neon hover:text-bg-dark border border-[#1D2B46] hover:border-neon text-[11px] font-bold text-white transition-all flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <ImageIcon size={13} />
+                      다른 사진 넣기
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSelectedImage(null)}
+                      className="px-3.5 py-2 rounded-xl bg-red-500/10 hover:bg-red-500 text-red-300 hover:text-white border border-red-500/30 text-[11px] font-bold transition-all flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Trash2 size={13} />
+                      사진 빼기
+                    </button>
+                  </div>
+                </div>
+              </div>
+            ) : isCameraActive ? (
+              <div className="space-y-4">
+                <div className="relative w-full h-64 sm:h-72 bg-[#050A14] border border-neon/40 rounded-xl overflow-hidden">
+                  <video
+                    ref={videoRef}
+                    autoPlay
+                    playsInline
+                    muted
+                    className={`w-full h-full object-cover ${cameraFacingMode === 'user' ? '-scale-x-100' : ''}`}
+                  />
+                  <div className="absolute inset-4 border border-neon/35 rounded-lg pointer-events-none" />
+                  {(!isCameraReady || cameraError) && (
+                    <div className="absolute inset-0 bg-[#070D19]/90 flex flex-col items-center justify-center p-5 text-center gap-3">
+                      <p className="text-xs text-white/85 leading-relaxed max-w-xs">
+                        {cameraError || '실시간 카메라를 연결하고 있습니다...'}
+                      </p>
+                      <button
+                        type="button"
+                        onClick={() => pungsuCameraInputRef.current?.click()}
+                        className="px-4 py-2.5 rounded-xl bg-neon text-bg-dark font-bold text-xs cursor-pointer hover:bg-[#f2d488] transition-colors"
+                      >
+                        📷 기본 카메라 앱으로 찍기
+                      </button>
+                    </div>
+                  )}
+                </div>
+                <div className="flex flex-wrap items-center justify-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={capturePhoto}
+                    className="px-5 py-3 rounded-xl bg-neon hover:bg-[#f2d488] text-bg-dark font-bold text-xs flex items-center gap-2 transition-all cursor-pointer"
+                  >
+                    <Camera size={15} />
+                    지금 사진 촬영하기
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => pungsuCameraInputRef.current?.click()}
+                    className="px-4 py-3 rounded-xl bg-[#0B1426] border border-[#1D2B46] hover:border-neon/50 text-white font-bold text-xs transition-all cursor-pointer"
+                  >
+                    기본 카메라로 찍기
+                  </button>
+                  <button
+                    type="button"
+                    onClick={stopCamera}
+                    className="px-4 py-3 rounded-xl bg-[#0B1426] border border-[#1D2B46] hover:bg-red-500 text-white font-bold text-xs transition-all flex items-center gap-1.5 cursor-pointer"
+                  >
+                    <X size={14} />
+                    취소
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="space-y-4">
+                <p className="text-xs text-text-light/70 leading-relaxed">
+                  방, 침대, 거실, 현관, 책상, 사무실, 건물 외관 등 분석하고 싶은 공간을{' '}
+                  <strong className="text-white">카메라로 바로 찍거나 찍어둔 사진을 넣어주세요.</strong>{' '}
+                  글로 일일이 설명하지 않아도 AI가 사진 속 배치를 보고 바로 풍수지리 처방을 내려드립니다.
+                </p>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <button
+                    type="button"
+                    onClick={handlePungsuTakePhotoClick}
+                    className="p-4 rounded-xl border border-neon/40 bg-neon/10 hover:bg-neon hover:text-bg-dark text-neon transition-all flex items-center justify-center gap-3 group cursor-pointer"
+                  >
+                    <Camera size={20} className="shrink-0" />
+                    <div className="text-left">
+                      <div className="text-xs font-bold">지금 바로 사진 찍기</div>
+                      <div className="text-[10px] opacity-80">카메라 실행 후 즉시 공간 촬영</div>
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => pungsuGalleryInputRef.current?.click()}
+                    className="p-4 rounded-xl border border-[#1D2B46] bg-[#0B1426] hover:border-neon hover:bg-neon/10 text-white transition-all flex items-center justify-center gap-3 group cursor-pointer"
+                  >
+                    <ImageIcon size={20} className="text-neon shrink-0" />
+                    <div className="text-left">
+                      <div className="text-xs font-bold">찍은 사진 바로 넣기</div>
+                      <div className="text-[10px] text-text-light/60">앨범 · 갤러리 · 파일에서 선택</div>
+                    </div>
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-1.5 pt-1 text-[10px] text-text-light/55">
+                  <span className="font-bold text-text-light/75">추천 촬영 예시:</span>
+                  {['침대·안방 전경', '거실 소파·창문', '현관·거울·신발장', '책상·사무실 배치', '건물·매장 입구'].map((tag) => (
+                    <span key={tag} className="px-2.5 py-0.5 rounded-md bg-[#0B1426] border border-[#1D2B46]">
+                      {tag}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+
+            <input
+              ref={pungsuCameraInputRef}
+              type="file"
+              accept="image/*"
+              capture="environment"
+              onChange={handleImageUpload}
+              className="hidden"
+            />
+            <input
+              ref={pungsuGalleryInputRef}
+              type="file"
+              accept="image/*"
+              onChange={handleImageUpload}
+              className="hidden"
+            />
+            <canvas ref={canvasRef} className="hidden" />
+          </div>
+
+          {/* Saju Birth Info Input Block for AI Feng Shui */}
+          <div className="mb-8 p-6 bg-[#070D19] border border-[#1D2B46] rounded-2xl space-y-4">
+            <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2 pb-3 border-b border-[#1D2B46]">
+              <div className="flex items-center gap-2">
+                <Sparkles size={14} className="text-neon" />
+                <span className="text-xs font-bold text-white">
                   분석 대상자 사주 정보 (정밀 만세력 자동 연계)
                 </span>
               </div>
               {sessionStorage.getItem('any1_saju_data') ? (
-                <span className="px-2 py-0.5 bg-neon/10 border border-neon/30 text-neon text-[9px] font-black tracking-widest rounded-sm uppercase">
+                <span className="px-2.5 py-0.5 bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 text-[10px] font-bold rounded-md">
                   정밀 만세력 연동됨
                 </span>
               ) : (
-                <span className="text-[9px] text-text-light/40 font-bold">
+                <span className="text-[10px] text-text-light/45 font-bold">
                   * 정밀 만세력 분석 후 오시면 자동 연동되어 100% 일치합니다.
                 </span>
               )}
@@ -4194,18 +4943,18 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                   const parsed = JSON.parse(storedSaju);
                   if (parsed && Array.isArray(parsed.pillars)) {
                     return (
-                      <div className="p-3 bg-white/[0.02] border border-white/10 rounded-sm flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                      <div className="p-3 bg-[#0B1426] border border-[#1D2B46] rounded-xl flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                         <div className="flex flex-wrap items-center gap-3">
-                          <span className="text-[10px] font-black text-text-light/50">현재 연동된 명식:</span>
-                          <div className="flex gap-2">
+                          <span className="text-[11px] font-bold text-text-light/60">현재 연동된 명식:</span>
+                          <div className="flex gap-2 flex-wrap">
                             {parsed.pillars.map((p: any, i: number) => (
-                              <span key={i} className="px-2 py-0.5 bg-black/40 border border-white/5 text-[10px] font-bold text-neon rounded-sm">
+                              <span key={i} className="px-2.5 py-0.5 bg-[#070D19] border border-[#1D2B46] text-[10px] font-bold text-neon rounded-md">
                                 {p.label || p.pillar}: {p.heavenlyStem}{p.earthlyBranch}
                               </span>
                             ))}
                           </div>
                         </div>
-                        <span className="text-[9px] text-neon/70 font-bold">
+                        <span className="text-[10px] text-neon/80 font-bold">
                           * 이 사주 명조가 풍수지리 처방에 100% 일치 연동되어 적용됩니다.
                         </span>
                       </div>
@@ -4273,15 +5022,15 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                 </select>
               </div>
               <div>
-                <label className="text-[9px] font-black uppercase text-text-light/50 tracking-wider block mb-1.5">달력 구분</label>
-                <div className="flex border border-border-dark rounded-none overflow-hidden h-[34px]">
+                <label className="text-[10px] font-bold text-text-light/60 block mb-1.5">달력 구분</label>
+                <div className="flex bg-[#091121] border border-[#1D2B46] rounded-xl p-0.5 gap-0.5 h-[36px]">
                   {['solar', 'lunar'].map((type) => (
                     <button
                       key={type}
                       type="button"
                       onClick={() => setCalendar(type)}
-                      className={`flex-1 text-[10px] font-bold transition-all ${
-                        calendar === type ? 'bg-neon/20 text-neon' : 'text-text-light/40 hover:text-white'
+                      className={`flex-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                        calendar === type ? 'bg-neon text-bg-dark' : 'text-text-light/55 hover:text-white'
                       }`}
                     >
                       {type === 'solar' ? '양력' : '음력'}
@@ -4290,15 +5039,15 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                 </div>
               </div>
               <div>
-                <label className="text-[9px] font-black uppercase text-text-light/50 tracking-wider block mb-1.5">성별 구분</label>
-                <div className="flex border border-border-dark rounded-none overflow-hidden h-[34px]">
+                <label className="text-[10px] font-bold text-text-light/60 block mb-1.5">성별 구분</label>
+                <div className="flex bg-[#091121] border border-[#1D2B46] rounded-xl p-0.5 gap-0.5 h-[36px]">
                   {['male', 'female'].map((type) => (
                     <button
                       key={type}
                       type="button"
                       onClick={() => setGender(type)}
-                      className={`flex-1 text-[10px] font-bold transition-all ${
-                        gender === type ? 'bg-neon/20 text-neon' : 'text-text-light/40 hover:text-white'
+                      className={`flex-1 rounded-lg text-[11px] font-bold transition-all cursor-pointer ${
+                        gender === type ? 'bg-neon text-bg-dark' : 'text-text-light/55 hover:text-white'
                       }`}
                     >
                       {type === 'male' ? '남성' : '여성'}
@@ -4404,13 +5153,13 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                         next[idx] = !next[idx];
                         setPungsuWaterChecks(next);
                       }}
-                      className={`p-4 border text-left flex items-start gap-3 transition-all ${
+                      className={`p-4 rounded-xl border text-left flex items-start gap-3 transition-all cursor-pointer ${
                         pungsuWaterChecks[idx] 
                           ? 'bg-neon/10 text-neon border-neon' 
-                          : 'bg-black/20 text-text-light/50 border-border-dark hover:border-white/10'
+                          : 'bg-[#070D19] text-text-light/65 border-[#1D2B46] hover:border-neon/40'
                       }`}
                     >
-                      <div className={`w-4.5 h-4.5 border shrink-0 mt-0.5 flex items-center justify-center ${pungsuWaterChecks[idx] ? 'border-neon bg-neon text-bg-dark' : 'border-border-dark'}`}>
+                      <div className={`w-4.5 h-4.5 rounded-md border shrink-0 mt-0.5 flex items-center justify-center ${pungsuWaterChecks[idx] ? 'border-neon bg-neon text-bg-dark' : 'border-[#1D2B46]'}`}>
                         {pungsuWaterChecks[idx] && <Check size={12} strokeWidth={3} />}
                       </div>
                       <span className="text-xs font-medium leading-relaxed">{symptom}</span>
@@ -4422,8 +5171,8 @@ export default function FeatureDetail({ featureId, title, description, suggestio
           </AnimatePresence>
 
           <button
+            type="button"
             onClick={async () => {
-              setLoading(true);
               const currentKey = `${year}-${month}-${day}-${hour}-${calendar}-${gender}`;
               const storedKey = sessionStorage.getItem('any1_saju_key');
               
@@ -4441,51 +5190,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                 }
               }
 
-              // If saju is not synced, run the saju calculation API first to get precise pillars!
-              if (!latestSajuData) {
-                setResponse('사용자님의 생년월일시에 따른 정밀 만세력 사주 명조를 먼저 연산하고 있습니다. 잠시만 기다려 주세요...');
-                try {
-                  const timeDisplay = hour === 'unknown' ? '시간모름' : (hour.includes(':') ? `${hour.split(':')[0]}시 ${hour.split(':')[1]}분` : `${hour}시`);
-                  const sPrompt = `${year}년 ${month}월 ${day}일 ${timeDisplay}생, ${calendar === 'solar' ? '양력' : '음력'}, ${gender === 'male' ? '남성' : '여성'}의 사주를 분석해주세요.`;
-                  const sRes = await fetch('/api/ai/chat', {
-                    method: 'POST',
-                    headers: {
-                      'Content-Type': 'application/json',
-                      ...getMembershipHeaders()
-                    },
-                    body: JSON.stringify({ 
-                      prompt: sPrompt, 
-                      feature: 'AI 정밀 만세력',
-                      customApiKey: customApiKey
-                    }),
-                  });
-                  if (sRes.status === 402) {
-                    notifyTrialUpdated({ freeRemaining: 0 });
-                    openUpgradeCheckout('exhausted', 'AI 풍수지리');
-                    return;
-                  }
-                  if (sRes.ok) {
-                    const sData = await sRes.json();
-                    if (sData._trial) {
-                      notifyTrialUpdated(sData._trial);
-                    }
-                    const sRawText = sData.text || '';
-                    const jsonMatch = sRawText.match(/```json\s*([\s\S]*?)\s*```/);
-                    if (jsonMatch) {
-                      const parsed = JSON.parse(jsonMatch[1]);
-                      if (parsed.sajuChart) {
-                        latestSajuData = parsed.sajuChart;
-                        sessionStorage.setItem('any1_saju_data', JSON.stringify(parsed.sajuChart));
-                        sessionStorage.setItem('any1_saju_key', currentKey);
-                      }
-                    }
-                  }
-                } catch (err) {
-                  console.error("Failed to pre-calculate Saju for Feng Shui", err);
-                }
-              }
-
-              // Format sajuInfoStr
+              // Format sajuInfoStr if already synced
               if (latestSajuData && Array.isArray(latestSajuData.pillars)) {
                 sajuInfoStr = `\n[사용자 정밀 만세력 사주 명조 정보 (반드시 일치시킬 것)]:\n` + 
                   latestSajuData.pillars.map((p: any) => `- ${p.label || p.pillar || '기둥'}: ${p.heavenlyStem}${p.earthlyBranch} (${p.heavenlyStemTenGod}/${p.earthlyBranchTenGod})`).join('\n');
@@ -4493,6 +5198,9 @@ export default function FeatureDetail({ featureId, title, description, suggestio
 
               const timeDisplay = hour === 'unknown' ? '시간모름' : (hour.includes(':') ? `${hour.split(':')[0]}시 ${hour.split(':')[1]}분` : `${hour}시`);
               const birthDetailsStr = `\n[사용자 상세 생년월일시 정보]: ${year}년 ${month}월 ${day}일 ${timeDisplay}생 (${calendar === 'solar' ? '양력' : '음력'}, ${gender === 'male' ? '남성' : '여성'})\n`;
+              const photoInstruction = selectedImage
+                ? `\n[첨부 공간 사진 안내]: 사용자가 직접 촬영/업로드한 공간 사진이 첨부되어 있습니다. 사진 속에 실제로 보이는 공간 구조, 가구·침대·책상·소파·문·창문·거울 위치, 채광·조명, 색감, 소품 및 정리 상태를 최우선으로 관찰하여 사진 기반 맞춤 풍수지리 진단을 내려주세요.\n`
+                : '';
 
               let customPrompt = "";
               if (pungsuType === 'interior') {
@@ -4503,9 +5211,9 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                   kitchen: '주방',
                   office: '공부방/사무실'
                 };
-                customPrompt = `[분석 유형: 가구 배치 및 인테리어 진단]\n대상 공간: ${roomMap[pungsuRoom] || pungsuRoom}\n사용자 설명: ${pungsuNotes || "현재 배치 상태와 흐름에 따른 일반적인 풍수 처방을 내려주세요."}\n${birthDetailsStr}${sajuInfoStr}\n*주의: 위 상세 정보와 사주 명조를 기준으로 인테리어 배치에 따른 사주-풍수 맞춤 솔루션을 주시고, 사주 간지(예: 일주 등)를 절대 다르게 계산하거나 엉뚱한 한자를 언급하여 혼선을 주지 마십시오. 정밀 만세력과 100% 동일한 명조로 일치시켜 설명하세요.*`;
+                customPrompt = `[분석 유형: 가구 배치 및 인테리어 진단]\n선택된 공간 유형: ${roomMap[pungsuRoom] || pungsuRoom}\n사용자 메모/질문: ${pungsuNotes || (selectedImage ? "첨부된 사진 속 공간의 실제 배치와 기운 흐름을 보고 길흉 진단과 구체적인 개선 방법을 알려주세요." : "현재 배치 상태와 흐름에 따른 일반적인 풍수 처방을 내려주세요.")}${photoInstruction}${birthDetailsStr}${sajuInfoStr}\n*주의: 위 상세 정보와 사주 명조를 기준으로 인테리어 배치에 따른 사주-풍수 맞춤 솔루션을 주시고, 정밀 만세력과 100% 동일한 명조로 일치시켜 설명하세요.*`;
               } else if (pungsuType === 'compass') {
-                customPrompt = `[분석 유형: 나침반 길방 및 본명괘 분석]\n사용자 정보: ${year}년생, 성별: ${gender === 'male' ? '남성' : '여성'}\n주택 주향/현관 방향: ${pungsuCompassDir}\n${birthDetailsStr}${sajuInfoStr}\n본명괘를 정확하게 연산하여 그에 따른 길방(생기, 천의, 연년)과 흉방(절명, 육살)을 분석하고 공간 가이드를 작성해주세요. *주의: 사주 명조를 계산하거나 일주를 언급할 때 위 [사용자 정밀 만세력 사주 명조 정보]나 생년월일시를 기준으로 만세력과 완벽히 일치시키고 절대 임의로 오산한 간지(예: 정축 일주 등)를 사용하지 마십시오. 1958년 10월 11일 19시 음력 남성은 반드시 무술년 계해월 임인일 경술시생입니다.*`;
+                customPrompt = `[분석 유형: 나침반 길방 및 본명괘 분석]\n사용자 정보: ${year}년생, 성별: ${gender === 'male' ? '남성' : '여성'}\n주택 주향/현관 방향: ${pungsuCompassDir}${photoInstruction}${birthDetailsStr}${sajuInfoStr}\n본명괘를 정확하게 연산하여 그에 따른 길방(생기, 천의, 연년)과 흉방(절명, 육살)을 분석하고 공간 가이드를 작성해주세요. *주의: 사주 명조를 언급할 때 위 [사용자 정밀 만세력 사주 명조 정보] 및 생년월일시 기준 만세력과 완벽히 일치시켜 설명하세요.*`;
               } else {
                 const checkedSymptoms = [
                   pungsuWaterChecks[0] ? "잠에서 깬 후에도 피로가 가시지 않음" : null,
@@ -4513,16 +5221,28 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                   pungsuWaterChecks[2] ? "벽지/바닥 미세 균열 자주 발견" : null,
                   pungsuWaterChecks[3] ? "화초가 기운을 잃고 자꾸 시듦" : null,
                 ].filter(Boolean);
-                customPrompt = `[분석 유형: 수맥 및 지기 가상 자가진단]\n발견된 증상:\n${checkedSymptoms.length > 0 ? checkedSymptoms.join('\n') : '없음'}\n현재 공간에서 감지되는 수맥 및 지기 상태를 자가진단 분석하고, 기운을 정화하며 중화할 수 있는 강력한 풍수 처방과 비보 기법을 알려주세요.\n${birthDetailsStr}${sajuInfoStr}\n*주의: 분석 및 설명 시 사용자의 정확한 사주 명식(무술년 계해월 임인일 경술시 등)을 일치시켜 활용해 주세요.*`;
+                customPrompt = `[분석 유형: 수맥 및 지기 가상 자가진단]\n발견된 증상:\n${checkedSymptoms.length > 0 ? checkedSymptoms.join('\n') : '없음'}${photoInstruction}\n현재 공간에서 감지되는 수맥 및 지기 상태를 진단 분석하고, 기운을 정화하며 중화할 수 있는 강력한 풍수 처방과 비보 기법을 알려주세요.\n${birthDetailsStr}${sajuInfoStr}\n*주의: 분석 및 설명 시 사용자의 정확한 만세력 사주 명식을 일치시켜 활용해 주세요.*`;
               }
 
               setResponse('');
               handleSubmit(undefined, customPrompt);
             }}
             disabled={loading}
-            className="w-full mt-8 py-4 bg-neon text-bg-dark font-black uppercase tracking-[0.3em] text-sm hover:bg-white transition-all disabled:opacity-20 cursor-pointer"
+            className="w-full mt-8 py-4 rounded-xl bg-neon text-bg-dark font-bold tracking-wider text-sm hover:bg-[#f2d488] transition-all disabled:opacity-20 cursor-pointer flex items-center justify-center gap-2"
           >
-            {loading ? 'Analyzing Feng Shui Flow...' : 'Generate Feng Shui Prescription'}
+            {loading ? (
+              <>
+                <Loader2 size={16} className="animate-spin" />
+                {selectedImage ? 'AI가 사진 속 공간과 풍수 기운을 정밀 분석 중...' : 'AI 풍수지리 기운 분석 중...'}
+              </>
+            ) : selectedImage ? (
+              <>
+                <Camera size={16} />
+                첨부한 사진으로 AI 풍수지리 분석하기
+              </>
+            ) : (
+              '☯️ AI 풍수지리 맞춤 처방 받기'
+            )}
           </button>
         </motion.div>
       )}
@@ -4536,79 +5256,131 @@ export default function FeatureDetail({ featureId, title, description, suggestio
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               exit={{ opacity: 0, scale: 0.95 }}
-              className="relative w-full max-w-md aspect-square bg-white/5 border border-border-dark overflow-hidden group shadow-2xl"
+              className="relative w-full max-w-md aspect-square bg-[#0B1426] border border-[#1D2B46] rounded-2xl overflow-hidden group shadow-xl"
             >
               {selectedImage ? (
                 <>
                   <img src={selectedImage} alt="Face" className="w-full h-full object-cover" />
                   <div className="absolute inset-0 bg-neon/10 mix-blend-overlay pointer-events-none" />
                   <button 
+                    type="button"
                     onClick={() => setSelectedImage(null)}
-                    className="absolute top-4 right-4 p-2 bg-black/60 text-white rounded-full opacity-0 group-hover:opacity-100 transition-opacity backdrop-blur-sm"
+                    className="absolute top-4 right-4 p-2.5 bg-[#070D19]/85 text-white border border-[#1D2B46] rounded-full opacity-95 sm:opacity-0 sm:group-hover:opacity-100 transition-opacity backdrop-blur-sm cursor-pointer"
+                    aria-label="사진 지우기"
                   >
                     <X size={16} />
                   </button>
                 </>
               ) : isCameraActive ? (
                 <>
-                  <video ref={videoRef} autoPlay playsInline className="w-full h-full object-cover -scale-x-100" />
+                  <video ref={videoRef} autoPlay playsInline muted className="w-full h-full object-cover -scale-x-100" />
                   <div className="absolute inset-0 border-2 border-neon/30 pointer-events-none">
-                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-48 h-64 border border-neon/50 rounded-[30%] opacity-20" />
+                    <div className="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 w-48 h-64 border border-neon/50 rounded-[30%] opacity-25" />
                   </div>
-                  <div className="absolute bottom-6 left-1/2 -translate-x-1/2 flex gap-4 items-center">
+                  {(!isCameraReady || cameraError) && (
+                    <div className="absolute inset-0 bg-[#070D19]/90 flex flex-col items-center justify-center p-6 text-center gap-3 z-10">
+                      <p className="text-xs text-white/90 leading-relaxed max-w-xs">
+                        {cameraError || '실시간 카메라를 연결하고 있습니다...'}
+                      </p>
+                      <div className="flex flex-wrap items-center justify-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => faceCameraInputRef.current?.click()}
+                          className="px-4 py-2.5 rounded-xl bg-neon text-bg-dark font-bold text-xs cursor-pointer hover:bg-[#f2d488] transition-colors"
+                        >
+                          📷 기본 카메라 앱으로 찍기
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => imageInputRef.current?.click()}
+                          className="px-4 py-2.5 rounded-xl bg-[#0B1426] border border-[#1D2B46] text-white font-bold text-xs cursor-pointer hover:border-neon/50 transition-colors"
+                        >
+                          사진 불러오기
+                        </button>
+                      </div>
+                    </div>
+                  )}
+                  <div className="absolute bottom-5 left-1/2 -translate-x-1/2 flex gap-3 items-center z-20">
                     <button 
+                      type="button"
                       onClick={capturePhoto}
-                      className="w-16 h-16 bg-white rounded-full border-4 border-white/20 active:scale-90 transition-transform shadow-[0_0_20px_rgba(255,255,255,0.5)]"
+                      title="사진 촬영"
+                      className="w-16 h-16 bg-white rounded-full border-4 border-white/25 active:scale-90 transition-transform shadow-lg cursor-pointer"
                     />
+                    <button
+                      type="button"
+                      onClick={() => faceCameraInputRef.current?.click()}
+                      className="px-3.5 py-2 bg-[#070D19]/85 border border-[#1D2B46] text-white text-[11px] font-bold rounded-full backdrop-blur-sm hover:border-neon hover:text-neon transition-colors whitespace-nowrap cursor-pointer"
+                    >
+                      기본 카메라
+                    </button>
                     <button 
+                      type="button"
                       onClick={stopCamera}
-                      className="p-3 bg-red-500/80 text-white rounded-full backdrop-blur-sm hover:bg-red-500 transition-colors"
+                      className="p-3 bg-red-500/85 text-white rounded-full backdrop-blur-sm hover:bg-red-500 transition-colors cursor-pointer"
+                      aria-label="카메라 닫기"
                     >
                       <X size={20} />
                     </button>
                   </div>
                 </>
               ) : (
-                <div className="h-full flex flex-col items-center justify-center gap-6 p-8 bg-gradient-to-b from-transparent to-white/[0.02]">
+                <div className="h-full flex flex-col items-center justify-center gap-6 p-8 bg-[#0B1426]">
                   <div className="grid grid-cols-2 gap-4 w-full h-full">
                     <button 
-                      onClick={startCamera}
-                      className="flex flex-col items-center justify-center gap-4 border border-border-dark hover:border-neon hover:bg-neon/5 transition-all group/btn"
+                      type="button"
+                      onClick={handleFaceTakePhotoClick}
+                      className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-[#1D2B46] bg-[#070D19] hover:border-neon hover:bg-neon/10 transition-all group/btn cursor-pointer"
                     >
-                      <div className="p-4 rounded-full bg-white/5 group-hover/btn:bg-neon/20 transition-colors">
-                        <Camera size={32} className="text-neon" />
+                      <div className="p-4 rounded-full bg-[#0B1426] border border-[#1D2B46] group-hover/btn:border-neon/50 transition-colors">
+                        <Camera size={30} className="text-neon" />
                       </div>
-                      <span className="text-[10px] font-black uppercase tracking-[0.3em]">Neural Scan</span>
+                      <div className="text-center">
+                        <span className="block text-xs font-bold text-white">셀카 바로 찍기</span>
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-text-light/50 mt-1">Camera Scan</span>
+                      </div>
                     </button>
                     <button 
+                      type="button"
                       onClick={() => imageInputRef.current?.click()}
-                      className="flex flex-col items-center justify-center gap-4 border border-border-dark hover:border-neon hover:bg-neon/5 transition-all group/btn"
+                      className="flex flex-col items-center justify-center gap-4 rounded-2xl border border-[#1D2B46] bg-[#070D19] hover:border-neon hover:bg-neon/10 transition-all group/btn cursor-pointer"
                     >
-                      <div className="p-4 rounded-full bg-white/5 group-hover/btn:bg-neon/20 transition-colors">
-                        <Upload size={32} className="text-neon" />
+                      <div className="p-4 rounded-full bg-[#0B1426] border border-[#1D2B46] group-hover/btn:border-neon/50 transition-colors">
+                        <Upload size={30} className="text-neon" />
                       </div>
-                      <span className="text-[10px] font-black uppercase tracking-[0.3em]">Load Data</span>
+                      <div className="text-center">
+                        <span className="block text-xs font-bold text-white">사진 불러오기</span>
+                        <span className="block text-[10px] font-bold uppercase tracking-wider text-text-light/50 mt-1">Album / File</span>
+                      </div>
                     </button>
                   </div>
-                  <input 
-                    type="file" 
-                    ref={imageInputRef} 
-                    onChange={handleImageUpload} 
-                    accept="image/*" 
-                    className="hidden" 
-                  />
-                  <canvas ref={canvasRef} className="hidden" />
                 </div>
               )}
             </motion.div>
           </AnimatePresence>
+          <input 
+            type="file" 
+            ref={faceCameraInputRef} 
+            onChange={handleImageUpload} 
+            accept="image/*" 
+            capture="user"
+            className="hidden" 
+          />
+          <input 
+            type="file" 
+            ref={imageInputRef} 
+            onChange={handleImageUpload} 
+            accept="image/*" 
+            className="hidden" 
+          />
+          <canvas ref={canvasRef} className="hidden" />
           
           {selectedImage && !loading && (
             <motion.button 
               initial={{ opacity: 0, y: 10 }}
               animate={{ opacity: 1, y: 0 }}
               onClick={() => handleSubmit()}
-              className="mt-8 px-12 py-5 bg-neon text-bg-dark font-black uppercase tracking-[0.4em] text-sm hover:bg-white transition-all shadow-[0_0_30px_rgba(207,255,4,0.3)] active:scale-95"
+              className="mt-8 px-12 py-4 rounded-xl bg-neon text-bg-dark font-bold tracking-wider text-sm hover:bg-[#f2d488] transition-all active:scale-95 cursor-pointer"
             >
               Begin Face Reading
             </motion.button>
@@ -4621,20 +5393,20 @@ export default function FeatureDetail({ featureId, title, description, suggestio
         <motion.div 
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
-          className="mb-8 p-8 bg-neon/5 border-2 border-neon/20 relative overflow-hidden group shadow-[0_0_50px_rgba(207,255,4,0.1)]"
+          className="mb-8 p-8 bg-[#0B1426] border border-[#1D2B46] rounded-2xl relative overflow-hidden group"
         >
-          <div className="absolute top-0 right-0 p-4 opacity-10 group-hover:opacity-20 transition-opacity">
-            <Send size={100} className="rotate-12" />
+          <div className="absolute top-0 right-0 p-4 opacity-5 pointer-events-none">
+            <Send size={100} className="rotate-12 text-neon" />
           </div>
           
           <div className="relative z-10">
             <div className="flex items-center gap-4 mb-6">
-              <div className="p-3 bg-neon text-bg-dark rounded-full shadow-[0_0_20px_rgba(207,255,4,0.5)]">
-                <Lightbulb size={24} />
+              <div className="p-3 bg-neon text-bg-dark rounded-xl">
+                <Lightbulb size={22} />
               </div>
               <div>
-                <h3 className="text-lg font-black uppercase tracking-[0.2em] text-neon">AI 여행 맞춤 가이드</h3>
-                <p className="text-[10px] text-text-light/40 uppercase tracking-widest">Personalized Travel Planning</p>
+                <h3 className="text-lg font-bold tracking-tight text-neon">AI 여행 맞춤 가이드</h3>
+                <p className="text-[11px] text-text-light/50 uppercase tracking-wider">Personalized Travel Planning</p>
               </div>
             </div>
             
@@ -4652,19 +5424,19 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                   { label: "누구와 함께?", detail: "부모님과 함께, 아이와 함께, 연인과 첫 여행" },
                   { label: "예산 및 특별 요청", detail: "가성비 숙소 위주, 걷는 코스는 적게 등" }
                 ].map((item, i) => (
-                  <div key={i} className="p-4 bg-white/5 border border-white/10 hover:border-neon/40 hover:bg-white/[0.02] transition-all duration-300">
-                    <div className="text-[10px] font-black uppercase tracking-[0.2em] text-neon mb-2 flex items-center gap-2">
-                      <div className="w-1 h-1 bg-neon rounded-full" />
+                  <div key={i} className="p-4 bg-[#070D19] border border-[#1D2B46] rounded-xl hover:border-neon/40 transition-all duration-300">
+                    <div className="text-xs font-bold text-neon mb-1.5 flex items-center gap-2">
+                      <div className="w-1.5 h-1.5 bg-neon rounded-full" />
                       {item.label}
                     </div>
-                    <div className="text-xs text-text-light/70 leading-snug">{item.detail}</div>
+                    <div className="text-xs text-text-light/75 leading-snug">{item.detail}</div>
                   </div>
                 ))}
               </div>
 
-              <div className="pt-6 border-t border-white/10">
-                <div className="text-[10px] font-bold text-text-light/30 mb-3 uppercase tracking-widest flex items-center gap-2">
-                  <Lightbulb size={12} className="text-neon" />
+              <div className="pt-6 border-t border-[#1D2B46]">
+                <div className="text-xs font-bold text-text-light/55 mb-3 flex items-center gap-2">
+                  <Lightbulb size={13} className="text-neon" />
                   질문 가이드 및 예시 (클릭하여 자동 입력)
                 </div>
                 <div className="grid grid-cols-1 gap-2">
@@ -4676,10 +5448,10 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                     <button
                       key={i}
                       onClick={() => setPrompt(example)}
-                      className="text-left p-4 bg-white/5 border border-white/5 rounded-sm text-[11px] text-text-light/50 hover:bg-neon/10 hover:border-neon/20 hover:text-text-light transition-all flex items-start gap-3 group/btn"
+                      className="text-left p-4 bg-[#070D19] border border-[#1D2B46] rounded-xl text-xs text-text-light/70 hover:bg-neon/10 hover:border-neon/40 hover:text-white transition-all flex items-start gap-3 group/btn cursor-pointer"
                     >
-                      <span className="text-neon/30 group-hover/btn:text-neon transition-colors mt-0.5">•</span>
-                      <span className="flex-1">"{example}"</span>
+                      <span className="text-neon/50 group-hover/btn:text-neon transition-colors mt-0.5">•</span>
+                      <span className="flex-1">&quot;{example}&quot;</span>
                     </button>
                   ))}
                 </div>
@@ -4690,18 +5462,18 @@ export default function FeatureDetail({ featureId, title, description, suggestio
       )}
 
       {/* Suggestions Section */}
-      {suggestions.length > 0 && !response && !loading && (
+      {suggestions.length > 0 && !response && !loading && !(featureId === 'web-gen' && webWorkspaceMode === 'direct') && (
         <div className="mb-8">
           <div className="flex items-center gap-2 mb-4">
             <Lightbulb size={14} className="text-neon" />
-            <span className="text-[10px] font-black uppercase tracking-widest text-text-light/60">Quick Suggestions</span>
+            <span className="text-[11px] font-bold uppercase tracking-wider text-text-light/65">Quick Suggestions</span>
           </div>
           <div className="flex flex-wrap gap-3">
             {suggestions.map((suggestion, idx) => (
               <button
                 key={idx}
                 onClick={() => handleSuggestionClick(suggestion)}
-                className="px-4 py-2 bg-bg-dark border border-border-dark text-[11px] text-text-light/60 font-bold uppercase tracking-wider hover:border-neon hover:text-neon transition-all"
+                className="px-4 py-2 rounded-xl bg-[#0B1426] border border-[#1D2B46] text-xs text-text-light/75 font-bold hover:border-neon hover:text-neon transition-all cursor-pointer"
               >
                 {suggestion}
               </button>
@@ -4710,21 +5482,24 @@ export default function FeatureDetail({ featureId, title, description, suggestio
         </div>
       )}
 
-      <div className="bg-bg-dark border border-border-dark min-h-[400px] flex flex-col mb-10 relative">
+      <div ref={outputBoxRef} className="bg-[#0B1426] border border-[#1D2B46] rounded-2xl min-h-[400px] flex flex-col mb-10 relative">
         <div className="absolute top-0 right-0 p-4 flex gap-4 z-10">
-          {(response || selectedImage || selectedFile || sajuData || faceData || namingData || youtubeUrl) && (
+          {(response || selectedImage || selectedFile || sajuData || faceData || namingData || pungsuData || youtubeUrl || webReferenceUrl) && (
             <button 
               onClick={() => { 
                 setResponse(''); 
                 setPrompt(''); 
                 setSelectedImage(null); 
                 setSelectedFile(null); 
+                setAnalyzedPungsuImage(null);
                 setMapMarkers([]); 
                 setSajuData(null); 
                 setFaceData(null); 
                 setNamingData(null); 
                 setPungsuData(null);
                 setYoutubeUrl('');
+                setWebReferenceUrl('');
+                setWebExtractedSource(null);
                 if (featureId === 'saju') {
                   localStorage.removeItem('any1_saju_data');
                   localStorage.removeItem('any1_saju_response');
@@ -4747,24 +5522,24 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                   sessionStorage.removeItem('any1_pungsu_response');
                 }
               }}
-              className="text-[10px] font-black uppercase tracking-widest text-text-light/20 hover:text-red-500 flex items-center gap-2 transition-colors"
+              className="text-[11px] font-bold text-text-light/40 hover:text-red-400 flex items-center gap-1.5 transition-colors cursor-pointer"
             >
               <Trash2 size={12} />
               Reset
             </button>
           )}
-          <div className="flex gap-1">
-            <div className="w-1 h-1 bg-neon opacity-20" />
-            <div className="w-1 h-1 bg-neon opacity-40" />
-            <div className="w-1 h-1 bg-neon" />
+          <div className="flex gap-1 items-center">
+            <div className="w-1.5 h-1.5 rounded-full bg-neon/25" />
+            <div className="w-1.5 h-1.5 rounded-full bg-neon/50" />
+            <div className="w-1.5 h-1.5 rounded-full bg-neon" />
           </div>
         </div>
         
-        <div className="p-10 flex-grow">
+        <div className="p-6 sm:p-10 flex-grow">
           {loading ? (
             <div className="h-full flex flex-col items-center justify-center space-y-4">
               <Loader2 className="animate-spin text-neon" size={32} />
-              <span className="text-[10px] font-black uppercase tracking-[0.5em] text-neon animate-pulse">Neural Processing...</span>
+              <span className="text-[11px] font-bold uppercase tracking-[0.35em] text-neon">Neural Processing...</span>
             </div>
           ) : (
             <div className="prose prose-invert max-w-none prose-sm md:prose-base">
@@ -4772,9 +5547,9 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                 <MapViewer center={mapCenter} markers={mapMarkers} />
               )}
               {featureId === 'saju' && (sajuData || response) && (
-                <div className="mb-6 flex flex-wrap items-center justify-between gap-4 p-4 bg-lime-500/10 border border-lime-500/30 rounded-sm">
+                <div className="mb-6 flex flex-wrap items-center justify-between gap-4 p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-xl">
                   <div className="flex items-center gap-2">
-                    <span className="w-2.5 h-2.5 rounded-full bg-neon animate-pulse" />
+                    <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
                     <span className="text-xs font-bold text-text-light/90">
                       현재 분석된 생년월일시:{' '}
                       <strong className="text-neon">
@@ -4792,7 +5567,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                         window.scrollTo({ top: 0, behavior: 'smooth' });
                       }
                     }}
-                    className="px-4 py-2 bg-neon text-bg-dark hover:bg-white text-xs font-black transition-all flex items-center gap-1.5 rounded-sm uppercase tracking-wider cursor-pointer shadow-[0_0_15px_rgba(207,255,4,0.25)]"
+                    className="px-4 py-2 bg-neon text-bg-dark hover:bg-[#f2d488] text-xs font-bold transition-all flex items-center gap-1.5 rounded-xl cursor-pointer"
                   >
                     <RefreshCw size={13} />
                     {showSajuInputPanel ? '생년월일시 입력창 닫기' : '생년월일시 다시 입력하기'}
@@ -4819,9 +5594,9 @@ export default function FeatureDetail({ featureId, title, description, suggestio
               )}
               {namingData && (
                 <>
-                  <div className="mb-6 flex flex-wrap items-center justify-between gap-4 p-4 bg-lime-500/10 border border-lime-500/30 rounded-sm">
+                  <div className="mb-6 flex flex-wrap items-center justify-between gap-4 p-4 bg-emerald-500/10 border border-emerald-500/30 rounded-xl">
                     <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-neon animate-pulse" />
+                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
                       <span className="text-xs font-bold text-text-light/90">
                         현재 추천 완료: <strong className="text-neon">{year}년 {month}월 {day}일 ({calendar === 'solar' ? '양력' : '음력'} {gender === 'male' ? '남성' : '여성'}) [{lastName}]씨</strong> 작명 결과
                       </span>
@@ -4834,7 +5609,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                         sessionStorage.removeItem('any1_naming_data');
                         sessionStorage.removeItem('any1_naming_response');
                       }}
-                      className="px-4 py-2 bg-neon text-bg-dark hover:bg-white text-xs font-black transition-all flex items-center gap-1.5 rounded-sm uppercase tracking-wider cursor-pointer shadow-[0_0_15px_rgba(207,255,4,0.25)]"
+                      className="px-4 py-2 bg-neon text-bg-dark hover:bg-[#f2d488] text-xs font-bold transition-all flex items-center gap-1.5 rounded-xl cursor-pointer"
                     >
                       <RefreshCw size={13} />
                       다른 사람 사주로 새이름 추천받기 (입력창 열기)
@@ -4855,30 +5630,30 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                   animate={{ opacity: 1, scale: 1 }}
                   className="mb-10"
                 >
-                  <PungsuView data={pungsuData} />
+                  <PungsuView data={pungsuData} analyzedImage={analyzedPungsuImage} />
                 </motion.div>
               )}
               {response && (
-                <div className="relative group/response border border-white/5 bg-white/[0.01] p-6 mt-6 rounded">
-                  {isApiKeyError && (
-                    <div className="mb-6 p-6 border border-red-500/40 bg-red-500/[0.04] rounded-sm font-sans text-xs space-y-4">
+                <div className="relative group/response border border-[#1D2B46] bg-[#070D19] p-6 mt-6 rounded-2xl">
+                  {isApiKeyError && trialStatus.isAdmin && (
+                    <div className="mb-6 p-6 border border-red-500/40 bg-red-500/10 rounded-2xl font-sans text-xs space-y-4">
                       {/* Alert Header */}
                       <div className="flex items-start gap-3">
                         <AlertCircle className="text-red-400 shrink-0 mt-0.5" size={20} />
                         <div className="space-y-1">
-                          <h4 className="text-[13px] font-black text-red-400 uppercase tracking-wide">
-                            [안내] 무료 개인 Gemini API 키 연동이 필요합니다
+                          <h4 className="text-[13px] font-bold text-red-400">
+                            [관리자 전용] Gemini API 키 연동 확인이 필요합니다
                           </h4>
                           <p className="text-text-light/80 leading-relaxed text-[11px]">
-                            공유 서버의 기본 API 키가 구글 보안 정책에 의해 일시 만료되었습니다. 아래 입력창에 본인의 무료 Gemini API Key를 등록하시면 사주·만세력, 작명, 관상, 여행비서 등 모든 인공지능 분석이 즉시 100% 정상 작동합니다.
+                            관리자용 Gemini API Key가 만료되었거나 설정되지 않았습니다. 아래에 새 키를 입력하시면 즉시 정상 작동합니다.
                           </p>
                         </div>
                       </div>
 
                       {/* Quick 1-minute Guide */}
-                      <div className="p-3.5 border border-white/10 bg-black/60 rounded space-y-2 text-[11px] text-text-light/70">
+                      <div className="p-4 border border-[#1D2B46] bg-[#0B1426] rounded-xl space-y-2 text-[11px] text-text-light/75">
                         <p className="font-bold text-white flex items-center gap-1.5">
-                          <Key size={13} className="text-neon" /> 🔑 100% 완전 무료 키 발급 방법 (비용 0원, 신용카드 불필요):
+                          <Key size={13} className="text-neon" /> 관리자 Gemini API 키 발급 방법:
                         </p>
                         <ol className="list-decimal pl-5 space-y-1 leading-relaxed">
                           <li>
@@ -4886,7 +5661,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                               href="https://aistudio.google.com/app/apikey" 
                               target="_blank" 
                               rel="noreferrer"
-                              className="text-neon underline hover:text-white font-black"
+                              className="text-neon underline hover:text-[#f2d488] font-bold"
                             >
                               Google AI Studio 공식 키 발급 페이지 바로가기 (새창 열기 ↗)
                             </a>
@@ -4897,9 +5672,9 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                       </div>
 
                       {/* Quick Activation Form */}
-                      <div className="p-4 border border-neon/30 bg-neon/[0.03] rounded-sm space-y-2.5">
-                        <span className="text-[10px] font-bold text-neon uppercase tracking-wider flex items-center gap-1.5">
-                          <Key size={12} /> 개인 Gemini API Key 입력 (브라우저 안전 보관)
+                      <div className="p-4 border border-neon/30 bg-[#0B1426] rounded-xl space-y-2.5">
+                        <span className="text-[11px] font-bold text-neon flex items-center gap-1.5">
+                          <Key size={12} /> 관리자 Gemini API Key 입력
                         </span>
                         <div className="flex flex-col sm:flex-row gap-2">
                           <input
@@ -4907,13 +5682,13 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                             placeholder="AIzaSy... 로 시작하는 API 키를 붙여넣으세요"
                             value={embedKeyInput}
                             onChange={(e) => setEmbedKeyInput(e.target.value)}
-                            className="flex-grow bg-bg-dark border border-white/20 p-2.5 text-xs text-text-light rounded-sm focus:border-neon outline-none font-mono"
+                            className="flex-grow bg-[#070D19] border border-[#1D2B46] p-2.5 text-xs text-text-light rounded-xl focus:border-neon outline-none font-mono"
                           />
                           <button
                             type="button"
                             onClick={() => {
                               const trimmed = embedKeyInput.trim();
-                              if (trimmed) {
+                              if (/^AIza[0-9A-Za-z_-]{20,}$/.test(trimmed)) {
                                 localStorage.setItem('any1_custom_gemini_api_key', trimmed);
                                 if (onApiKeyChange) onApiKeyChange(trimmed);
                                 setIsApiKeyError(false);
@@ -4921,39 +5696,56 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                                   handleSubmit(undefined, prompt);
                                 }, 100);
                               } else {
-                                alert('올바른 API Key를 입력해 주세요.');
+                                setIsApiKeyError(false);
+                                setResponse('');
+                                handleSubmit(undefined, prompt);
                               }
                             }}
-                            className="px-6 py-2.5 bg-neon hover:bg-white text-bg-dark text-xs font-black transition-all rounded-sm uppercase tracking-wider shrink-0 cursor-pointer shadow-[0_0_15px_rgba(207,255,4,0.3)]"
+                            className="px-6 py-2.5 bg-neon hover:bg-[#f2d488] text-bg-dark text-xs font-bold transition-all rounded-xl shrink-0 cursor-pointer"
                           >
                             키 등록 및 즉시 실행 ⚡
                           </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setIsApiKeyError(false);
-                              setIsQuotaError(false);
-                              handleSubmit(undefined, prompt);
-                            }}
-                            className="px-4 py-2.5 bg-lime-500/20 text-lime-300 border border-lime-500/40 hover:bg-lime-500 hover:text-bg-dark text-xs font-bold transition-all rounded-sm uppercase tracking-wider shrink-0 cursor-pointer"
-                          >
-                            키 없이 개발자 모드로 즉시 실행 ⚡
-                          </button>
+                          {featureId === 'pungsu' && selectedImage ? (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setSelectedImage(null);
+                                setIsApiKeyError(false);
+                                setIsQuotaError(false);
+                                setResponse('');
+                              }}
+                              className="px-4 py-2.5 bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 hover:bg-emerald-500 hover:text-bg-dark text-xs font-bold transition-all rounded-xl shrink-0 cursor-pointer"
+                            >
+                              사진 빼고 사주·풍수만 분석하기
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setIsApiKeyError(false);
+                                setIsQuotaError(false);
+                                handleSubmit(undefined, prompt);
+                              }}
+                              className="px-4 py-2.5 bg-emerald-500/15 text-emerald-300 border border-emerald-500/35 hover:bg-emerald-500 hover:text-bg-dark text-xs font-bold transition-all rounded-xl shrink-0 cursor-pointer"
+                            >
+                              키 없이 개발자 모드로 즉시 실행 ⚡
+                            </button>
+                          )}
                         </div>
                       </div>
                     </div>
                   )}
 
                   {isQuotaError && (
-                    <div className="mb-6 p-6 border border-yellow-500/30 bg-yellow-500/[0.03] rounded-sm font-sans text-xs space-y-4">
+                    <div className="mb-6 p-6 border border-amber-500/35 bg-amber-500/10 rounded-2xl font-sans text-xs space-y-4">
                       {/* Alert Header */}
                       <div className="flex items-start gap-3">
-                        <AlertCircle className="text-yellow-500 shrink-0 mt-0.5" size={18} />
+                        <AlertCircle className="text-amber-400 shrink-0 mt-0.5" size={18} />
                         <div className="space-y-1">
-                          <h4 className="text-[13px] font-black text-yellow-500 uppercase tracking-wide">
-                            [SYSTEM WARN] 무료 일일/분당 사용 한도 초과
+                          <h4 className="text-[13px] font-bold text-amber-300">
+                            [안내] 무료 일일/분당 사용 한도 초과
                           </h4>
-                          <p className="text-text-light/70 leading-relaxed text-[11px]">
+                          <p className="text-text-light/75 leading-relaxed text-[11px]">
                             현재 공유 서버 키의 무료 처리 한도에 도달하였습니다. 일시적인 제한 없이 24시간 안정적이고 강력한 AI 분석을 누리시려면 개인 Gemini API Key를 연동해 주십시오.
                           </p>
                         </div>
@@ -4961,39 +5753,39 @@ export default function FeatureDetail({ featureId, title, description, suggestio
 
                       {/* Pricing Bento Grid */}
                       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 pt-2">
-                        <div className="p-4 border border-white/5 bg-black/40 rounded-sm space-y-2.5">
-                          <span className="text-[10px] font-bold text-neon uppercase tracking-wider flex items-center gap-1.5">
-                            <Cpu size={12} className="text-neon" /> 📁 무료 미디어 분석 및 데이터 한도
+                        <div className="p-4 border border-[#1D2B46] bg-[#0B1426] rounded-xl space-y-2.5">
+                          <span className="text-[11px] font-bold text-neon flex items-center gap-1.5">
+                            <Cpu size={12} className="text-neon" /> 무료 미디어 분석 및 데이터 한도
                           </span>
-                          <ul className="space-y-2 text-[11px] text-text-light/50 leading-relaxed list-disc list-inside">
+                          <ul className="space-y-2 text-[11px] text-text-light/65 leading-relaxed list-disc list-inside">
                             <li><strong>최대 20 GB</strong> 용량까지 파일(이미지/동영상/오디오 등) 무료 업로드 및 일시 보관(최대 48시간)과 전용 분석 처리가 완벽히 무료로 제공됩니다.</li>
                             <li>20 GB 용량 초과 시, 추가 1 GB당 단 <strong>약 $0.075 ~ $0.15 (약 100~200원)</strong> 수준의 초저가 데이터 전송 및 입력 토큰 비용만 소액 청구되므로 기가바이트(GB) 단위의 분석도 대단히 경제적입니다.</li>
                           </ul>
                         </div>
 
-                        <div className="p-4 border border-white/5 bg-black/40 rounded-sm space-y-2.5">
-                          <span className="text-[10px] font-bold text-blue-400 uppercase tracking-wider flex items-center gap-1.5">
-                            <Shield size={12} className="text-blue-400" /> 💬 텍스트 입력/출력 종량제 요금
+                        <div className="p-4 border border-[#1D2B46] bg-[#0B1426] rounded-xl space-y-2.5">
+                          <span className="text-[11px] font-bold text-sky-400 flex items-center gap-1.5">
+                            <Shield size={12} className="text-sky-400" /> 텍스트 입력/출력 종량제 요금
                           </span>
-                          <ul className="space-y-2 text-[11px] text-text-light/50 leading-relaxed list-disc list-inside">
+                          <ul className="space-y-2 text-[11px] text-text-light/65 leading-relaxed list-disc list-inside">
                             <li><strong>텍스트 입력 (Input)</strong>: 100만 토큰당 단 <strong>$0.075 (약 100원)</strong> (한글 기준 약 75만 자의 거대한 텍스트 분석 가능)</li>
                             <li><strong>텍스트 출력 (Output)</strong>: 100만 토큰당 <strong>$0.30 (약 400원)</strong> (한글 약 25만 자 내외의 장문 도출 가능)</li>
-                            <li>입력하신 개인 키는 절대 서버 데이터베이스에 저장되지 않고 브라우저 안전 저장소(<code className="bg-white/5 px-1 py-0.5 font-mono text-[10px]">localStorage</code>)에만 안전하게 보관됩니다.</li>
+                            <li>입력하신 개인 키는 절대 서버 데이터베이스에 저장되지 않고 브라우저 안전 저장소(<code className="bg-[#070D19] px-1 py-0.5 rounded font-mono text-[10px]">localStorage</code>)에만 안전하게 보관됩니다.</li>
                           </ul>
                         </div>
                       </div>
 
                       {/* Quick Activation Form */}
-                      <div className="p-4 border border-neon/20 bg-neon/[0.02] rounded-sm space-y-3">
+                      <div className="p-4 border border-neon/25 bg-[#0B1426] rounded-xl space-y-3">
                         <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1">
-                          <span className="text-[10px] font-bold text-neon uppercase tracking-wider flex items-center gap-1.5">
+                          <span className="text-[11px] font-bold text-neon flex items-center gap-1.5">
                             <Key size={12} /> 개인 API Key 간편 연동 및 즉시 재수행
                           </span>
                           <a 
                             href="https://aistudio.google.com/app/apikey" 
                             target="_blank" 
                             rel="noopener noreferrer"
-                            className="text-neon/70 hover:text-neon underline text-[10px] lowercase"
+                            className="text-neon/80 hover:text-neon underline text-[11px]"
                           >
                             구글 AI Studio에서 API 키 무료 발급 받기 ↗
                           </a>
@@ -5005,7 +5797,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                             value={embedKeyInput}
                             onChange={(e) => setEmbedKeyInput(e.target.value)}
                             placeholder="개인 Gemini API Key를 입력하세요 (AIzaSy...)"
-                            className="flex-grow bg-bg-dark border border-border-dark px-4 py-2.5 text-xs text-text-light placeholder:text-text-light/25 outline-none focus:border-neon font-mono rounded-sm"
+                            className="flex-grow bg-[#070D19] border border-[#1D2B46] px-4 py-2.5 text-xs text-text-light placeholder:text-text-light/30 outline-none focus:border-neon font-mono rounded-xl"
                           />
                           <button
                             type="button"
@@ -5022,7 +5814,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                                 alert('올바른 API Key를 입력해 주세요.');
                               }
                             }}
-                            className="px-5 py-2.5 bg-neon hover:bg-white text-bg-dark text-xs font-black transition-all rounded-sm uppercase tracking-wider shrink-0"
+                            className="px-5 py-2.5 bg-neon hover:bg-[#f2d488] text-bg-dark text-xs font-bold transition-all rounded-xl shrink-0 cursor-pointer"
                           >
                             등록 및 즉시 재수행
                           </button>
@@ -5031,45 +5823,61 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                     </div>
                   )}
 
-                  <div className="absolute top-4 right-4 z-20">
-                    <button
-                      type="button"
-                      onClick={async () => {
-                        try {
-                          await navigator.clipboard.writeText(response);
-                          setTextCopied(true);
-                          setTimeout(() => setTextCopied(false), 2000);
-                        } catch (err) {
-                          console.error("Failed to copy response text!", err);
-                        }
-                      }}
-                      className="px-3 py-1.5 bg-black/60 hover:bg-neon border border-white/10 hover:border-neon text-[10px] font-black uppercase tracking-wider text-text-light hover:text-bg-dark transition-all flex items-center gap-1.5 cursor-pointer rounded backdrop-blur-sm"
-                    >
-                      {textCopied ? <Check size={11} /> : <Copy size={11} />}
-                      {textCopied ? '복사 완료' : '설명 복사'}
-                    </button>
-                  </div>
-                  <div className="text-text-light leading-relaxed font-medium prose prose-invert max-w-none pt-4 pr-12">
-                    <ReactMarkdown>{response}</ReactMarkdown>
-                  </div>
+                  {featureId !== 'web-gen' && (
+                    <div className="absolute top-4 right-4 z-20">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          try {
+                            await navigator.clipboard.writeText(response);
+                            setTextCopied(true);
+                            setTimeout(() => setTextCopied(false), 2000);
+                          } catch (err) {
+                            console.error("Failed to copy response text!", err);
+                          }
+                        }}
+                        className="px-3 py-1.5 bg-[#0B1426] hover:bg-neon border border-[#1D2B46] hover:border-neon text-[11px] font-bold text-text-light hover:text-bg-dark transition-all flex items-center gap-1.5 cursor-pointer rounded-lg"
+                      >
+                        {textCopied ? <Check size={11} /> : <Copy size={11} />}
+                        {textCopied ? '복사 완료' : '설명 복사'}
+                      </button>
+                    </div>
+                  )}
+                  {featureId === 'web-gen' ? (
+                    <div className="pt-2">
+                      <WebProgramWorkbench
+                        response={response}
+                        extractedSource={webExtractedSource}
+                        loading={loading}
+                        isDirectSandbox={directSandboxActive}
+                        directFormatHint={directSandboxActive ? directCodeFormat : 'auto'}
+                        adminKeylessMode={webAdminKeylessMode}
+                        onIterate={(followUpPrompt) => handleSubmit(undefined, followUpPrompt, true)}
+                      />
+                    </div>
+                  ) : (
+                    <div className="text-text-light leading-relaxed font-medium prose prose-invert max-w-none pt-4 pr-12">
+                      <ReactMarkdown>{response}</ReactMarkdown>
+                    </div>
+                  )}
                 </div>
               )}
 
               {/* 철학관 1:1 심층 상담실 (Q&A Desk) */}
               {featureId === 'saju' && sajuData && (
-                <div className="mt-8 border border-neon/30 bg-black/60 p-6 rounded-sm space-y-5">
-                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/10 pb-4">
+                <div className="mt-8 border border-[#1D2B46] bg-[#070D19] p-6 rounded-2xl space-y-5">
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-[#1D2B46] pb-4">
                     <div className="space-y-1">
                       <div className="flex items-center gap-2">
-                        <div className="w-2.5 h-2.5 bg-neon rounded-full animate-ping" />
-                        <h4 className="text-sm font-black text-white uppercase tracking-wider flex items-center gap-2">
-                          🏛️ 철학관 실시간 1:1 심층 상담 데스크
+                        <div className="w-2 h-2 bg-neon rounded-full" />
+                        <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                          철학관 실시간 1:1 심층 상담 데스크
                         </h4>
-                        <span className="text-[9px] px-2 py-0.5 bg-neon/15 text-neon font-black border border-neon/30 rounded">
+                        <span className="text-[10px] px-2.5 py-0.5 bg-neon/15 text-neon font-bold border border-neon/30 rounded-md">
                           명식 연동 맞춤 문답
                         </span>
                       </div>
-                      <p className="text-[11px] text-text-light/60">
+                      <p className="text-xs text-text-light/65">
                         고객이 상담 중 추가로 묻는 특정 사안(이직 타이밍, 특정 월의 매매/투자, 연애/결혼 인연 등)을 입력하시면, 이미 도출된 사주원국 및 대운·세운과 즉시 연계하여 핀포인트 처방을 내려드립니다.
                       </p>
                     </div>
@@ -5077,8 +5885,8 @@ export default function FeatureDetail({ featureId, title, description, suggestio
 
                   {/* Quick Follow-up Question Chips */}
                   <div className="space-y-2">
-                    <span className="text-[10px] font-bold text-neon/90 uppercase tracking-wider block">
-                      ⚡ 자주 묻는 철학관 단골 상담 질문 (클릭 시 즉시 상담):
+                    <span className="text-[11px] font-bold text-neon block">
+                      자주 묻는 철학관 단골 상담 질문 (클릭 시 즉시 상담):
                     </span>
                     <div className="flex flex-wrap gap-2">
                       {[
@@ -5097,7 +5905,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                             handleSajuFollowUpSubmit(quickQ);
                           }}
                           disabled={sajuConsulting}
-                          className="px-3 py-1.5 bg-white/5 hover:bg-neon hover:text-bg-dark border border-white/10 hover:border-neon text-[10px] font-bold text-text-light/80 transition-all rounded-sm cursor-pointer disabled:opacity-40"
+                          className="px-3.5 py-1.5 bg-[#0B1426] hover:bg-neon hover:text-bg-dark border border-[#1D2B46] hover:border-neon text-[11px] font-bold text-text-light/85 transition-all rounded-xl cursor-pointer disabled:opacity-40"
                         >
                           💬 {quickQ}
                         </button>
@@ -5118,13 +5926,13 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                         }
                       }}
                       placeholder="고객의 추가 질문을 입력하세요 (예: 올해 11월에 가게를 계약해도 될까요?)..."
-                      className="flex-grow bg-bg-dark border border-white/20 focus:border-neon p-3 text-xs text-text-light placeholder:text-text-light/30 outline-none rounded-sm font-sans"
+                      className="flex-grow bg-[#0B1426] border border-[#1D2B46] focus:border-neon p-3 text-xs text-text-light placeholder:text-text-light/35 outline-none rounded-xl font-sans"
                     />
                     <button
                       type="button"
                       onClick={() => handleSajuFollowUpSubmit()}
                       disabled={!sajuFollowUpQuestion.trim() || sajuConsulting}
-                      className="px-6 py-3 bg-neon hover:bg-white text-bg-dark font-black text-xs uppercase tracking-wider transition-all rounded-sm flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-30 shrink-0 shadow-[0_0_15px_rgba(207,255,4,0.3)]"
+                      className="px-6 py-3 bg-neon hover:bg-[#f2d488] text-bg-dark font-bold text-xs transition-all rounded-xl flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-30 shrink-0"
                     >
                       {sajuConsulting ? (
                         <>
@@ -5142,10 +5950,10 @@ export default function FeatureDetail({ featureId, title, description, suggestio
 
                   {/* Consultation History Records */}
                   {sajuConsultationHistory.length > 0 && (
-                    <div className="space-y-4 pt-4 border-t border-white/10">
+                    <div className="space-y-4 pt-4 border-t border-[#1D2B46]">
                       <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-black uppercase tracking-wider text-neon flex items-center gap-1.5">
-                          📜 철학관 맞춤 상담 처방전 기록 ({sajuConsultationHistory.length}건)
+                        <span className="text-xs font-bold text-neon flex items-center gap-1.5">
+                          철학관 맞춤 상담 처방전 기록 ({sajuConsultationHistory.length}건)
                         </span>
                         <button
                           type="button"
@@ -5153,7 +5961,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                             setSajuConsultationHistory([]);
                             sessionStorage.removeItem('any1_saju_consultation_history');
                           }}
-                          className="text-[9px] text-text-light/40 hover:text-red-400 font-bold uppercase cursor-pointer"
+                          className="text-[11px] text-text-light/45 hover:text-red-400 font-bold cursor-pointer"
                         >
                           상담 기록 초기화
                         </button>
@@ -5163,19 +5971,19 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                         {sajuConsultationHistory.map((item, hIdx) => (
                           <div
                             key={hIdx}
-                            className="p-5 border border-neon/20 bg-neon/[0.02] rounded-sm space-y-3 relative group"
+                            className="p-5 border border-[#1D2B46] bg-[#0B1426] rounded-2xl space-y-3 relative group"
                           >
-                            <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-2.5">
+                            <div className="flex items-start justify-between gap-3 border-b border-[#1D2B46] pb-2.5">
                               <div className="flex items-center gap-2">
-                                <span className="px-2 py-0.5 bg-neon text-bg-dark font-black text-[9px] rounded-sm">
+                                <span className="px-2 py-0.5 bg-neon text-bg-dark font-bold text-[10px] rounded-md tabular-nums">
                                   Q{hIdx + 1}
                                 </span>
-                                <h5 className="text-xs font-black text-white">
+                                <h5 className="text-xs font-bold text-white">
                                   {item.question}
                                 </h5>
                               </div>
                               <div className="flex items-center gap-2 shrink-0">
-                                <span className="text-[9px] text-text-light/40 font-mono">
+                                <span className="text-[10px] text-text-light/45 font-mono tabular-nums">
                                   {item.timestamp}
                                 </span>
                                 <button
@@ -5187,7 +5995,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                                       setTimeout(() => setConsultationCopiedIndex(null), 2000);
                                     } catch (e) {}
                                   }}
-                                  className="px-2 py-1 bg-white/5 hover:bg-neon hover:text-bg-dark border border-white/10 text-[9px] font-bold text-text-light transition-all rounded flex items-center gap-1 cursor-pointer"
+                                  className="px-2.5 py-1 bg-[#070D19] hover:bg-neon hover:text-bg-dark border border-[#1D2B46] hover:border-neon text-[10px] font-bold text-text-light transition-all rounded-lg flex items-center gap-1 cursor-pointer"
                                 >
                                   {consultationCopiedIndex === hIdx ? <Check size={10} /> : <Copy size={10} />}
                                   {consultationCopiedIndex === hIdx ? '복사됨' : '고객 전달용 복사'}
@@ -5207,8 +6015,8 @@ export default function FeatureDetail({ featureId, title, description, suggestio
               )}
 
               {(sajuData || namingData || pungsuData) && (
-                <div className="mt-10 pt-6 border-t border-white/10 flex flex-col md:flex-row gap-4 items-start md:items-center justify-between">
-                  <div className="text-[11px] text-text-light/40 leading-relaxed font-bold">
+                <div className="mt-10 pt-6 border-t border-[#1D2B46] flex flex-col md:flex-row gap-4 items-start md:items-center justify-between">
+                  <div className="text-xs text-text-light/55 leading-relaxed">
                     * 추출된 결과는 현재 브라우저 세션 동안만 임시 저장되며, 앱을 완전히 나갔다가 다시 들어오거나 새로고침하면 안전하게 정리됩니다. (입력하신 태어난 정보는 간편하게 유지됩니다.)
                   </div>
                   <button
@@ -5218,6 +6026,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                       setSajuData(null);
                       setNamingData(null);
                       setPungsuData(null);
+                      setAnalyzedPungsuImage(null);
                       setPrompt('');
                       localStorage.removeItem('any1_saju_data');
                       localStorage.removeItem('any1_saju_response');
@@ -5232,7 +6041,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                       sessionStorage.removeItem('any1_pungsu_data');
                       sessionStorage.removeItem('any1_pungsu_response');
                     }}
-                    className="px-6 py-3 bg-neon text-bg-dark hover:bg-white text-[11px] font-black uppercase tracking-[0.2em] transition-all flex items-center gap-2 cursor-pointer shrink-0"
+                    className="px-6 py-3 rounded-xl bg-neon text-bg-dark hover:bg-[#f2d488] text-xs font-bold transition-all flex items-center gap-2 cursor-pointer shrink-0"
                   >
                     <Trash2 size={13} />
                     {featureId === 'saju' ? '새로운 사주 분석하기 (입력 수정)' : featureId === 'naming' ? '새이름 추천받기 (입력 수정)' : '새로운 풍수 진단하기 (입력 수정)'}
@@ -5240,11 +6049,11 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                 </div>
               )}
               {!response && !sajuData && !faceData && !namingData && !pungsuData && !selectedImage && !selectedFile && featureId !== 'face' && featureId !== 'naming' && featureId !== 'pungsu' && (
-                <div className="h-full flex flex-col items-center justify-center space-y-4 opacity-20">
-                  <div className="w-12 h-12 border border-text-light rounded-full flex items-center justify-center animate-pulse">
-                    <div className="w-2 h-2 bg-text-light rounded-full" />
+                <div className="h-full flex flex-col items-center justify-center space-y-4 opacity-30">
+                  <div className="w-12 h-12 border border-text-light/50 rounded-full flex items-center justify-center">
+                    <div className="w-2 h-2 bg-neon rounded-full" />
                   </div>
-                  <span className="text-[10px] font-black uppercase tracking-[0.5em]">Waiting for input stream</span>
+                  <span className="text-[11px] font-bold uppercase tracking-[0.35em]">Waiting for input stream</span>
                 </div>
               )}
             </div>
@@ -5252,31 +6061,32 @@ export default function FeatureDetail({ featureId, title, description, suggestio
         </div>
       </div>
 
-      <form onSubmit={handleSubmit} className="relative group">
+      {!(featureId === 'web-gen' && webWorkspaceMode === 'direct') && (
+        <form onSubmit={handleSubmit} className="relative group">
         <div className="absolute -inset-0.5 bg-neon opacity-0 group-focus-within:opacity-10 transition-opacity blur-sm pointer-events-none" />
         
         {/* Upload Previews */}
         <div className="flex gap-4 mb-2">
           {selectedImage && (
-            <div className="relative w-20 h-20 border border-neon/50">
+            <div className="relative w-20 h-20 border border-neon/50 rounded-xl overflow-hidden">
               <img src={selectedImage} alt="Preview" className="w-full h-full object-cover" />
               <button 
                 type="button"
                 onClick={() => setSelectedImage(null)}
-                className="absolute -top-2 -right-2 bg-red-500 text-white rounded-full p-1"
+                className="absolute top-1 right-1 bg-red-500 text-white rounded-full p-1 cursor-pointer"
               >
                 <X size={10} />
               </button>
             </div>
           )}
           {selectedFile && (
-            <div className="relative p-3 border border-neon/50 bg-white/5 flex items-center gap-2">
+            <div className="relative p-3 border border-neon/50 bg-[#0B1426] rounded-xl flex items-center gap-2">
               <FileIcon size={16} className="text-neon" />
-              <span className="text-[10px] text-text-light/60 truncate max-w-[100px]">{selectedFile.name}</span>
+              <span className="text-[11px] text-text-light/70 truncate max-w-[120px]">{selectedFile.name}</span>
               <button 
                 type="button"
                 onClick={() => setSelectedFile(null)}
-                className="ml-2 text-red-500"
+                className="ml-2 text-red-400 cursor-pointer"
               >
                 <X size={12} />
               </button>
@@ -5285,13 +6095,13 @@ export default function FeatureDetail({ featureId, title, description, suggestio
         </div>
 
         {featureId === 'creation' && (
-          <div className="mb-4 bg-bg-dark/60 border border-border-dark/80 p-4 rounded-sm relative z-10">
+          <div className="mb-4 bg-[#0B1426] border border-[#1D2B46] p-4 rounded-2xl relative z-10">
             <div className="flex items-center justify-between mb-2">
-              <span className="text-[10px] font-black uppercase tracking-widest text-neon flex items-center gap-1.5">
-                <Video size={12} /> 유튜브 공유 주소 연동 (유튜브 기반 창작)
+              <span className="text-[11px] font-bold text-neon flex items-center gap-1.5">
+                <Video size={13} /> 유튜브 공유 주소 연동 (유튜브 기반 창작)
               </span>
               {ytId && (
-                <span className="text-[9px] px-1.5 py-0.5 bg-neon/10 border border-neon/30 text-neon font-black rounded-sm animate-pulse">
+                <span className="text-[10px] px-2 py-0.5 bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 font-bold rounded-md">
                   ✓ LINKED SUCCESS
                 </span>
               )}
@@ -5303,13 +6113,13 @@ export default function FeatureDetail({ featureId, title, description, suggestio
                 value={youtubeUrl}
                 onChange={(e) => setYoutubeUrl(e.target.value)}
                 placeholder="유튜브 공유 주소 입력 (예: https://youtu.be/...)"
-                className="flex-grow bg-bg-dark border border-border-dark px-4 py-2.5 text-xs text-text-light placeholder:text-text-light/25 outline-none focus:border-neon font-mono rounded-sm"
+                className="flex-grow bg-[#070D19] border border-[#1D2B46] px-4 py-2.5 text-xs text-text-light placeholder:text-text-light/30 outline-none focus:border-neon font-mono rounded-xl"
               />
               {youtubeUrl && (
                 <button
                   type="button"
                   onClick={() => setYoutubeUrl('')}
-                  className="px-3 py-2.5 border border-red-500/30 text-red-400 hover:bg-red-500/10 text-xs font-bold transition-all rounded-sm shrink-0"
+                  className="px-3.5 py-2.5 border border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20 text-xs font-bold transition-all rounded-xl shrink-0 cursor-pointer"
                 >
                   지우기
                 </button>
@@ -5317,10 +6127,10 @@ export default function FeatureDetail({ featureId, title, description, suggestio
             </div>
 
             {ytId && (
-              <div className="mt-4 border border-neon/15 bg-bg-dark rounded overflow-hidden">
-                <div className="p-2 border-b border-white/5 bg-white/[0.02] flex justify-between items-center text-[10px] text-text-light/50">
+              <div className="mt-4 border border-[#1D2B46] bg-[#070D19] rounded-xl overflow-hidden">
+                <div className="p-2.5 border-b border-[#1D2B46] bg-[#0B1426] flex justify-between items-center text-[10px] text-text-light/55">
                   <span className="font-mono text-neon">YouTube Player Preview</span>
-                  <span className="font-mono text-[9px]">Video ID: {ytId}</span>
+                  <span className="font-mono text-[10px]">Video ID: {ytId}</span>
                 </div>
                 <div className="relative pb-[56.25%] h-0 bg-black">
                   <iframe
@@ -5336,55 +6146,189 @@ export default function FeatureDetail({ featureId, title, description, suggestio
               </div>
             )}
             
-            <p className="text-[10px] text-text-light/30 mt-2 leading-relaxed">
+            <p className="text-[11px] text-text-light/45 mt-2 leading-relaxed">
               위 주소창에 유튜브 동영상 링크를 기입하시면, AI 어시스턴트가 영상의 맥락과 주제를 연동 분석하여 다른 이야기를 연계 창작하거나, 대본을 기반으로 소설, 시, 가사 등을 다양하게 저술합니다.
             </p>
           </div>
         )}
 
+        {featureId === 'web-gen' && (
+          <div className="mb-4 bg-[#0B1426] border border-[#1D2B46] p-4 sm:p-5 rounded-2xl relative z-10 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <span className="text-xs font-bold text-neon flex items-center gap-1.5">
+                <Code2 size={14} /> 프로그램 · 웹 제작 스튜디오 설정
+              </span>
+              <span className="text-[11px] text-emerald-300/85 font-semibold">
+                완결형 실행 코드 + 실시간 브라우저 미리보기 지원
+              </span>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-bold text-text-light/70 block">제작 목표 환경 선택</span>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  '즉시 실행 웹앱 (HTML 올인원 + 인터랙티브 UI)',
+                  'React + TypeScript (컴포넌트 + 즉시 미리보기 HTML)',
+                  '풀스택 Node.js / Express + 프론트엔드',
+                  'Python 자동화 / 데이터 처리 프로그램'
+                ].map((stackOption) => (
+                  <button
+                    key={stackOption}
+                    type="button"
+                    onClick={() => setWebTargetStack(stackOption)}
+                    className={`px-3 py-1.5 rounded-xl text-[11px] font-bold border transition-all cursor-pointer ${
+                      webTargetStack === stackOption
+                        ? 'bg-neon text-bg-dark border-neon'
+                        : 'bg-[#070D19] text-text-light/75 border-[#1D2B46] hover:border-neon/45 hover:text-white'
+                    }`}
+                  >
+                    {stackOption}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-bold text-text-light/70 flex items-center gap-1.5">
+                  <Globe size={12} className="text-sky-400" /> 참고 유튜브 영상 또는 웹사이트 URL (선택 — 본문에 직접 붙여넣어도 자동 인식)
+                </span>
+                {getYouTubeId(webReferenceUrl || prompt) && (
+                  <span className="text-[10px] px-2 py-0.5 bg-emerald-500/15 border border-emerald-400/35 text-emerald-300 font-bold rounded-md">
+                    ✓ 유튜브 영상 자동 분석 대기 중
+                  </span>
+                )}
+              </div>
+              <div className="flex gap-2">
+                <input
+                  type="text"
+                  value={webReferenceUrl}
+                  onChange={(e) => setWebReferenceUrl(e.target.value)}
+                  placeholder="https://youtu.be/... 또는 참고 서비스 URL 입력"
+                  className="flex-grow bg-[#070D19] border border-[#1D2B46] px-4 py-2.5 text-xs text-text-light placeholder:text-text-light/30 outline-none focus:border-neon font-mono rounded-xl"
+                />
+                {webReferenceUrl && (
+                  <button
+                    type="button"
+                    onClick={() => setWebReferenceUrl('')}
+                    className="px-3 py-2 border border-red-500/30 bg-red-500/10 text-red-300 hover:bg-red-500/20 text-xs font-bold rounded-xl shrink-0 cursor-pointer"
+                  >
+                    지우기
+                  </button>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <span className="text-[11px] font-bold text-text-light/70 block">빠른 제작 템플릿 (클릭 시 입력란에 적용)</span>
+              <div className="flex flex-wrap gap-2">
+                {[
+                  {
+                    label: '🤖 멀티 AI 에이전트 연동 워크스페이스',
+                    text: 'Claude, ChatGPT, Gemini 역할을 단계별로 연결해 하나의 질문으로 비교·검증·최종 보고서까지 만들어주는 멀티 AI 에이전트 워크플로우 웹앱을 완전한 코드로 제작해줘.'
+                  },
+                  {
+                    label: '📅 예약 · 고객 CRM 대시보드',
+                    text: '소상공인·병원·매장용 고객 예약 관리, 매출 통계 차트, 검색·필터 및 CSV 내보내기까지 실제 동작하는 반응형 관리 웹앱을 만들어줘.'
+                  },
+                  {
+                    label: '🧾 자동 견적서 · 계산기 웹앱',
+                    text: '항목별 단가·할인·부가세를 실시간 계산하고 인쇄용 견적서를 바로 PDF/프린트로 출력할 수 있는 업무용 견적 웹 프로그램을 만들어줘.'
+                  }
+                ].map((tpl, idx) => (
+                  <button
+                    key={idx}
+                    type="button"
+                    onClick={() => setPrompt(tpl.text)}
+                    className="px-3 py-1.5 rounded-xl bg-[#070D19] border border-[#1D2B46] hover:border-neon/50 text-[11px] font-bold text-text-light/75 hover:text-neon transition-all cursor-pointer"
+                  >
+                    {tpl.label}
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
         {/* Free Trial & Paid Membership Status Bar */}
-        {trialStatus.membership?.active ? (
+        {trialStatus.isAdmin ? (
           <div className="flex justify-end mb-2.5">
-            <span className="text-[11px] text-emerald-300 font-bold flex items-center gap-1.5 px-2.5 py-1 rounded bg-emerald-500/10 border border-emerald-500/30 select-none">
+            <span className="text-[11px] text-emerald-300 font-bold flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-500/15 border border-emerald-400/40 select-none">
+              <Shield size={12} className="text-emerald-300" />
+              <span>관리자 무제한 프리 패스 적용 중 (결제·횟수 제한 없음)</span>
+            </span>
+          </div>
+        ) : isWebDevFeature && !trialStatus.hasWebDevPass ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5 px-4 py-2.5 rounded-xl bg-amber-500/10 border border-amber-400/45">
+            <span className="text-[11px] text-amber-200 font-bold flex items-center gap-1.5">
+              <Crown size={12} className="text-amber-300 shrink-0" />
+              <span>
+                프로그램·웹 제작 도우미는 무료 체험 없이 <strong className="text-white">50,000원 전용 이용권(또는 1년 VIP)</strong> 결제 후 이용 가능합니다.
+              </span>
+            </span>
+            <button
+              type="button"
+              onClick={() => openUpgradeCheckout('exhausted', title)}
+              className="text-[11px] font-black px-3 py-1 rounded-lg bg-amber-400 hover:bg-amber-300 text-bg-dark transition-colors flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              <Crown size={11} />
+              <span>50,000원 결제하기</span>
+            </button>
+          </div>
+        ) : trialStatus.membership?.active ? (
+          <div className="flex justify-end mb-2.5">
+            <span className="text-[11px] text-emerald-300 font-bold flex items-center gap-1.5 px-3 py-1 rounded-lg bg-emerald-500/10 border border-emerald-500/30 select-none">
               <Crown size={12} className="text-emerald-300" />
               <span>{trialStatus.membership.planName} 이용 중 (무제한)</span>
             </span>
           </div>
-        ) : customApiKey ? (
-          <div className="flex justify-end mb-2.5">
-            <span className="text-[10px] text-neon font-mono flex items-center gap-1.5 uppercase tracking-wider select-none">
-              <Shield size={10} className="text-neon" />
-              나만의 독립 전용 회선 연결됨 (무제한)
+        ) : isLightFreeFeature ? (
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5 px-4 py-2.5 rounded-xl bg-emerald-500/10 border border-emerald-500/35">
+            <span className="text-[11px] text-emerald-200 font-semibold flex items-center gap-1.5">
+              <Cpu size={12} className="text-emerald-400 shrink-0" />
+              <span>
+                무료 개방 카테고리 · 사주 횟수 차감 없이 <strong className="text-white">하루 5회 무료 이용</strong> 가능
+              </span>
             </span>
+            <button
+              type="button"
+              onClick={() => openUpgradeCheckout('voluntary', title)}
+              className="text-[11px] font-bold px-3 py-1 rounded-lg bg-white/5 hover:bg-emerald-400 text-emerald-300 hover:text-bg-dark border border-emerald-500/40 transition-colors flex items-center gap-1 cursor-pointer shrink-0 whitespace-nowrap"
+            >
+              <Crown size={11} />
+              <span>유료 무제한 전환</span>
+            </button>
           </div>
         ) : (
-          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5 px-3 py-2 rounded-lg bg-white/[0.02] border border-border-dark">
-            <span className="text-[11px] text-text-light/70 flex items-center gap-1.5">
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-2.5 px-4 py-2.5 rounded-xl bg-[#0B1426] border border-[#1D2B46]">
+            <span className="text-[11px] text-text-light/75 flex items-center gap-1.5">
               <Cpu size={12} className={trialStatus.freeRemaining > 0 ? 'text-neon' : 'text-amber-400'} />
               {trialStatus.freeRemaining > 0 ? (
                 <span>
-                  초기 무료 체험{' '}
-                  <strong className="text-neon">
+                  전체 통합 무료 체험{' '}
+                  <strong className="text-neon tabular-nums">
                     {trialStatus.freeRemaining} / {trialStatus.freeTrialLimit}회
                   </strong>{' '}
                   남음
                 </span>
               ) : (
                 <span className="text-amber-300 font-bold">
-                  무료 체험 {trialStatus.freeTrialLimit}회 사용 완료 — 유료 이용권으로 무제한 전환 가능
+                  전체 통합 무료 체험 {trialStatus.freeTrialLimit}회 사용 완료 — 유료 이용권으로 무제한 전환 가능
                 </span>
               )}
             </span>
-            <button
-              type="button"
-              onClick={() =>
-                openUpgradeCheckout(trialStatus.freeRemaining > 0 ? 'voluntary' : 'exhausted', title)
-              }
-              className="text-[11px] font-black px-2.5 py-1 rounded bg-amber-400/15 hover:bg-amber-400 text-amber-300 hover:text-bg-dark border border-amber-400/40 transition-colors flex items-center gap-1 cursor-pointer"
-            >
-              <Crown size={11} />
-              <span>{trialStatus.freeRemaining > 0 ? '유료 이용권 전환' : '지금 유료 전환하기'}</span>
-            </button>
+            <div className="flex items-center gap-2 shrink-0">
+              <button
+                type="button"
+                onClick={() =>
+                  openUpgradeCheckout(trialStatus.freeRemaining > 0 ? 'voluntary' : 'exhausted', title)
+                }
+                className="text-[11px] font-bold px-3 py-1 rounded-lg bg-amber-400/15 hover:bg-amber-400 text-amber-300 hover:text-bg-dark border border-amber-400/40 transition-colors flex items-center gap-1 cursor-pointer whitespace-nowrap"
+              >
+                <Crown size={11} />
+                <span>{trialStatus.freeRemaining > 0 ? '유료 이용권 전환' : '지금 유료 전환하기'}</span>
+              </button>
+            </div>
           </div>
         )}
 
@@ -5394,8 +6338,8 @@ export default function FeatureDetail({ featureId, title, description, suggestio
             onChange={(e) => setPrompt(e.target.value)}
             placeholder={isTravelCategory
               ? "여행지, 일정, 취향 등을 자세히 입력해 주세요. (예: 교토 2박 3일 부모님과 힐링 여행)" 
-              : `> ENTER COMMAND FOR ${title.toUpperCase()}...`}
-            className="w-full bg-bg-dark border border-border-dark px-8 py-6 pr-40 focus:outline-none focus:border-neon text-text-light font-mono text-sm min-h-[140px] transition-all placeholder:text-text-light/20"
+              : `${title}에 요청할 내용을 입력해 주세요...`}
+            className="w-full bg-[#0B1426] border border-[#1D2B46] rounded-2xl px-6 py-5 pr-40 focus:outline-none focus:border-neon text-text-light font-sans text-sm min-h-[140px] transition-all placeholder:text-text-light/30"
             onKeyDown={(e) => {
               if (e.key === 'Enter' && !e.shiftKey) {
                 e.preventDefault();
@@ -5405,12 +6349,12 @@ export default function FeatureDetail({ featureId, title, description, suggestio
           />
           
           {/* Universal Action Buttons */}
-          <div className="absolute right-6 bottom-6 flex items-center gap-3">
+          <div className="absolute right-5 bottom-5 flex items-center gap-2.5">
             <button
               type="button"
               onClick={() => imageInputRef.current?.click()}
               title="Upload Image"
-              className="p-3 text-text-light/40 hover:text-neon border border-transparent hover:border-neon/20 transition-all"
+              className="p-3 rounded-xl text-text-light/50 hover:text-neon bg-[#070D19] border border-[#1D2B46] hover:border-neon/40 transition-all cursor-pointer"
             >
               <ImageIcon size={18} />
             </button>
@@ -5418,15 +6362,15 @@ export default function FeatureDetail({ featureId, title, description, suggestio
               type="button"
               onClick={() => genericFileInputRef.current?.click()}
               title="Upload File"
-              className="p-3 text-text-light/40 hover:text-neon border border-transparent hover:border-neon/20 transition-all"
+              className="p-3 rounded-xl text-text-light/50 hover:text-neon bg-[#070D19] border border-[#1D2B46] hover:border-neon/40 transition-all cursor-pointer"
             >
               <FileIcon size={18} />
             </button>
-            <div className="w-px h-6 bg-border-dark mx-1" />
+            <div className="w-px h-6 bg-[#1D2B46] mx-1" />
             <button
               type="submit"
-              disabled={loading || (!prompt.trim() && !selectedImage && !selectedFile && !youtubeUrl.trim())}
-              className="p-4 bg-neon text-bg-dark hover:bg-white disabled:opacity-20 disabled:cursor-not-allowed transition-all"
+              disabled={loading || (!prompt.trim() && !selectedImage && !selectedFile && !youtubeUrl.trim() && !webReferenceUrl.trim())}
+              className="p-4 rounded-xl bg-neon text-bg-dark hover:bg-[#f2d488] disabled:opacity-20 disabled:cursor-not-allowed transition-all cursor-pointer"
             >
               {loading ? <Loader2 className="animate-spin" size={20} /> : <Send size={20} />}
             </button>
@@ -5448,6 +6392,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
           className="hidden" 
         />
       </form>
+      )}
         </>
       )}
     </div>

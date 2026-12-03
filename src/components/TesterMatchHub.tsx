@@ -551,7 +551,7 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="fixed top-6 right-6 z-50 bg-neon text-bg-dark px-5 py-3 rounded-lg shadow-[0_10px_30px_rgba(0,243,255,0.4)] font-bold text-xs flex items-center gap-2 border border-black/20"
+            className="fixed top-6 right-6 z-50 bg-neon text-bg-dark px-5 py-3 rounded-xl shadow-xl font-bold text-xs flex items-center gap-2 border border-black/20"
           >
             <Sparkles size={16} />
             <span>{toastMessage}</span>
@@ -560,31 +560,31 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
       </AnimatePresence>
 
       {/* Top Banner / Header Bar */}
-      <div className="border-b border-border-dark bg-bg-card/40 backdrop-blur-md px-6 lg:px-10 py-6">
+      <div className="border-b border-border-dark bg-[#0B1426]/80 backdrop-blur-md px-6 lg:px-10 py-6">
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-6">
           <div>
-            <div className="flex items-center gap-2 text-xs text-text-light/50 mb-2">
+            <div className="flex items-center gap-2 text-xs text-text-light/55 mb-2">
               <button 
                 onClick={onBackToDashboard}
-                className="hover:text-neon transition-colors"
+                className="hover:text-neon transition-colors cursor-pointer"
               >
                 any1.ai 대시보드
               </button>
               <span>/</span>
-              <span className="text-neon font-medium">테스터 매칭 마이페이지 대시보드</span>
+              <span className="text-neon font-bold">테스터 매칭 마이페이지 대시보드</span>
             </div>
             <div className="flex items-center gap-3">
-              <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-neon to-cyan-400 flex items-center justify-center text-bg-dark shadow-[0_0_20px_rgba(0,243,255,0.3)]">
-                <Smartphone size={22} className="stroke-[2.5]" />
+              <div className="w-10 h-10 rounded-xl bg-neon/15 border border-neon/35 flex items-center justify-center text-neon">
+                <Smartphone size={22} className="stroke-[2.2]" />
               </div>
               <div>
-                <h1 className="text-2xl lg:text-3xl font-black italic tracking-tight text-white flex items-center gap-3">
+                <h1 className="text-2xl lg:text-3xl font-extrabold tracking-tight text-white flex flex-wrap items-center gap-3">
                   <span>TESTER MATCH 14</span>
-                  <span className="text-[10px] font-mono not-italic font-bold bg-neon/15 text-neon border border-neon/30 px-2 py-0.5 rounded tracking-widest uppercase">
+                  <span className="text-[11px] font-bold bg-neon/15 text-neon border border-neon/30 px-2.5 py-0.5 rounded-lg">
                     MyPage Dashboard
                   </span>
                 </h1>
-                <p className="text-xs text-text-light/60 mt-0.5">
+                <p className="text-xs text-text-light/65 mt-0.5">
                   내 앱 등록 및 맞테스트 요청, 타 개발자 앱 일일 실행 체크리스트를 한눈에 관리하는 대시보드
                 </p>
               </div>
@@ -592,42 +592,42 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
           </div>
 
           {/* Quick Metrics Bar */}
-          <div className="flex items-center gap-3 bg-white/5 border border-border-dark p-2 rounded-xl">
+          <div className="flex flex-wrap items-center gap-3 bg-[#070D19] border border-border-dark p-2 rounded-2xl">
             <div className="px-3.5 py-1.5 border-r border-border-dark flex flex-col">
-              <span className="text-[10px] uppercase font-bold text-text-light/40 flex items-center gap-1">
+              <span className="text-[10px] font-bold text-text-light/50 flex items-center gap-1">
                 <Coins size={12} className="text-amber-400" />
                 보유 크레딧
               </span>
-              <span className="text-lg font-black font-mono tabular-nums text-amber-300">
+              <span className="text-lg font-extrabold font-mono tabular-nums text-amber-300">
                 {credits} <span className="text-xs font-sans font-medium text-text-light/50">C</span>
               </span>
             </div>
 
             <div className="px-3.5 py-1.5 border-r border-border-dark flex flex-col">
-              <span className="text-[10px] uppercase font-bold text-text-light/40 flex items-center gap-1">
+              <span className="text-[10px] font-bold text-text-light/50 flex items-center gap-1">
                 <Smartphone size={12} className="text-neon" />
                 내 등록 앱
               </span>
-              <span className="text-lg font-black font-mono tabular-nums text-white">
+              <span className="text-lg font-extrabold font-mono tabular-nums text-white">
                 {myApps.length} <span className="text-xs font-sans font-medium text-text-light/50">개</span>
               </span>
             </div>
 
             <div className="px-3.5 py-1.5 flex flex-col">
-              <span className="text-[10px] uppercase font-bold text-text-light/40 flex items-center gap-1">
-                <CheckSquare size={12} className="text-lime-400" />
+              <span className="text-[10px] font-bold text-text-light/50 flex items-center gap-1">
+                <CheckSquare size={12} className="text-emerald-400" />
                 수행 중인 테스트
               </span>
-              <span className="text-lg font-black font-mono tabular-nums text-lime-400">
+              <span className="text-lg font-extrabold font-mono tabular-nums text-emerald-400">
                 {participatingTests.length} <span className="text-xs font-sans font-medium text-text-light/50">건</span>
               </span>
             </div>
 
             <button
               onClick={openNewRegisterModal}
-              className="ml-2 px-4 py-2.5 bg-neon hover:bg-cyan-300 text-bg-dark font-black text-xs rounded-lg transition-all shadow-[0_0_15px_rgba(0,243,255,0.3)] flex items-center gap-1.5 shrink-0 cursor-pointer"
+              className="ml-1 px-4 py-2.5 bg-neon hover:bg-[#f2d488] text-bg-dark font-bold text-xs rounded-xl transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
             >
-              <Plus size={15} className="stroke-[3]" />
+              <Plus size={15} className="stroke-[2.5]" />
               <span>내 앱 등록 & 맞테스트 요청</span>
             </button>
           </div>
@@ -651,72 +651,74 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
             className="px-3 py-1.5 bg-bg-dark hover:bg-white/10 border border-neon/40 text-neon rounded-lg font-mono text-xs flex items-center gap-2 transition-colors shrink-0 cursor-pointer"
           >
             <span>{SHARED_GOOGLE_GROUP}</span>
-            {copiedGroup ? <Check size={14} className="text-lime-400" /> : <Copy size={14} />}
+            {copiedGroup ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
           </button>
         </div>
       </div>
 
       {/* Navigation Tabs */}
-      <div className="px-6 lg:px-10 border-b border-border-dark flex items-center gap-2 pt-4 bg-bg-dark">
-        <button
-          onClick={() => setActiveTab('mypage')}
-          className={`px-5 py-3 text-xs font-black uppercase tracking-wider border-b-2 transition-all flex items-center gap-2 cursor-pointer ${
-            activeTab === 'mypage'
-              ? 'border-neon text-neon bg-neon/5'
-              : 'border-transparent text-text-light/50 hover:text-white'
-          }`}
-        >
-          <LayoutDashboard size={15} />
-          <span>👤 테스터 매칭 마이페이지</span>
-        </button>
+      <div className="px-6 lg:px-10 pt-5 bg-bg-dark">
+        <div className="max-w-7xl mx-auto flex flex-wrap items-center gap-1.5 bg-[#091121] p-1.5 rounded-2xl border border-border-dark">
+          <button
+            onClick={() => setActiveTab('mypage')}
+            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+              activeTab === 'mypage'
+                ? 'bg-neon text-bg-dark shadow-sm'
+                : 'text-text-light/60 hover:text-white hover:bg-white/[0.04]'
+            }`}
+          >
+            <LayoutDashboard size={15} />
+            <span>👤 테스터 매칭 마이페이지</span>
+          </button>
 
-        <button
-          onClick={() => setActiveTab('my-apps')}
-          className={`px-5 py-3 text-xs font-black uppercase tracking-wider border-b-2 transition-all flex items-center gap-2 cursor-pointer ${
-            activeTab === 'my-apps'
-              ? 'border-neon text-neon bg-neon/5'
-              : 'border-transparent text-text-light/50 hover:text-white'
-          }`}
-        >
-          <Smartphone size={15} />
-          <span>내 등록 앱 & 14일 심층 현황 ({myApps.length})</span>
-        </button>
+          <button
+            onClick={() => setActiveTab('my-apps')}
+            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+              activeTab === 'my-apps'
+                ? 'bg-neon text-bg-dark shadow-sm'
+                : 'text-text-light/60 hover:text-white hover:bg-white/[0.04]'
+            }`}
+          >
+            <Smartphone size={15} />
+            <span>내 등록 앱 & 14일 심층 현황 ({myApps.length})</span>
+          </button>
 
-        <button
-          onClick={() => setActiveTab('explore')}
-          className={`px-5 py-3 text-xs font-black uppercase tracking-wider border-b-2 transition-all flex items-center gap-2 cursor-pointer ${
-            activeTab === 'explore'
-              ? 'border-neon text-neon bg-neon/5'
-              : 'border-transparent text-text-light/50 hover:text-white'
-          }`}
-        >
-          <Search size={15} />
-          <span>맞테스트 찾기 & 크레딧 적립 ({communityApps.length})</span>
-        </button>
+          <button
+            onClick={() => setActiveTab('explore')}
+            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+              activeTab === 'explore'
+                ? 'bg-neon text-bg-dark shadow-sm'
+                : 'text-text-light/60 hover:text-white hover:bg-white/[0.04]'
+            }`}
+          >
+            <Search size={15} />
+            <span>맞테스트 찾기 & 크레딧 적립 ({communityApps.length})</span>
+          </button>
 
-        <button
-          onClick={() => setActiveTab('guide')}
-          className={`px-5 py-3 text-xs font-black uppercase tracking-wider border-b-2 transition-all flex items-center gap-2 cursor-pointer ${
-            activeTab === 'guide'
-              ? 'border-neon text-neon bg-neon/5'
-              : 'border-transparent text-text-light/50 hover:text-white'
-          }`}
-        >
-          <HelpCircle size={15} />
-          <span>구글 콘솔 1분 연동 가이드</span>
-        </button>
+          <button
+            onClick={() => setActiveTab('guide')}
+            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+              activeTab === 'guide'
+                ? 'bg-neon text-bg-dark shadow-sm'
+                : 'text-text-light/60 hover:text-white hover:bg-white/[0.04]'
+            }`}
+          >
+            <HelpCircle size={15} />
+            <span>구글 콘솔 1분 연동 가이드</span>
+          </button>
 
-        <button
-          onClick={() => setActiveTab('pricing')}
-          className={`px-5 py-3 text-xs font-black uppercase tracking-wider border-b-2 transition-all flex items-center gap-2 cursor-pointer ${
-            activeTab === 'pricing'
-              ? 'border-neon text-neon bg-neon/5'
-              : 'border-transparent text-text-light/50 hover:text-white'
-          }`}
-        >
-          <Zap size={15} className="text-amber-400" />
-          <span>패스트트랙 (12명 즉시 배정)</span>
-        </button>
+          <button
+            onClick={() => setActiveTab('pricing')}
+            className={`px-4 py-2.5 rounded-xl text-xs font-bold transition-all flex items-center gap-2 cursor-pointer ${
+              activeTab === 'pricing'
+                ? 'bg-neon text-bg-dark shadow-sm'
+                : 'text-text-light/60 hover:text-white hover:bg-white/[0.04]'
+            }`}
+          >
+            <Zap size={15} className={activeTab === 'pricing' ? 'text-bg-dark' : 'text-amber-400'} />
+            <span>패스트트랙 (12명 즉시 배정)</span>
+          </button>
+        </div>
       </div>
 
       {/* Main Content Viewport */}
@@ -729,19 +731,19 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
           <div className="space-y-8">
             
             {/* 1. Developer Profile & Quick Stats Card */}
-            <div className="p-6 rounded-2xl bg-gradient-to-r from-bg-card via-white/[0.02] to-bg-card border border-border-dark flex flex-col lg:flex-row lg:items-center justify-between gap-6 shadow-xl">
+            <div className="p-6 rounded-2xl bg-[#0B1426] border border-border-dark flex flex-col lg:flex-row lg:items-center justify-between gap-6 shadow-xl">
               <div className="flex items-start gap-4">
-                <div className="w-14 h-14 rounded-2xl bg-gradient-to-tr from-cyan-500 to-neon flex items-center justify-center text-bg-dark font-black text-2xl shadow-[0_0_20px_rgba(0,243,255,0.3)] shrink-0">
+                <div className="w-14 h-14 rounded-2xl bg-neon/15 border border-neon/40 flex items-center justify-center text-neon font-extrabold text-2xl shrink-0">
                   오
                 </div>
                 <div>
                   <div className="flex flex-wrap items-center gap-2 mb-1">
-                    <h2 className="text-lg font-black text-white">오로라크라운</h2>
-                    <span className="text-[10px] font-mono text-amber-300 bg-amber-500/10 border border-amber-500/30 px-2 py-0.5 rounded flex items-center gap-1 font-bold">
+                    <h2 className="text-lg font-extrabold text-white">오로라크라운</h2>
+                    <span className="text-[11px] font-bold text-amber-300 bg-amber-500/10 border border-amber-500/30 px-2.5 py-0.5 rounded-lg flex items-center gap-1">
                       <Star size={10} className="fill-amber-400 text-amber-400" />
                       신뢰도 S등급 파트너 (14일 완주율 100%)
                     </span>
-                    <span className="text-xs text-text-light/40 font-mono">tolgate3803@gmail.com</span>
+                    <span className="text-xs text-text-light/45 font-mono">tolgate3803@gmail.com</span>
                   </div>
                   <p className="text-xs text-text-light/70">
                     현재 <strong>내 앱 1개 맞테스트 요청 중</strong>이며, 동료 개발자의 <strong>앱 {participatingTests.length}개를 성실히 테스트</strong>하고 있습니다.
@@ -752,14 +754,14 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
               <div className="flex items-center gap-3">
                 <button
                   onClick={openNewRegisterModal}
-                  className="px-4 py-2.5 bg-neon hover:bg-cyan-300 text-bg-dark font-black text-xs rounded-xl transition-all shadow-[0_0_15px_rgba(0,243,255,0.3)] flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2.5 bg-neon hover:bg-[#f2d488] text-bg-dark font-bold text-xs rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
                 >
-                  <Plus size={15} className="stroke-[3]" />
+                  <Plus size={15} className="stroke-[2.5]" />
                   <span>새 맞테스트 요청 등록</span>
                 </button>
                 <button
                   onClick={() => setActiveTab('explore')}
-                  className="px-4 py-2.5 bg-white/5 hover:bg-white/10 border border-border-dark text-white font-bold text-xs rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
+                  className="px-4 py-2.5 bg-[#070D19] hover:bg-white/10 border border-border-dark text-white font-bold text-xs rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer"
                 >
                   <Search size={14} />
                   <span>새 앱 맞테스트 찾기 (+1C)</span>
@@ -831,7 +833,7 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
                           </button>
                           <button
                             onClick={() => handleSendReminder(app.name)}
-                            className="px-3 py-1.5 bg-neon hover:bg-cyan-300 text-bg-dark font-black text-xs rounded-lg transition-all flex items-center gap-1.5 cursor-pointer"
+                            className="px-3 py-1.5 bg-neon hover:bg-[#f2d488] text-bg-dark font-bold text-xs rounded-lg transition-all flex items-center gap-1.5 cursor-pointer"
                           >
                             <Bell size={12} />
                             <span>실행 요청 알림</span>
@@ -839,7 +841,7 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
                           <button
                             type="button"
                             onClick={() => handleOpenEditApp(app)}
-                            className="px-3 py-1.5 bg-white/5 hover:bg-white/15 border border-border-dark text-text-light hover:text-white text-xs rounded-lg flex items-center gap-1 font-bold transition-colors cursor-pointer"
+                            className="px-3 py-1.5 bg-[#070D19] hover:bg-white/10 border border-border-dark text-text-light hover:text-white text-xs rounded-lg flex items-center gap-1 font-bold transition-colors cursor-pointer"
                           >
                             <Pencil size={12} />
                             <span>수정</span>
@@ -850,7 +852,7 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
                             className={`px-3 py-1.5 border text-xs rounded-lg flex items-center gap-1 font-bold transition-colors cursor-pointer ${
                               confirmDeleteId === app.id
                                 ? 'bg-red-500/20 border-red-500 text-red-300 hover:bg-red-500/30'
-                                : 'bg-white/5 border-border-dark text-text-light/70 hover:text-red-400 hover:border-red-500/40'
+                                : 'bg-[#070D19] border-border-dark text-text-light/70 hover:text-red-400 hover:border-red-500/40'
                             }`}
                           >
                             <Trash2 size={12} />
@@ -860,30 +862,30 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
                       </div>
 
                       {/* Progress meters strip */}
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-white/[0.02] p-4 rounded-xl border border-border-dark/40">
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-[#070D19] p-4 rounded-xl border border-border-dark">
                         <div className="space-y-1.5">
                           <div className="flex justify-between text-xs font-mono">
-                            <span className="text-text-light/60 font-sans font-bold flex items-center gap-1">
+                            <span className="text-text-light/65 font-sans font-bold flex items-center gap-1">
                               <Users size={13} className="text-neon" />
                               테스터 모집률
                             </span>
-                            <span className="text-neon font-black">{app.currentTesters} / {app.targetTesters} 명 ({percentTesters}%)</span>
+                            <span className="text-neon font-bold">{app.currentTesters} / {app.targetTesters} 명 ({percentTesters}%)</span>
                           </div>
-                          <div className="w-full h-2 bg-bg-dark rounded-full overflow-hidden">
+                          <div className="w-full h-2 bg-[#0B1426] rounded-full overflow-hidden">
                             <div className="h-full bg-neon rounded-full" style={{ width: `${percentTesters}%` }} />
                           </div>
                         </div>
 
                         <div className="space-y-1.5">
                           <div className="flex justify-between text-xs font-mono">
-                            <span className="text-text-light/60 font-sans font-bold flex items-center gap-1">
-                              <Clock size={13} className="text-lime-400" />
+                            <span className="text-text-light/65 font-sans font-bold flex items-center gap-1">
+                              <Clock size={13} className="text-emerald-400" />
                               14일 유지 진행률
                             </span>
-                            <span className="text-lime-400 font-black">{app.daysElapsed} / {app.totalDays} 일차 (D-{daysRemaining})</span>
+                            <span className="text-emerald-400 font-bold">{app.daysElapsed} / {app.totalDays} 일차 (D-{daysRemaining})</span>
                           </div>
-                          <div className="w-full h-2 bg-bg-dark rounded-full overflow-hidden">
-                            <div className="h-full bg-lime-400 rounded-full" style={{ width: `${percentDays}%` }} />
+                          <div className="w-full h-2 bg-[#0B1426] rounded-full overflow-hidden">
+                            <div className="h-full bg-emerald-400 rounded-full" style={{ width: `${percentDays}%` }} />
                           </div>
                         </div>
                       </div>
@@ -897,8 +899,8 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
             <div className="space-y-4">
               <div className="flex items-center justify-between">
                 <div>
-                  <h3 className="text-base font-black text-white flex items-center gap-2">
-                    <CheckSquare size={18} className="text-lime-400" />
+                  <h3 className="text-base font-extrabold text-white flex items-center gap-2">
+                    <CheckSquare size={18} className="text-emerald-400" />
                     <span>내가 테스트 중인 다른 개발자 앱 ({participatingTests.length}건)</span>
                   </h3>
                   <p className="text-xs text-text-light/60 mt-0.5">
@@ -955,7 +957,7 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
                       <div className="space-y-1.5 p-3 bg-white/[0.02] rounded-xl border border-border-dark/40">
                         <div className="flex items-center justify-between text-xs font-mono">
                           <span className="text-text-light/60">14일 유지 진행:</span>
-                          <span className="text-lime-400 font-bold">{test.daysElapsed} / 14일차 (D-{daysRemaining})</span>
+                          <span className="text-emerald-400 font-bold">{test.daysElapsed} / 14일차 (D-{daysRemaining})</span>
                         </div>
                         {/* 14 day check boxes */}
                         <div className="grid grid-cols-14 gap-1 pt-1">
@@ -963,7 +965,7 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
                             <div
                               key={idx}
                               title={`Day ${idx + 1}: ${isDone ? '완료' : '대기'}`}
-                              className={`h-4 rounded-sm flex items-center justify-center text-[8px] font-mono font-bold ${
+                              className={`h-4 rounded-md flex items-center justify-center text-[8px] font-mono font-bold ${
                                 isDone 
                                   ? 'bg-emerald-500 text-bg-dark' 
                                   : idx < test.daysElapsed 
@@ -1009,7 +1011,7 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
             {/* 4. SECTION: 상호 맞교환 매칭 파트너 검증표 */}
             <div className="space-y-3 border-t border-border-dark pt-6">
               <div className="flex items-center justify-between">
-                <h3 className="text-base font-black text-white flex items-center gap-2">
+                <h3 className="text-base font-extrabold text-white flex items-center gap-2">
                   <UserCheck size={18} className="text-neon" />
                   <span>1:1 상호 맞테스트 파트너 교환 현황</span>
                 </h3>
@@ -1018,10 +1020,10 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
                 </span>
               </div>
 
-              <div className="overflow-x-auto border border-border-dark rounded-xl bg-bg-card/50">
+              <div className="overflow-x-auto border border-border-dark rounded-2xl bg-[#0B1426]">
                 <table className="w-full text-left text-xs">
                   <thead>
-                    <tr className="border-b border-border-dark bg-white/[0.02] text-text-light/40 text-[10px] uppercase font-mono">
+                    <tr className="border-b border-border-dark bg-[#070D19] text-text-light/50 text-[11px] font-bold">
                       <th className="py-3 px-4">맞테스트 파트너</th>
                       <th className="py-3 px-4">파트너의 앱</th>
                       <th className="py-3 px-4">내가 설치함</th>
@@ -1030,10 +1032,10 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
                       <th className="py-3 px-4 text-right">상호 신뢰도</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-border-dark/40 font-mono text-[11px]">
+                  <tbody className="divide-y divide-border-dark/60 font-mono text-[11px]">
                     <tr className="hover:bg-white/[0.02]">
                       <td className="py-3 px-4 font-sans font-bold text-white flex items-center gap-2">
-                        <div className="w-6 h-6 rounded-full bg-cyan-500/20 text-neon flex items-center justify-center text-[10px]">몰</div>
+                        <div className="w-6 h-6 rounded-full bg-sky-500/20 text-sky-300 flex items-center justify-center text-[10px]">몰</div>
                         <span>몰입연구소</span>
                       </td>
                       <td className="py-3 px-4 font-sans text-text-light/80">포커스 타이머</td>
@@ -1043,9 +1045,9 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
                       <td className="py-3 px-4 text-emerald-400 font-sans font-bold">
                         ✓ any1.ai 설치 완료 (2일차)
                       </td>
-                      <td className="py-3 px-4 text-lime-400">정상 유지 중 (D-2)</td>
+                      <td className="py-3 px-4 text-emerald-400">정상 유지 중 (D-2)</td>
                       <td className="py-3 px-4 text-right">
-                        <span className="text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded">
+                        <span className="text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded-lg">
                           100% 매칭
                         </span>
                       </td>
@@ -1063,7 +1065,7 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
                       <td className="py-3 px-4 text-emerald-400 font-sans font-bold">
                         ✓ any1.ai 설치 완료 (2일차)
                       </td>
-                      <td className="py-3 px-4 text-lime-400">정상 유지 중 (D-7)</td>
+                      <td className="py-3 px-4 text-emerald-400">정상 유지 중 (D-7)</td>
                       <td className="py-3 px-4 text-right">
                         <span className="text-[10px] bg-emerald-500/10 text-emerald-400 border border-emerald-500/30 px-2 py-0.5 rounded">
                           100% 매칭
@@ -1186,7 +1188,7 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
 
                         <button
                           onClick={() => handleSendReminder(app.name)}
-                          className="px-3.5 py-1.5 bg-neon hover:bg-cyan-300 text-bg-dark font-black text-xs rounded-lg transition-all flex items-center gap-1.5 shadow-[0_0_12px_rgba(0,243,255,0.2)] cursor-pointer"
+                          className="px-3.5 py-1.5 bg-neon hover:bg-[#f2d488] text-bg-dark font-bold text-xs rounded-lg transition-all flex items-center gap-1.5 cursor-pointer"
                         >
                           <Bell size={13} />
                           <span>테스터 전원 실행 알림</span>
@@ -1195,7 +1197,7 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
                     </div>
 
                     {/* Twin Progress Meters (Testers + 14-Day Streak) */}
-                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 bg-white/[0.02] p-5 rounded-xl border border-border-dark/40">
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-6 bg-[#070D19] p-5 rounded-xl border border-border-dark">
                       {/* Metric 1: Tester Count */}
                       <div className="space-y-2">
                         <div className="flex items-center justify-between text-xs">
@@ -1203,13 +1205,13 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
                             <Users size={14} className="text-neon" />
                             <span>12인 테스터 참여율</span>
                           </span>
-                          <span className="font-mono tabular-nums text-neon font-black">
+                          <span className="font-mono tabular-nums text-neon font-bold">
                             {app.currentTesters} / {app.targetTesters} 명 ({percentTesters}%)
                           </span>
                         </div>
-                        <div className="w-full h-2.5 bg-bg-dark rounded-full overflow-hidden border border-border-dark">
+                        <div className="w-full h-2.5 bg-[#0B1426] rounded-full overflow-hidden border border-border-dark">
                           <div 
-                            className="h-full bg-gradient-to-r from-cyan-500 to-neon rounded-full transition-all duration-500"
+                            className="h-full bg-gradient-to-r from-sky-400 to-neon rounded-full transition-all duration-500"
                             style={{ width: `${percentTesters}%` }}
                           />
                         </div>
@@ -1223,16 +1225,16 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
                       <div className="space-y-2">
                         <div className="flex items-center justify-between text-xs">
                           <span className="font-bold text-text-light flex items-center gap-1.5">
-                            <Clock size={14} className="text-lime-400" />
+                            <Clock size={14} className="text-emerald-400" />
                             <span>14일 연속 테스트 유지 현황</span>
                           </span>
-                          <span className="font-mono tabular-nums text-lime-400 font-black">
+                          <span className="font-mono tabular-nums text-emerald-400 font-bold">
                             {app.daysElapsed} / {app.totalDays} 일차 ({percentDays}%)
                           </span>
                         </div>
-                        <div className="w-full h-2.5 bg-bg-dark rounded-full overflow-hidden border border-border-dark">
+                        <div className="w-full h-2.5 bg-[#0B1426] rounded-full overflow-hidden border border-border-dark">
                           <div 
-                            className="h-full bg-gradient-to-r from-emerald-500 to-lime-400 rounded-full transition-all duration-500"
+                            className="h-full bg-emerald-400 rounded-full transition-all duration-500"
                             style={{ width: `${percentDays}%` }}
                           />
                         </div>
@@ -1278,7 +1280,7 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
                                   <span>{t.name}</span>
                                 </td>
                                 <td className="py-2.5 px-4 text-text-light/70">{t.device}</td>
-                                <td className="py-2.5 px-4 text-lime-400 font-bold">{t.day}일차 완료</td>
+                                <td className="py-2.5 px-4 text-emerald-400 font-bold">{t.day}일차 완료</td>
                                 <td className="py-2.5 px-4 text-text-light/60 font-sans">{t.verifiedAt}</td>
                                 <td className="py-2.5 px-4 text-right">
                                   <span className="inline-flex items-center gap-1 text-[10px] text-emerald-400 bg-emerald-500/10 px-2 py-0.5 rounded border border-emerald-500/30">
@@ -1414,10 +1416,10 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
                         <button
                           onClick={() => setVerifyModalApp(app)}
                           disabled={isTested}
-                          className={`w-full py-2.5 rounded-lg text-xs font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                          className={`w-full py-2.5 rounded-xl text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                             isTested 
                               ? 'bg-emerald-500/20 text-emerald-400 border border-emerald-500/40 cursor-default'
-                              : 'bg-neon hover:bg-cyan-300 text-bg-dark shadow-[0_0_12px_rgba(0,243,255,0.2)]'
+                              : 'bg-neon hover:bg-[#f2d488] text-bg-dark'
                           }`}
                         >
                           {isTested ? (
@@ -1615,19 +1617,19 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
               </div>
 
               {/* Plan 2: Best Value */}
-              <div className="bg-bg-card border-2 border-neon p-6 rounded-2xl flex flex-col justify-between space-y-6 relative shadow-[0_0_30px_rgba(0,243,255,0.15)]">
-                <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-neon text-bg-dark text-[10px] font-black uppercase tracking-widest px-3 py-0.5 rounded-full shadow">
+              <div className="bg-[#0B1426] border-2 border-neon p-6 rounded-2xl flex flex-col justify-between space-y-6 relative shadow-xl">
+                <div className="absolute -top-3 left-1/2 -translate-x-1/2 bg-neon text-bg-dark text-[10px] font-bold uppercase tracking-widest px-3 py-0.5 rounded-full shadow">
                   가장 인기 (BEST)
                 </div>
 
                 <div>
                   <span className="text-xs font-mono font-bold text-neon uppercase">Instant 12 Testers</span>
-                  <h3 className="text-xl font-black text-white mt-1">패스트트랙 12</h3>
-                  <p className="text-xs text-text-light/60 mt-2">내가 남의 앱을 깔지 않아도 12명의 전담 테스터가 즉시 배정되어 14일을 완주합니다.</p>
+                  <h3 className="text-xl font-extrabold text-white mt-1">패스트트랙 12</h3>
+                  <p className="text-xs text-text-light/65 mt-2">내가 남의 앱을 깔지 않아도 12명의 전담 테스터가 즉시 배정되어 14일을 완주합니다.</p>
                   
                   <div className="mt-6 mb-6">
-                    <span className="text-3xl font-black text-neon font-mono">29,000원</span>
-                    <span className="text-xs text-text-light/40 ml-1">/ 1개 앱</span>
+                    <span className="text-3xl font-extrabold text-neon font-mono tabular-nums">29,000원</span>
+                    <span className="text-xs text-text-light/45 ml-1">/ 1개 앱</span>
                   </div>
 
                   <ul className="space-y-2.5 text-xs text-text-light/80">
@@ -1656,7 +1658,7 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
                     setCheckoutMode('checkout');
                     setIsCheckoutModalOpen(true);
                   }}
-                  className="w-full py-3 bg-neon hover:bg-cyan-300 text-bg-dark text-xs font-black rounded-lg transition-all shadow-[0_0_15px_rgba(0,243,255,0.3)] cursor-pointer flex items-center justify-center gap-1.5"
+                  className="w-full py-3 bg-neon hover:bg-[#f2d488] text-bg-dark text-xs font-bold rounded-xl transition-all cursor-pointer flex items-center justify-center gap-1.5"
                 >
                   <CreditCard size={14} />
                   <span>패스트트랙 12 신청하기 (29,000원)</span>
@@ -1793,15 +1795,15 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
 
                   <div>
                     <label className="block text-text-light/70 font-bold mb-1">등록 비용 / 크레딧</label>
-                    <div className="p-2.5 bg-bg-dark border border-border-dark rounded-lg flex items-center justify-between text-amber-300 font-mono font-bold">
-                      <span className="text-lime-400 font-bold text-xs">무료 (환영 혜택 지원)</span>
+                    <div className="p-2.5 bg-[#070D19] border border-border-dark rounded-xl flex items-center justify-between text-amber-300 font-mono font-bold">
+                      <span className="text-emerald-400 font-bold text-xs">무료 (환영 혜택 지원)</span>
                       <button
                         type="button"
                         onClick={() => {
                           setCredits(prev => prev + 12);
                           showToast('⚡ +12 크레딧이 무료 충전되었습니다!');
                         }}
-                        className="text-[10px] bg-neon/15 hover:bg-neon hover:text-bg-dark text-neon border border-neon/30 px-2 py-0.5 rounded transition-colors font-sans cursor-pointer"
+                        className="text-[10px] bg-neon/15 hover:bg-neon hover:text-bg-dark text-neon border border-neon/30 px-2 py-0.5 rounded-lg transition-colors font-sans cursor-pointer"
                       >
                         +12C 무료충전
                       </button>
@@ -1818,7 +1820,7 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
                     value={newTestingUrl}
                     onChange={(e) => setNewTestingUrl(e.target.value)}
                     placeholder="https://play.google.com/apps/testing/com.example.app"
-                    className="w-full bg-bg-dark border border-border-dark p-2.5 rounded-lg text-white outline-none focus:border-neon font-mono text-[11px]"
+                    className="w-full bg-[#070D19] border border-border-dark p-2.5 rounded-xl text-white outline-none focus:border-neon font-mono text-[11px]"
                   />
                   <p className="text-[10px] text-text-light/40 mt-1">
                     * 비워두시면 입력하신 패키지명으로 자동 완성됩니다.
@@ -1832,7 +1834,7 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
                     value={newSummary}
                     onChange={(e) => setNewSummary(e.target.value)}
                     placeholder="테스터들이 어떤 앱인지 쉽게 알 수 있도록 적어주세요."
-                    className="w-full bg-bg-dark border border-border-dark p-2.5 rounded-lg text-white outline-none focus:border-neon font-sans"
+                    className="w-full bg-[#070D19] border border-border-dark p-2.5 rounded-xl text-white outline-none focus:border-neon font-sans"
                   />
                 </div>
 
@@ -1843,13 +1845,13 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
                       setIsRegisterModalOpen(false);
                       setEditingAppId(null);
                     }}
-                    className="px-4 py-2.5 bg-white/5 hover:bg-white/10 text-text-light text-xs font-bold rounded-lg transition-colors cursor-pointer"
+                    className="px-4 py-2.5 bg-[#070D19] hover:bg-white/10 border border-border-dark text-text-light text-xs font-bold rounded-xl transition-colors cursor-pointer"
                   >
                     취소
                   </button>
                   <button
                     type="submit"
-                    className="px-5 py-2.5 bg-neon hover:bg-cyan-300 text-bg-dark text-xs font-black rounded-lg transition-all shadow-[0_0_15px_rgba(0,243,255,0.3)] flex items-center gap-1.5 cursor-pointer"
+                    className="px-5 py-2.5 bg-neon hover:bg-[#f2d488] text-bg-dark text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
                   >
                     <span>{editingAppId ? '수정 내용 저장하기' : '등록 및 12명 매칭 시작'}</span>
                     <ArrowRight size={14} />
@@ -1926,7 +1928,7 @@ export default function TesterMatchHub({ onBackToDashboard, onOpenBuildSyncGuide
                 </button>
                 <button
                   onClick={handleConfirmVerification}
-                  className="px-5 py-2 bg-neon hover:bg-cyan-300 text-bg-dark text-xs font-black rounded-lg transition-all shadow-[0_0_15px_rgba(0,243,255,0.3)] flex items-center gap-1.5 cursor-pointer"
+                  className="px-5 py-2.5 bg-neon hover:bg-[#f2d488] text-bg-dark text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
                 >
                   <CheckCircle2 size={15} />
                   <span>설치 완료 및 마이페이지에 등록</span>

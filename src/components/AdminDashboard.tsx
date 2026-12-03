@@ -30,9 +30,13 @@ import {
   Smartphone,
   Layers,
   Package,
-  Megaphone
+  Megaphone,
+  Video,
+  Users,
+  Calendar
 } from 'lucide-react';
 import AdManagerPanel from './AdManagerPanel';
+import { getStoredAdminToken, setStoredAdminToken } from '../utils/membershipClient';
 
 interface VisitLog {
   id: string;
@@ -56,7 +60,7 @@ interface AdminOrderRecord {
   depositorName: string;
   contact: string;
   email: string;
-  paymentMethod: 'bank_transfer' | 'remittance_link' | 'toss_pg';
+  paymentMethod: 'bank_transfer' | 'remittance_link' | 'toss_pg' | 'card_link' | 'card_request';
   status: 'pending' | 'paid' | 'completed' | 'cancelled';
   createdAt: string;
   updatedAt: string;
@@ -69,6 +73,7 @@ interface AdminPaymentConfig {
   accountNumber: string;
   accountHolder: string;
   remittanceUrl: string;
+  cardPaymentUrl: string;
   contactInfo: string;
   paymentNotice: string;
   tossClientKey: string;
@@ -82,30 +87,79 @@ interface PaymentStats {
   totalCount: number;
 }
 
+interface VisitorPeriodStats {
+  uniqueVisitors: number;
+  visits: number;
+  hits: number;
+}
+
+interface VisitorSummary {
+  dateKey: string;
+  today: VisitorPeriodStats;
+  week: VisitorPeriodStats;
+  month: VisitorPeriodStats;
+  year: VisitorPeriodStats;
+  allTimeVisits: number;
+  allTimeHits: number;
+  recentDays: Array<{
+    dateKey: string;
+    label: string;
+    uniqueVisitors: number;
+    visits: number;
+  }>;
+}
+
 interface AdminDashboardProps {
   onBack?: () => void;
   onOpenIconGuide?: () => void;
   onOpenBuildSync?: () => void;
   onOpenAssets?: () => void;
+  onOpenHeroVideo?: (adminPass: string) => void;
+  onOpenAiKeyModal?: () => void;
+  onOpenTesterHub?: () => void;
 }
 
 export default function AdminDashboard({
   onBack,
   onOpenIconGuide,
   onOpenBuildSync,
-  onOpenAssets
+  onOpenAssets,
+  onOpenHeroVideo,
+  onOpenAiKeyModal,
+  onOpenTesterHub
 }: AdminDashboardProps = {}) {
   const [password, setPassword] = useState('');
+  const [adminToken, setAdminToken] = useState('');
+  const [needsSetup, setNeedsSetup] = useState(false);
+  const [lockedByEnv, setLockedByEnv] = useState(false);
+  const [checkingAuthStatus, setCheckingAuthStatus] = useState(true);
+  const [setupConfirmPassword, setSetupConfirmPassword] = useState('');
   const [isAuthorized, setIsAuthorized] = useState(false);
   const [error, setError] = useState('');
   const [logs, setLogs] = useState<VisitLog[]>([]);
+  const [visitorSummary, setVisitorSummary] = useState<VisitorSummary | null>(null);
   const [loading, setLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [autoRefresh, setAutoRefresh] = useState(true);
   const refreshTimer = useRef<NodeJS.Timeout | null>(null);
 
   // Admin Console active section tab
-  const [adminTab, setAdminTab] = useState<'traffic' | 'payments' | 'ads'>('traffic');
+  const [adminTab, setAdminTab] = useState<'traffic' | 'payments' | 'quota' | 'ads'>('traffic');
+
+  // AI Quota & Budget Guardrail states
+  const [quotaConfig, setQuotaConfig] = useState({
+    dailyIpFreeLimit: 2,
+    dailyMemberLimit: 30,
+    dailyGlobalAiLimit: 300
+  });
+  const [quotaUsage, setQuotaUsage] = useState({
+    dateKey: '',
+    globalCount: 0,
+    uniqueIpCount: 0,
+    activeMemberCount: 0
+  });
+  const [savingQuota, setSavingQuota] = useState(false);
+  const [quotaStatusMsg, setQuotaStatusMsg] = useState<{ success?: boolean; text?: string }>({});
 
   // Payment & order management states
   const [orders, setOrders] = useState<AdminOrderRecord[]>([]);
@@ -116,12 +170,13 @@ export default function AdminDashboard({
     totalCount: 0
   });
   const [paymentConfig, setPaymentConfig] = useState<AdminPaymentConfig>({
-    bankName: '',
-    accountNumber: '',
-    accountHolder: '',
+    bankName: '농협',
+    accountNumber: '356-0508-3482-03',
+    accountHolder: '김상술',
     remittanceUrl: '',
+    cardPaymentUrl: '',
     contactInfo: '010-2459-9811 / tolgate3803@gmail.com',
-    paymentNotice: '입금 확인 후 이용권 승인 및 안내 메일/연락을 빠르게 보내드립니다.',
+    paymentNotice: '입금·결제 확인 후 이용권 승인 및 안내 메일/연락을 빠르게 보내드립니다.',
     tossClientKey: '',
     tossSecretKey: ''
   });
@@ -138,13 +193,78 @@ export default function AdminDashboard({
   const [isChanging, setIsChanging] = useState(false);
   const [changeStatus, setChangeStatus] = useState<{ success?: boolean; message?: string; error?: string }>({});
 
-  // Check if they already unlocked it in this session
-  useEffect(() => {
-    const savedPass = localStorage.getItem('any1_admin_password');
-    if (savedPass) {
-      setPassword(savedPass);
-      verifyPassword(savedPass);
+  const buildAuthHeaders = (tokenOverride?: string): Record<string, string> => {
+    const activeToken = tokenOverride ?? adminToken;
+    const headers: Record<string, string> = { 'Content-Type': 'application/json' };
+    if (activeToken) {
+      headers['Authorization'] = `Bearer ${activeToken}`;
+    } else if (password) {
+      headers['x-admin-password'] = password;
     }
+    return headers;
+  };
+
+  // Check server auth configuration status (never reads or stores plaintext password in localStorage)
+  const refreshAuthStatus = async () => {
+    setCheckingAuthStatus(true);
+    try {
+      const res = await fetch('/api/admin/auth-status');
+      const data = await res.json();
+      if (res.ok) {
+        setNeedsSetup(Boolean(data.needsSetup));
+        setLockedByEnv(Boolean(data.lockedByEnv));
+      }
+    } catch {
+      // ignore network probe errors
+    } finally {
+      setCheckingAuthStatus(false);
+    }
+  };
+
+  useEffect(() => {
+    try {
+      localStorage.removeItem('any1_admin_password');
+    } catch {
+      // ignore storage errors
+    }
+
+    const existingToken = getStoredAdminToken();
+    if (existingToken) {
+      setCheckingAuthStatus(true);
+      fetch('/api/admin/visits', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${existingToken}`
+        },
+        body: JSON.stringify({})
+      })
+        .then((res) => res.json().then((data) => ({ ok: res.ok, data })))
+        .then(({ ok, data }) => {
+          if (ok && data?.success) {
+            setAdminToken(existingToken);
+            setLockedByEnv(Boolean(data.lockedByEnv));
+            setNeedsSetup(false);
+            setIsAuthorized(true);
+            setLogs(data.visits || []);
+            if (data.visitorSummary) setVisitorSummary(data.visitorSummary);
+            void fetchOrders('', true, existingToken);
+            void fetchQuotaConfig(existingToken);
+          } else {
+            setStoredAdminToken(null);
+            void refreshAuthStatus();
+          }
+        })
+        .catch(() => {
+          void refreshAuthStatus();
+        })
+        .finally(() => {
+          setCheckingAuthStatus(false);
+        });
+      return;
+    }
+
+    void refreshAuthStatus();
   }, []);
 
   // Handle auto-refresh
@@ -164,7 +284,7 @@ export default function AdminDashboard({
         clearInterval(refreshTimer.current);
       }
     };
-  }, [isAuthorized, autoRefresh, password]);
+  }, [isAuthorized, autoRefresh, password, adminToken]);
 
   const verifyPassword = async (passToVerify: string) => {
     setLoading(true);
@@ -179,11 +299,20 @@ export default function AdminDashboard({
       });
       const data = await res.json();
       if (res.ok && data.success) {
+        const nextToken = data.token || '';
+        setAdminToken(nextToken);
+        if (nextToken) setStoredAdminToken(nextToken);
+        setLockedByEnv(Boolean(data.lockedByEnv));
+        setNeedsSetup(false);
         setIsAuthorized(true);
         setLogs(data.visits);
-        localStorage.setItem('any1_admin_password', passToVerify);
-        fetchOrders(passToVerify, true);
+        if (data.visitorSummary) setVisitorSummary(data.visitorSummary);
+        fetchOrders(passToVerify, true, nextToken);
+        fetchQuotaConfig(nextToken);
       } else {
+        if (data.needsSetup) {
+          setNeedsSetup(true);
+        }
         setError(data.error || '비밀번호가 올바르지 않습니다.');
         setIsAuthorized(false);
       }
@@ -194,19 +323,66 @@ export default function AdminDashboard({
     }
   };
 
-  const fetchLogs = async (pass: string, quiet = false) => {
+  const handleInitialSetupSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = password.trim();
+    if (trimmed.length < 6) {
+      setError('보안을 위해 비밀번호는 최소 6자 이상으로 입력해 주세요.');
+      return;
+    }
+    if (trimmed !== setupConfirmPassword.trim()) {
+      setError('입력하신 두 비밀번호가 서로 일치하지 않습니다.');
+      return;
+    }
+    setLoading(true);
+    setError('');
+    try {
+      const res = await fetch('/api/admin/setup-password', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ newPassword: trimmed })
+      });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        const nextToken = data.token || '';
+        setAdminToken(nextToken);
+        if (nextToken) setStoredAdminToken(nextToken);
+        setNeedsSetup(false);
+        setLockedByEnv(false);
+        setSetupConfirmPassword('');
+        await fetchLogs(trimmed, true, nextToken);
+        await fetchOrders(trimmed, true, nextToken);
+        await fetchQuotaConfig(nextToken);
+        setIsAuthorized(true);
+      } else {
+        if (res.status === 409) {
+          setNeedsSetup(false);
+        }
+        setError(data.error || '초기 비밀번호 설정에 실패했습니다.');
+      }
+    } catch {
+      setError('서버와 통신하는 데 실패했습니다.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const fetchLogs = async (pass: string, quiet = false, tokenOverride?: string) => {
     if (!quiet) setLoading(true);
     try {
       const res = await fetch('/api/admin/visits', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
+        headers: buildAuthHeaders(tokenOverride),
         body: JSON.stringify({ password: pass })
       });
       const data = await res.json();
       if (res.ok && data.success) {
         setLogs(data.visits);
+        if (data.visitorSummary) setVisitorSummary(data.visitorSummary);
+        if (data.token && !adminToken) {
+          setAdminToken(data.token);
+          setStoredAdminToken(data.token);
+        }
       }
     } catch (err) {
       console.error("Failed to fetch logs:", err);
@@ -215,11 +391,11 @@ export default function AdminDashboard({
     }
   };
 
-  const fetchOrders = async (pass: string, quiet = false) => {
+  const fetchOrders = async (pass: string, quiet = false, tokenOverride?: string) => {
     try {
       const res = await fetch('/api/admin/orders', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: buildAuthHeaders(tokenOverride),
         body: JSON.stringify({ password: pass })
       });
       const data = await res.json();
@@ -235,6 +411,7 @@ export default function AdminDashboard({
             accountNumber: prev.accountNumber || data.paymentConfig.accountNumber,
             accountHolder: prev.accountHolder || data.paymentConfig.accountHolder,
             remittanceUrl: prev.remittanceUrl || data.paymentConfig.remittanceUrl,
+            cardPaymentUrl: prev.cardPaymentUrl || data.paymentConfig.cardPaymentUrl || '',
             contactInfo: prev.contactInfo || data.paymentConfig.contactInfo,
             paymentNotice: prev.paymentNotice || data.paymentConfig.paymentNotice
           }));
@@ -245,6 +422,55 @@ export default function AdminDashboard({
     }
   };
 
+  const fetchQuotaConfig = async (tokenOverride?: string) => {
+    try {
+      const res = await fetch('/api/admin/quota-config', {
+        headers: buildAuthHeaders(tokenOverride)
+      });
+      const data = await res.json();
+      if (res.ok && data?.success) {
+        if (data.config) setQuotaConfig(data.config);
+        if (data.usage) setQuotaUsage(data.usage);
+      }
+    } catch (err) {
+      console.error("Failed to fetch quota config:", err);
+    }
+  };
+
+  const handleSaveQuotaConfig = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setSavingQuota(true);
+    setQuotaStatusMsg({});
+    try {
+      const res = await fetch('/api/admin/quota-config', {
+        method: 'POST',
+        headers: buildAuthHeaders(),
+        body: JSON.stringify(quotaConfig)
+      });
+      const data = await res.json();
+      if (res.ok && data?.success) {
+        if (data.config) setQuotaConfig(data.config);
+        if (data.usage) setQuotaUsage(data.usage);
+        setQuotaStatusMsg({
+          success: true,
+          text: '요금 폭탄 방지 안전 상한선이 서버에 즉시 적용되었습니다.'
+        });
+      } else {
+        setQuotaStatusMsg({
+          success: false,
+          text: data?.error || '상한선 저장에 실패했습니다.'
+        });
+      }
+    } catch {
+      setQuotaStatusMsg({
+        success: false,
+        text: '서버 통신 중 오류가 발생했습니다.'
+      });
+    } finally {
+      setSavingQuota(false);
+    }
+  };
+
   const handleSavePaymentConfig = async (e: React.FormEvent) => {
     e.preventDefault();
     setSavingPaymentCfg(true);
@@ -252,7 +478,7 @@ export default function AdminDashboard({
     try {
       const res = await fetch('/api/admin/payment-config', {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: buildAuthHeaders(),
         body: JSON.stringify({
           password,
           config: paymentConfig
@@ -290,7 +516,7 @@ export default function AdminDashboard({
       const adminNote = orderNotesDraft[orderId];
       const res = await fetch(`/api/admin/orders/${encodeURIComponent(orderId)}/status`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: buildAuthHeaders(),
         body: JSON.stringify({
           password,
           status,
@@ -314,10 +540,21 @@ export default function AdminDashboard({
   };
 
   const handleLogout = () => {
-    localStorage.removeItem('any1_admin_password');
+    const activeToken = adminToken || getStoredAdminToken();
+    if (activeToken) {
+      fetch('/api/admin/logout', {
+        method: 'POST',
+        headers: buildAuthHeaders(activeToken)
+      }).catch(() => {
+        // ignore logout error
+      });
+    }
+    setStoredAdminToken(null);
     setIsAuthorized(false);
+    setAdminToken('');
     setPassword('');
     setLogs([]);
+    void refreshAuthStatus();
   };
 
   const generateRandomPassword = () => {
@@ -332,8 +569,8 @@ export default function AdminDashboard({
 
   const handlePasswordChangeSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newAdminPassword || newAdminPassword.trim().length < 4) {
-      setChangeStatus({ error: '비밀번호는 최소 4자 이상이어야 합니다.' });
+    if (!newAdminPassword || newAdminPassword.trim().length < 6) {
+      setChangeStatus({ error: '보안을 위해 새 비밀번호는 최소 6자 이상이어야 합니다.' });
       return;
     }
     
@@ -343,9 +580,7 @@ export default function AdminDashboard({
     try {
       const res = await fetch('/api/admin/change-password', {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json'
-        },
+        headers: buildAuthHeaders(),
         body: JSON.stringify({
           currentPassword: password,
           newPassword: newAdminPassword.trim()
@@ -354,10 +589,13 @@ export default function AdminDashboard({
       
       const data = await res.json();
       if (res.ok && data.success) {
-        setChangeStatus({ success: true, message: '보안 비밀번호가 성공적으로 변경 및 반영되었습니다!' });
+        setChangeStatus({ success: true, message: '보안 비밀번호가 암호화되어 성공적으로 변경 및 반영되었습니다!' });
         const updatedPass = newAdminPassword.trim();
         setPassword(updatedPass);
-        localStorage.setItem('any1_admin_password', updatedPass);
+        if (data.token) {
+          setAdminToken(data.token);
+          setStoredAdminToken(data.token);
+        }
         setNewAdminPassword('');
       } else {
         setChangeStatus({ error: data.error || '비밀번호 변경 중 오류가 발생했습니다.' });
@@ -417,86 +655,159 @@ export default function AdminDashboard({
 
   if (!isAuthorized) {
     return (
-      <div className="max-w-md mx-auto py-24 font-mono">
-        <motion.div 
+      <div className="max-w-md mx-auto py-20 font-sans">
+        <motion.div
           initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
-          className="bg-bg-dark border border-border-dark p-8 rounded shadow-2xl relative"
+          className="bg-[#0B1426] border border-border-dark p-8 rounded-2xl shadow-2xl relative"
         >
-          {/* Futuristic corner lines */}
-          <div className="absolute top-0 left-0 w-3 h-3 border-t-2 border-l-2 border-neon" />
-          <div className="absolute top-0 right-0 w-3 h-3 border-t-2 border-r-2 border-neon" />
-          <div className="absolute bottom-0 left-0 w-3 h-3 border-b-2 border-l-2 border-neon" />
-          <div className="absolute bottom-0 right-0 w-3 h-3 border-b-2 border-r-2 border-neon" />
-
           <div className="flex flex-col items-center text-center mb-8">
-            <div className="w-16 h-16 border border-neon bg-neon/5 flex items-center justify-center rounded-full mb-4 animate-[pulse_2s_infinite]">
-              <Lock size={28} className="text-neon" />
+            <div className="w-16 h-16 border border-neon/40 bg-neon/10 flex items-center justify-center rounded-2xl mb-4">
+              <Lock size={26} className="text-neon" />
             </div>
-            <span className="text-[10px] text-neon uppercase tracking-[0.3em] font-black mb-1">Restricted Area</span>
-            <h2 className="text-xl font-black text-text-light uppercase tracking-wide">
-              개발자 제어 콘솔
+            <span className="text-[11px] text-neon uppercase tracking-[0.2em] font-bold mb-1.5">
+              {needsSetup ? 'First-Run Admin Setup' : 'Restricted Area'}
+            </span>
+            <h2 className="text-2xl font-extrabold text-white tracking-tight">
+              {needsSetup ? '관리자 초기 비밀번호 등록' : '개발자 제어 콘솔'}
             </h2>
-            <p className="text-xs text-text-light/40 font-sans mt-2">
-              실시간 접속 분석 및 시스템 로그 조회를 위해 보안 비밀번호를 입력해 주십시오.
+            <p className="text-xs text-text-light/60 mt-2 leading-relaxed">
+              {checkingAuthStatus
+                ? '서버 보안 상태를 확인하고 있습니다...'
+                : needsSetup
+                  ? '현재 서버에 저장된 비밀번호가 없습니다(재배포 또는 서버 초기화 직후 포함). 사용하실 새 관리자 비밀번호를 지금 등록해 주세요.'
+                  : '실시간 접속 분석, 결제 계좌 및 시스템 로그 조회를 위해 관리자 비밀번호를 입력해 주십시오.'}
             </p>
           </div>
 
-          <form onSubmit={handleLoginSubmit} className="space-y-5">
-            <div className="space-y-2">
-              <label className="text-[10px] text-text-light/50 font-bold uppercase tracking-wider block">
-                ADMIN ACCESS PASSWORD
-              </label>
-              <input
-                type="password"
-                required
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                placeholder="비밀번호를 입력하세요"
-                className="w-full bg-black/40 border border-border-dark px-4 py-3 text-sm text-text-light outline-none focus:border-neon font-mono text-center tracking-widest rounded-sm transition-all"
-              />
-            </div>
-
-            {error && (
-              <div className="p-3 bg-red-500/10 border border-red-500/20 text-red-400 text-xs flex items-start gap-2 rounded-sm font-sans">
-                <AlertTriangle size={14} className="shrink-0 mt-0.5" />
-                <span>{error}</span>
+          {needsSetup ? (
+            <form onSubmit={handleInitialSetupSubmit} className="space-y-4">
+              <div className="p-3.5 rounded-xl bg-amber-500/10 border border-amber-500/25 text-[11.5px] text-amber-200 leading-relaxed">
+                서버가 재시작/재배포되면 임시 파일 비밀번호가 초기화될 수 있습니다. 지금 비밀번호를 등록한 뒤, <strong>Render 환경변수 또는 AI Studio Secrets에 <code className="text-amber-300 font-mono">ADMIN_PASSWORD</code></strong>를 설정하면 영구 고정됩니다.
               </div>
-            )}
+              <div className="space-y-1.5">
+                <label className="text-xs text-text-light/65 font-semibold block">
+                  새 관리자 비밀번호 (6자 이상)
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="사용할 비밀번호 입력 (6자 이상)"
+                  className="w-full bg-[#070D19] border border-border-dark px-4 py-3 text-sm text-white outline-none focus:border-neon font-mono text-center tracking-widest rounded-xl transition-all"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label className="text-xs text-text-light/65 font-semibold block">
+                  비밀번호 다시 확인
+                </label>
+                <input
+                  type="password"
+                  required
+                  minLength={6}
+                  value={setupConfirmPassword}
+                  onChange={(e) => setSetupConfirmPassword(e.target.value)}
+                  placeholder="동일한 비밀번호 한 번 더 입력"
+                  className="w-full bg-[#070D19] border border-border-dark px-4 py-3 text-sm text-white outline-none focus:border-neon font-mono text-center tracking-widest rounded-xl transition-all"
+                />
+              </div>
 
-            <button
-              type="submit"
-              disabled={loading}
-              className="w-full py-3.5 bg-neon hover:bg-white text-bg-dark text-xs font-black uppercase tracking-[0.2em] transition-all rounded-sm flex items-center justify-center gap-2"
-            >
-              {loading ? (
-                <>
-                  <RefreshCw size={14} className="animate-spin" />
-                  VERIFYING...
-                </>
-              ) : (
-                <>
-                  <Unlock size={14} />
-                  CONSOLE UNLOCK
-                </>
+              {error && (
+                <div className="p-3 bg-red-500/10 border border-red-500/25 text-red-300 text-xs flex items-start gap-2 rounded-xl">
+                  <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+                  <span>{error}</span>
+                </div>
               )}
-            </button>
 
-            {onBack && (
               <button
-                type="button"
-                onClick={onBack}
-                className="w-full py-2.5 text-xs text-text-light/50 hover:text-white transition-colors border border-transparent hover:border-border-dark rounded-sm uppercase tracking-wider"
+                type="submit"
+                disabled={loading}
+                className="w-full py-3.5 bg-neon hover:bg-[#f2d488] text-bg-dark text-xs font-extrabold transition-all rounded-xl flex items-center justify-center gap-2 cursor-pointer"
               >
-                ← 일반 대시보드로 돌아가기
+                {loading ? (
+                  <>
+                    <RefreshCw size={14} className="animate-spin" />
+                    등록 확인 중...
+                  </>
+                ) : (
+                  <>
+                    <Key size={14} />
+                    비밀번호 등록하고 콘솔 열기
+                  </>
+                )}
               </button>
-            )}
-          </form>
+
+              {onBack && (
+                <button
+                  type="button"
+                  onClick={onBack}
+                  className="w-full py-2.5 text-xs text-text-light/55 hover:text-white transition-colors border border-transparent hover:border-border-dark rounded-xl cursor-pointer"
+                >
+                  ← 일반 대시보드로 돌아가기
+                </button>
+              )}
+            </form>
+          ) : (
+            <form onSubmit={handleLoginSubmit} className="space-y-5">
+              <div className="space-y-2">
+                <label className="text-xs text-text-light/65 font-semibold block">
+                  관리자 접근 비밀번호
+                </label>
+                <input
+                  type="password"
+                  required
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  placeholder="관리자 비밀번호를 입력하세요"
+                  className="w-full bg-[#070D19] border border-border-dark px-4 py-3 text-sm text-white outline-none focus:border-neon font-mono text-center tracking-widest rounded-xl transition-all"
+                />
+              </div>
+
+              {error && (
+                <div className="p-3 bg-red-500/10 border border-red-500/25 text-red-300 text-xs flex items-start gap-2 rounded-xl">
+                  <AlertTriangle size={14} className="shrink-0 mt-0.5" />
+                  <span>{error}</span>
+                </div>
+              )}
+
+              <button
+                type="submit"
+                disabled={loading || checkingAuthStatus}
+                className="w-full py-3.5 bg-neon hover:bg-[#f2d488] text-bg-dark text-xs font-extrabold transition-all rounded-xl flex items-center justify-center gap-2 cursor-pointer"
+              >
+                {loading ? (
+                  <>
+                    <RefreshCw size={14} className="animate-spin" />
+                    인증 확인 중...
+                  </>
+                ) : (
+                  <>
+                    <Unlock size={14} />
+                    관리자 콘솔 열기
+                  </>
+                )}
+              </button>
+
+              {onBack && (
+                <button
+                  type="button"
+                  onClick={onBack}
+                  className="w-full py-2.5 text-xs text-text-light/55 hover:text-white transition-colors border border-transparent hover:border-border-dark rounded-xl cursor-pointer"
+                >
+                  ← 일반 대시보드로 돌아가기
+                </button>
+              )}
+            </form>
+          )}
 
           <div className="mt-8 text-center border-t border-white/5 pt-4">
-            <p className="text-[10px] text-text-light/30 leading-relaxed font-sans">
-              비밀번호는 보안을 위해 서버 사이드 세션과 비교 분석됩니다.<br />
-              (기본 설정 비밀번호는 <code className="bg-white/5 px-1 text-neon/70 rounded">admin1234</code> 입니다)
+            <p className="text-[11px] text-text-light/40 leading-relaxed">
+              모든 관리자 인증은 서버에서 암호화 해시(scrypt) 및 시도 제한으로 보호됩니다.<br />
+              {lockedByEnv
+                ? '현재 ADMIN_PASSWORD 서버 환경변수로 영구 보호 중입니다.'
+                : '재배포 후에도 유지하려면 Render/AI Studio 환경변수에 ADMIN_PASSWORD를 등록하세요.'}
             </p>
           </div>
         </motion.div>
@@ -505,30 +816,30 @@ export default function AdminDashboard({
   }
 
   return (
-    <div className="space-y-8 font-mono max-w-7xl mx-auto py-4">
+    <div className="space-y-6 font-sans max-w-7xl mx-auto py-4">
       {/* Admin Title & Bar */}
       <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-border-dark pb-6">
         <div>
-          <div className="flex items-center gap-3">
-            <span className="text-[10px] text-neon font-black tracking-[0.3em] uppercase block mb-1">
-              <Shield size={10} className="inline mr-1 -mt-0.5" /> SYSTEM OPERATIONS COMMAND CENTER
+          <div className="flex items-center gap-3 mb-1.5">
+            <span className="text-[11px] text-neon font-bold tracking-widest uppercase inline-flex items-center gap-1.5">
+              <Shield size={12} /> SYSTEM OPERATIONS COMMAND CENTER
             </span>
             {onBack && (
               <button
                 onClick={onBack}
-                className="px-2.5 py-0.5 text-[10px] border border-neon/40 text-neon hover:bg-neon hover:text-bg-dark rounded font-bold uppercase tracking-wider transition-all"
+                className="px-2.5 py-0.5 text-[11px] border border-neon/35 text-neon hover:bg-neon hover:text-bg-dark rounded-lg font-bold transition-all cursor-pointer"
               >
                 ← 나가기
               </button>
             )}
           </div>
-          <h2 className="text-3xl font-black text-text-light uppercase tracking-wider">
-            실시간 트래픽 & 관제 대시보드
+          <h2 className="text-2xl sm:text-3xl font-extrabold text-white tracking-tight">
+            실시간 트래픽 &amp; 관제 대시보드
           </h2>
         </div>
 
-        <div className="flex flex-wrap gap-2.5 items-center w-full md:w-auto">
-          <div className="flex items-center gap-2 bg-black/40 border border-border-dark px-3 py-2 rounded-sm text-xs">
+        <div className="flex flex-wrap gap-2 items-center w-full md:w-auto">
+          <div className="flex items-center gap-2 bg-[#0B1426] border border-border-dark px-3.5 py-2 rounded-xl text-xs">
             <input
               type="checkbox"
               id="auto-refresh"
@@ -536,7 +847,7 @@ export default function AdminDashboard({
               onChange={(e) => setAutoRefresh(e.target.checked)}
               className="accent-neon w-3.5 h-3.5"
             />
-            <label htmlFor="auto-refresh" className="text-[10px] text-text-light/60 font-bold uppercase tracking-wide cursor-pointer select-none">
+            <label htmlFor="auto-refresh" className="text-xs text-text-light/75 font-semibold cursor-pointer select-none">
               실시간 자동 갱신 (5초)
             </label>
           </div>
@@ -547,121 +858,183 @@ export default function AdminDashboard({
               fetchOrders(password);
             }}
             disabled={loading}
-            className="px-4 py-2 border border-border-dark hover:border-neon text-[10px] font-bold text-text-light hover:text-neon transition-all flex items-center gap-1.5 uppercase rounded-sm cursor-pointer"
+            className="px-4 py-2 bg-[#0B1426] border border-border-dark hover:border-neon/60 text-xs font-bold text-text-light hover:text-neon transition-all flex items-center gap-1.5 rounded-xl cursor-pointer"
           >
-            <RefreshCw size={12} className={loading ? 'animate-spin' : ''} />
+            <RefreshCw size={13} className={loading ? 'animate-spin' : ''} />
             새로고침
           </button>
 
           <button
             onClick={handleLogout}
-            className="px-4 py-2 border border-red-500/20 text-red-400 hover:bg-red-500/10 text-[10px] font-bold transition-all uppercase rounded-sm cursor-pointer"
+            className="px-4 py-2 bg-[#0B1426] border border-red-500/25 text-red-400 hover:bg-red-500/10 text-xs font-bold transition-all rounded-xl cursor-pointer"
           >
             콘솔 잠금
           </button>
         </div>
       </div>
 
-      {/* Console Section Tab Switcher */}
-      <div className="flex flex-wrap gap-2 border-b border-border-dark pb-4">
-        <button
-          type="button"
-          onClick={() => setAdminTab('traffic')}
-          className={`px-4 py-2.5 text-xs font-black rounded-sm transition-all flex items-center gap-2 cursor-pointer ${
-            adminTab === 'traffic'
-              ? 'bg-neon text-bg-dark shadow-[0_0_15px_rgba(0,243,255,0.25)]'
-              : 'bg-black/30 border border-border-dark text-text-light/60 hover:text-white hover:border-neon/50'
-          }`}
-        >
-          <Activity size={14} />
-          <span>실시간 트래픽 &amp; 보안 관제</span>
-        </button>
+      {/* Primary Segmented Tabs + Quick Actions */}
+      <div className="space-y-3">
+        <div className="inline-flex flex-wrap gap-1.5 bg-[#091121] p-1.5 rounded-2xl border border-border-dark w-full lg:w-auto">
+          <button
+            type="button"
+            onClick={() => setAdminTab('traffic')}
+            className={`px-4 py-2.5 text-xs font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer ${
+              adminTab === 'traffic'
+                ? 'bg-neon text-bg-dark shadow-sm'
+                : 'text-text-light/65 hover:text-white hover:bg-[#0B1426]'
+            }`}
+          >
+            <Activity size={14} />
+            <span>트래픽 &amp; 보안 관제</span>
+          </button>
 
-        <button
-          type="button"
-          onClick={() => {
-            setAdminTab('payments');
-            fetchOrders(password, false);
-          }}
-          className={`px-4 py-2.5 text-xs font-black rounded-sm transition-all flex items-center gap-2 cursor-pointer ${
-            adminTab === 'payments'
-              ? 'bg-neon text-bg-dark shadow-[0_0_15px_rgba(0,243,255,0.25)]'
-              : 'bg-black/30 border border-border-dark text-text-light/60 hover:text-white hover:border-neon/50'
-          }`}
-        >
-          <CreditCard size={14} />
-          <span>결제·정산 &amp; 입금계좌 관리</span>
-          {paymentStats.pendingCount > 0 && (
+          <button
+            type="button"
+            onClick={() => {
+              setAdminTab('payments');
+              fetchOrders(password, false);
+            }}
+            className={`px-4 py-2.5 text-xs font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer ${
+              adminTab === 'payments'
+                ? 'bg-neon text-bg-dark shadow-sm'
+                : 'text-text-light/65 hover:text-white hover:bg-[#0B1426]'
+            }`}
+          >
+            <CreditCard size={14} />
+            <span>결제·정산 &amp; 계좌</span>
+            {paymentStats.pendingCount > 0 && (
+              <span
+                className={`px-1.5 py-0.5 text-[10px] rounded-lg font-mono tabular-nums ${
+                  adminTab === 'payments'
+                    ? 'bg-bg-dark text-neon'
+                    : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                }`}
+              >
+                대기 {paymentStats.pendingCount}
+              </span>
+            )}
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setAdminTab('quota');
+              void fetchQuotaConfig();
+            }}
+            className={`px-4 py-2.5 text-xs font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer ${
+              adminTab === 'quota'
+                ? 'bg-neon text-bg-dark shadow-sm'
+                : 'text-text-light/65 hover:text-white hover:bg-[#0B1426]'
+            }`}
+          >
+            <Shield size={14} />
+            <span>AI 요금 방어</span>
             <span
-              className={`px-1.5 py-0.5 text-[10px] rounded-full font-mono ${
-                adminTab === 'payments'
+              className={`px-1.5 py-0.5 text-[10px] rounded-lg font-mono tabular-nums ${
+                adminTab === 'quota'
                   ? 'bg-bg-dark text-neon'
-                  : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
+                  : 'bg-emerald-500/15 text-emerald-300 border border-emerald-500/35'
               }`}
             >
-              대기 {paymentStats.pendingCount}
+              {quotaUsage.globalCount}/{quotaConfig.dailyGlobalAiLimit || '∞'}
             </span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setAdminTab('ads')}
+            className={`px-4 py-2.5 text-xs font-bold rounded-xl transition-all flex items-center gap-2 cursor-pointer ${
+              adminTab === 'ads'
+                ? 'bg-neon text-bg-dark shadow-sm'
+                : 'text-text-light/65 hover:text-white hover:bg-[#0B1426]'
+            }`}
+          >
+            <Megaphone size={14} />
+            <span>광고판 · 영상</span>
+          </button>
+        </div>
+
+        <div className="flex flex-wrap gap-2">
+          {onOpenHeroVideo && (
+            <button
+              type="button"
+              onClick={() => onOpenHeroVideo(password)}
+              className="px-3.5 py-2 text-xs font-bold bg-[#0B1426] hover:bg-[#101D36] text-neon border border-border-dark hover:border-neon/50 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
+            >
+              <Video size={13} />
+              <span>대표 미디어 교체</span>
+            </button>
           )}
-        </button>
 
-        <button
-          type="button"
-          onClick={() => setAdminTab('ads')}
-          className={`px-4 py-2.5 text-xs font-black rounded-sm transition-all flex items-center gap-2 cursor-pointer ${
-            adminTab === 'ads'
-              ? 'bg-neon text-bg-dark shadow-[0_0_15px_rgba(0,243,255,0.25)]'
-              : 'bg-black/30 border border-border-dark text-text-light/60 hover:text-white hover:border-neon/50'
-          }`}
-        >
-          <Megaphone size={14} />
-          <span>광고판 · 영상 관리</span>
-        </button>
+          {onOpenAiKeyModal && (
+            <button
+              type="button"
+              onClick={onOpenAiKeyModal}
+              className="px-3.5 py-2 text-xs font-bold bg-[#0B1426] hover:bg-[#101D36] text-neon border border-border-dark hover:border-neon/50 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
+            >
+              <Key size={13} />
+              <span>AI 키 설정</span>
+            </button>
+          )}
 
-        {onOpenIconGuide && (
-          <button
-            type="button"
-            onClick={onOpenIconGuide}
-            className="px-3.5 py-2.5 text-xs font-bold bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded-sm transition-all flex items-center gap-1.5 cursor-pointer"
-          >
-            <Smartphone size={13} />
-            <span>아이콘 일치 가이드</span>
-          </button>
-        )}
+          {onOpenTesterHub && (
+            <button
+              type="button"
+              onClick={onOpenTesterHub}
+              className="px-3.5 py-2 text-xs font-bold bg-[#0B1426] hover:bg-[#101D36] text-text-light border border-border-dark hover:border-neon/50 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
+            >
+              <UserCheck size={13} />
+              <span>테스터 품앗이</span>
+            </button>
+          )}
 
-        {onOpenBuildSync && (
-          <button
-            type="button"
-            onClick={onOpenBuildSync}
-            className="px-3.5 py-2.5 text-xs font-bold bg-cyan-500/10 hover:bg-cyan-500/20 text-cyan-300 border border-cyan-500/30 rounded-sm transition-all flex items-center gap-1.5 cursor-pointer"
-          >
-            <Layers size={13} />
-            <span>빌드·콘솔 동기화</span>
-          </button>
-        )}
+          {onOpenIconGuide && (
+            <button
+              type="button"
+              onClick={onOpenIconGuide}
+              className="px-3.5 py-2 text-xs font-bold bg-[#0B1426] hover:bg-[#101D36] text-amber-300 border border-border-dark hover:border-amber-400/50 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
+            >
+              <Smartphone size={13} />
+              <span>아이콘 가이드</span>
+            </button>
+          )}
 
-        {onOpenAssets && (
-          <button
-            type="button"
-            onClick={onOpenAssets}
-            className="px-3.5 py-2.5 text-xs font-bold bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-300 border border-emerald-500/30 rounded-sm transition-all flex items-center gap-1.5 cursor-pointer"
-          >
-            <Package size={13} />
-            <span>스토어 그래픽 에셋</span>
-          </button>
-        )}
+          {onOpenBuildSync && (
+            <button
+              type="button"
+              onClick={onOpenBuildSync}
+              className="px-3.5 py-2 text-xs font-bold bg-[#0B1426] hover:bg-[#101D36] text-sky-300 border border-border-dark hover:border-sky-400/50 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
+            >
+              <Layers size={13} />
+              <span>빌드 동기화</span>
+            </button>
+          )}
+
+          {onOpenAssets && (
+            <button
+              type="button"
+              onClick={onOpenAssets}
+              className="px-3.5 py-2 text-xs font-bold bg-[#0B1426] hover:bg-[#101D36] text-emerald-300 border border-border-dark hover:border-emerald-400/50 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
+            >
+              <Package size={13} />
+              <span>스토어 에셋</span>
+            </button>
+          )}
+        </div>
       </div>
 
       {adminTab === 'ads' ? (
         <div className="space-y-4">
-          <div className="p-4 rounded-xl bg-neon/5 border border-neon/25 flex flex-wrap items-center justify-between gap-3">
-            <div className="text-xs text-text-light/80">
-              <span className="font-black text-neon">관리자 전용 광고판 관리</span> · 여기서 홍보 영상을 올리거나 수정/숨기기 하면 메인 화면 광고판에 즉시 반영됩니다.
+          <div className="p-4 rounded-2xl bg-[#0B1426] border border-neon/25 flex flex-wrap items-center justify-between gap-3">
+            <div className="text-xs text-text-light/85">
+              <span className="font-bold text-neon">관리자 전용 광고판 관리</span> · 여기서 홍보 영상을 올리거나 수정/숨기기 하면 메인 화면 광고판에 즉시 반영됩니다.
             </div>
             {onBack && (
               <button
                 type="button"
                 onClick={onBack}
-                className="px-4 py-2 bg-neon hover:bg-white text-bg-dark text-xs font-black rounded-lg transition-colors cursor-pointer whitespace-nowrap"
+                className="px-4 py-2 bg-neon hover:bg-[#f2d488] text-bg-dark text-xs font-bold rounded-xl transition-colors cursor-pointer whitespace-nowrap"
               >
                 메인 화면에서 바로 확인하기
               </button>
@@ -669,63 +1042,238 @@ export default function AdminDashboard({
           </div>
           <AdManagerPanel adminPassword={password} />
         </div>
-      ) : adminTab === 'payments' ? (
-        <div className="space-y-8 font-sans">
-          {/* Payment Stats Cards */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 font-mono">
-            <div className="bg-black/30 border border-border-dark p-5 rounded-sm relative overflow-hidden">
-              <div className="absolute top-0 right-0 p-4 opacity-5 text-neon">
-                <Wallet size={48} />
+      ) : adminTab === 'quota' ? (
+        <div className="space-y-6 font-sans">
+          {/* Today's live quota usage summary */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div className="bg-[#0B1426] border border-border-dark p-5 sm:p-6 rounded-2xl">
+              <span className="text-[11px] text-neon uppercase tracking-wider font-bold block mb-1.5">
+                TODAY GLOBAL AI CALLS ({quotaUsage.dateKey || 'KST'})
+              </span>
+              <h3 className="text-3xl font-black text-white font-mono tabular-nums">
+                {quotaUsage.globalCount}{' '}
+                <span className="text-sm font-normal text-text-light/50 font-sans">
+                  / {quotaConfig.dailyGlobalAiLimit > 0 ? `${quotaConfig.dailyGlobalAiLimit}회` : '무제한'}
+                </span>
+              </h3>
+              <p className="text-xs text-text-light/55 mt-2">
+                오늘 사이트 전체 비관리자 AI 호출 합계 (자정 KST 자동 초기화)
+              </p>
+            </div>
+
+            <div className="bg-[#0B1426] border border-border-dark p-5 sm:p-6 rounded-2xl">
+              <span className="text-[11px] text-blue-400 uppercase tracking-wider font-bold block mb-1.5">
+                TODAY FREE TRIAL IPS
+              </span>
+              <h3 className="text-3xl font-black text-white font-mono tabular-nums">
+                {quotaUsage.uniqueIpCount} <span className="text-sm font-normal text-text-light/50 font-sans">개 네트워크</span>
+              </h3>
+              <p className="text-xs text-text-light/55 mt-2">
+                IP당 사이트 전체 무료 상한: {quotaConfig.dailyIpFreeLimit > 0 ? `${quotaConfig.dailyIpFreeLimit}회` : '무제한'}
+              </p>
+            </div>
+
+            <div className="bg-[#0B1426] border border-border-dark p-5 sm:p-6 rounded-2xl">
+              <span className="text-[11px] text-emerald-400 uppercase tracking-wider font-bold block mb-1.5">
+                TODAY ACTIVE PAID MEMBERS
+              </span>
+              <h3 className="text-3xl font-black text-white font-mono tabular-nums">
+                {quotaUsage.activeMemberCount} <span className="text-sm font-normal text-text-light/50 font-sans">명 이용</span>
+              </h3>
+              <p className="text-xs text-text-light/55 mt-2">
+                유료 회원 1일 안전 상한: {quotaConfig.dailyMemberLimit > 0 ? `${quotaConfig.dailyMemberLimit}회` : '무제한'}
+              </p>
+            </div>
+          </div>
+
+          {/* 3-Layer Budget Safety Form */}
+          <form
+            onSubmit={handleSaveQuotaConfig}
+            className="bg-[#0B1426] border border-border-dark p-6 rounded-2xl space-y-6"
+          >
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/5 pb-4">
+              <div>
+                <h4 className="text-sm font-black text-white flex items-center gap-2">
+                  <Shield size={16} className="text-neon" />
+                  <span>요금 폭탄 방지 3중 안전 상한선 설정</span>
+                </h4>
+                <p className="text-xs text-text-light/55 mt-1">
+                  시크릿 창 반복, 사이트 재방문 악용, 결제 공유, 일일 API 예산 초과를 서버에서 자동 차단합니다. (관리자 본인 계정은 모든 한도에서 제외됩니다. <code className="text-neon">0</code> 입력 시 해당 항목 해제)
+                </p>
               </div>
-              <span className="text-[10px] text-neon uppercase tracking-widest font-bold block mb-1">
+              <button
+                type="button"
+                onClick={() =>
+                  setQuotaConfig({
+                    dailyIpFreeLimit: 2,
+                    dailyMemberLimit: 30,
+                    dailyGlobalAiLimit: 300
+                  })
+                }
+                className="px-3.5 py-2 border border-border-dark hover:border-neon text-xs font-bold text-text-light/80 hover:text-neon rounded-xl cursor-pointer shrink-0 transition-colors"
+              >
+                추천 기본값(2 / 30 / 300) 채우기
+              </button>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+              <div className="bg-[#070D19] border border-border-dark p-4 rounded-xl space-y-2">
+                <label className="block text-xs font-bold text-blue-300">
+                  1. 같은 IP 사이트 전체 무료 상한 (누적)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100000}
+                  value={quotaConfig.dailyIpFreeLimit}
+                  onChange={(e) =>
+                    setQuotaConfig((prev) => ({
+                      ...prev,
+                      dailyIpFreeLimit: Math.max(0, Number(e.target.value) || 0)
+                    }))
+                  }
+                  className="w-full min-h-[44px] bg-[#0B1426] border border-border-dark focus:border-neon px-3.5 text-base font-mono font-bold text-white outline-none rounded-xl"
+                />
+                <p className="text-[11px] text-text-light/55 leading-relaxed">
+                  같은 네트워크(IP)에서는 날짜가 바뀌거나 사이트를 다시 열어도 누적 {quotaConfig.dailyIpFreeLimit > 0 ? `${quotaConfig.dailyIpFreeLimit}회` : '무제한'}까지만 무료 체험이 허용되며, 이후 시크릿 창이나 재방문에도 유료 결제로 안내됩니다.
+                </p>
+              </div>
+
+              <div className="bg-[#070D19] border border-border-dark p-4 rounded-xl space-y-2">
+                <label className="block text-xs font-bold text-emerald-300">
+                  2. 유료 회원 1일 안전 상한 (주문번호당)
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100000}
+                  value={quotaConfig.dailyMemberLimit}
+                  onChange={(e) =>
+                    setQuotaConfig((prev) => ({
+                      ...prev,
+                      dailyMemberLimit: Math.max(0, Number(e.target.value) || 0)
+                    }))
+                  }
+                  className="w-full min-h-[44px] bg-[#0B1426] border border-border-dark focus:border-neon px-3.5 text-base font-mono font-bold text-white outline-none rounded-xl"
+                />
+                <p className="text-[11px] text-text-light/55 leading-relaxed">
+                  유료 회원이 가족·지인 사주를 여러 개 보는 것은 넉넉히 허용하고, 이용권 번호를 인터넷에 공유해 수백 번 돌리는 것만 막습니다.
+                </p>
+              </div>
+
+              <div className="bg-[#070D19] border border-border-dark p-4 rounded-xl space-y-2">
+                <label className="block text-xs font-bold text-neon">
+                  3. 사이트 전체 일일 AI 요금 방어 상한
+                </label>
+                <input
+                  type="number"
+                  min={0}
+                  max={100000}
+                  value={quotaConfig.dailyGlobalAiLimit}
+                  onChange={(e) =>
+                    setQuotaConfig((prev) => ({
+                      ...prev,
+                      dailyGlobalAiLimit: Math.max(0, Number(e.target.value) || 0)
+                    }))
+                  }
+                  className="w-full min-h-[44px] bg-[#0B1426] border border-border-dark focus:border-neon px-3.5 text-base font-mono font-bold text-white outline-none rounded-xl"
+                />
+                <p className="text-[11px] text-text-light/55 leading-relaxed">
+                  하루 동안 사이트 전체에서 허용할 최대 AI 호출 횟수입니다. 도달 시 자정(KST)까지 추가 API 과금을 자동 정지합니다.
+                </p>
+              </div>
+            </div>
+
+            {quotaStatusMsg.text && (
+              <div
+                className={`p-3.5 rounded-xl text-xs flex items-center gap-2 border ${
+                  quotaStatusMsg.success
+                    ? 'bg-emerald-500/10 border-emerald-500/35 text-emerald-300'
+                    : 'bg-rose-500/10 border-rose-500/35 text-rose-300'
+                }`}
+              >
+                {quotaStatusMsg.success ? <CheckCircle2 size={15} /> : <XCircle size={15} />}
+                <span>{quotaStatusMsg.text}</span>
+              </div>
+            )}
+
+            <div className="flex flex-wrap items-center justify-end gap-3">
+              <button
+                type="button"
+                onClick={() => void fetchQuotaConfig()}
+                className="px-4 py-2.5 border border-border-dark hover:border-neon text-xs font-bold text-text-light/80 hover:text-neon rounded-xl cursor-pointer flex items-center gap-1.5 transition-colors"
+              >
+                <RefreshCw size={13} />
+                <span>사용량 새로고침</span>
+              </button>
+              <button
+                type="submit"
+                disabled={savingQuota}
+                className="px-6 py-2.5 bg-neon hover:bg-[#f2d488] text-bg-dark text-xs font-extrabold rounded-xl cursor-pointer disabled:opacity-50 flex items-center gap-2 transition-colors"
+              >
+                <Check size={14} />
+                <span>{savingQuota ? '저장 중...' : '안전 상한선 저장 및 즉시 적용'}</span>
+              </button>
+            </div>
+          </form>
+        </div>
+      ) : adminTab === 'payments' ? (
+        <div className="space-y-6 font-sans">
+          {/* Payment Stats Cards */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+            <div className="bg-[#0B1426] border border-border-dark p-5 sm:p-6 rounded-2xl relative overflow-hidden">
+              <div className="absolute top-3 right-3 opacity-[0.06] text-neon pointer-events-none">
+                <Wallet size={56} />
+              </div>
+              <span className="text-[11px] text-neon uppercase tracking-wider font-bold block mb-1.5">
                 CONFIRMED REVENUE
               </span>
-              <h3 className="text-2xl font-black text-text-light">
+              <h3 className="text-2xl font-black text-white font-mono tabular-nums">
                 {paymentStats.totalConfirmedRevenue.toLocaleString()}{' '}
-                <span className="text-xs font-normal text-text-light/40">원</span>
+                <span className="text-xs font-normal text-text-light/45 font-sans">원</span>
               </h3>
-              <p className="text-[10px] text-text-light/40 mt-2 font-sans">입금 확인·배정 완료된 누적 매출</p>
+              <p className="text-xs text-text-light/50 mt-2">입금 확인·배정 완료된 누적 매출</p>
             </div>
 
-            <div className="bg-black/30 border border-border-dark p-5 rounded-sm relative overflow-hidden">
-              <div className="absolute top-0 right-0 p-4 opacity-5 text-amber-400">
-                <Clock size={48} />
+            <div className="bg-[#0B1426] border border-border-dark p-5 sm:p-6 rounded-2xl relative overflow-hidden">
+              <div className="absolute top-3 right-3 opacity-[0.06] text-amber-400 pointer-events-none">
+                <Clock size={56} />
               </div>
-              <span className="text-[10px] text-amber-400 uppercase tracking-widest font-bold block mb-1">
+              <span className="text-[11px] text-amber-400 uppercase tracking-wider font-bold block mb-1.5">
                 PENDING ORDERS
               </span>
-              <h3 className="text-2xl font-black text-amber-300">
-                {paymentStats.pendingCount} <span className="text-xs font-normal text-text-light/40">건</span>
+              <h3 className="text-2xl font-black text-amber-300 font-mono tabular-nums">
+                {paymentStats.pendingCount} <span className="text-xs font-normal text-text-light/45 font-sans">건</span>
               </h3>
-              <p className="text-[10px] text-text-light/40 mt-2 font-sans">입금 확인이 필요한 신규 신청 건</p>
+              <p className="text-xs text-text-light/50 mt-2">입금 확인이 필요한 신규 신청 건</p>
             </div>
 
-            <div className="bg-black/30 border border-border-dark p-5 rounded-sm relative overflow-hidden">
-              <div className="absolute top-0 right-0 p-4 opacity-5 text-emerald-400">
-                <CheckCircle2 size={48} />
+            <div className="bg-[#0B1426] border border-border-dark p-5 sm:p-6 rounded-2xl relative overflow-hidden">
+              <div className="absolute top-3 right-3 opacity-[0.06] text-emerald-400 pointer-events-none">
+                <CheckCircle2 size={56} />
               </div>
-              <span className="text-[10px] text-emerald-400 uppercase tracking-widest font-bold block mb-1">
+              <span className="text-[11px] text-emerald-400 uppercase tracking-wider font-bold block mb-1.5">
                 PAID / COMPLETED
               </span>
-              <h3 className="text-2xl font-black text-emerald-400">
-                {paymentStats.paidCount} <span className="text-xs font-normal text-text-light/40">건</span>
+              <h3 className="text-2xl font-black text-emerald-400 font-mono tabular-nums">
+                {paymentStats.paidCount} <span className="text-xs font-normal text-text-light/45 font-sans">건</span>
               </h3>
-              <p className="text-[10px] text-text-light/40 mt-2 font-sans">입금 확인 및 이용권·배정 완료 건</p>
+              <p className="text-xs text-text-light/50 mt-2">입금 확인 및 이용권·배정 완료 건</p>
             </div>
 
-            <div className="bg-black/30 border border-border-dark p-5 rounded-sm relative overflow-hidden">
-              <div className="absolute top-0 right-0 p-4 opacity-5 text-blue-400">
-                <Landmark size={48} />
+            <div className="bg-[#0B1426] border border-border-dark p-5 sm:p-6 rounded-2xl relative overflow-hidden">
+              <div className="absolute top-3 right-3 opacity-[0.06] text-blue-400 pointer-events-none">
+                <Landmark size={56} />
               </div>
-              <span className="text-[10px] text-blue-400 uppercase tracking-widest font-bold block mb-1">
+              <span className="text-[11px] text-blue-400 uppercase tracking-wider font-bold block mb-1.5">
                 SETTLEMENT ACCOUNT
               </span>
-              <h3 className="text-sm font-black text-white truncate mt-1">
+              <h3 className="text-sm font-bold text-white truncate mt-1">
                 {paymentConfig.bankName && paymentConfig.accountNumber
                   ? `${paymentConfig.bankName} ${paymentConfig.accountNumber}`
                   : '미등록 (아래에서 설정)'}
               </h3>
-              <p className="text-[10px] text-text-light/40 mt-2 font-sans">
+              <p className="text-xs text-text-light/50 mt-2">
                 {paymentConfig.tossClientKey && paymentConfig.tossSecretKey
                   ? '토스페이먼츠 PG 키 연동됨'
                   : '무통장 계좌 / 간편송금 대기 모드'}
@@ -734,14 +1282,14 @@ export default function AdminDashboard({
           </div>
 
           {/* Settlement & Bank Account Settings Form */}
-          <div className="bg-black/30 border border-border-dark p-6 rounded-sm space-y-5">
+          <div className="bg-[#0B1426] border border-border-dark p-6 rounded-2xl space-y-5">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 border-b border-white/10 pb-4">
               <div className="flex items-center gap-3">
-                <div className="w-10 h-10 border border-neon bg-neon/5 flex items-center justify-center rounded-full shrink-0">
+                <div className="w-10 h-10 border border-neon/40 bg-neon/10 flex items-center justify-center rounded-xl shrink-0">
                   <Landmark size={18} className="text-neon" />
                 </div>
                 <div>
-                  <h4 className="text-sm font-black text-white">
+                  <h4 className="text-sm font-bold text-white">
                     실제 입금받을 계좌 · 송금링크 · PG 결제 설정
                   </h4>
                   <p className="text-xs text-text-light/55 mt-0.5">
@@ -760,7 +1308,7 @@ export default function AdminDashboard({
                     value={paymentConfig.bankName}
                     onChange={(e) => setPaymentConfig({ ...paymentConfig, bankName: e.target.value })}
                     placeholder="예: 카카오뱅크, 국민은행, 토스뱅크"
-                    className="w-full bg-black/40 border border-border-dark px-3.5 py-2.5 text-white rounded-sm outline-none focus:border-neon"
+                    className="w-full bg-[#070D19] border border-border-dark px-3.5 py-2.5 text-white rounded-xl outline-none focus:border-neon"
                   />
                 </div>
                 <div>
@@ -770,7 +1318,7 @@ export default function AdminDashboard({
                     value={paymentConfig.accountNumber}
                     onChange={(e) => setPaymentConfig({ ...paymentConfig, accountNumber: e.target.value })}
                     placeholder="예: 3333-01-1234567"
-                    className="w-full bg-black/40 border border-border-dark px-3.5 py-2.5 text-white rounded-sm outline-none focus:border-neon font-mono"
+                    className="w-full bg-[#070D19] border border-border-dark px-3.5 py-2.5 text-white rounded-xl outline-none focus:border-neon font-mono"
                   />
                 </div>
                 <div>
@@ -780,12 +1328,24 @@ export default function AdminDashboard({
                     value={paymentConfig.accountHolder}
                     onChange={(e) => setPaymentConfig({ ...paymentConfig, accountHolder: e.target.value })}
                     placeholder="예: 홍길동 (또는 오로라크라운)"
-                    className="w-full bg-black/40 border border-border-dark px-3.5 py-2.5 text-white rounded-sm outline-none focus:border-neon"
+                    className="w-full bg-[#070D19] border border-border-dark px-3.5 py-2.5 text-white rounded-xl outline-none focus:border-neon"
                   />
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+                <div>
+                  <label className="block text-text-light/70 font-bold mb-1.5">
+                    카드결제 링크 URL (페이앱·결제선생·토스링크 등 · 선택)
+                  </label>
+                  <input
+                    type="url"
+                    value={paymentConfig.cardPaymentUrl || ''}
+                    onChange={(e) => setPaymentConfig({ ...paymentConfig, cardPaymentUrl: e.target.value })}
+                    placeholder="예: https://... (입력 시 카드결제 즉시 연결)"
+                    className="w-full bg-[#070D19] border border-border-dark px-3.5 py-2.5 text-white rounded-xl outline-none focus:border-neon font-mono"
+                  />
+                </div>
                 <div>
                   <label className="block text-text-light/70 font-bold mb-1.5">
                     토스·카카오페이 간편 송금 링크 (선택)
@@ -795,7 +1355,7 @@ export default function AdminDashboard({
                     value={paymentConfig.remittanceUrl}
                     onChange={(e) => setPaymentConfig({ ...paymentConfig, remittanceUrl: e.target.value })}
                     placeholder="예: https://toss.me/내아이디 또는 https://qr.kakaopay.com/..."
-                    className="w-full bg-black/40 border border-border-dark px-3.5 py-2.5 text-white rounded-sm outline-none focus:border-neon font-mono"
+                    className="w-full bg-[#070D19] border border-border-dark px-3.5 py-2.5 text-white rounded-xl outline-none focus:border-neon font-mono"
                   />
                 </div>
                 <div>
@@ -804,8 +1364,8 @@ export default function AdminDashboard({
                     type="text"
                     value={paymentConfig.contactInfo}
                     onChange={(e) => setPaymentConfig({ ...paymentConfig, contactInfo: e.target.value })}
-                    placeholder="예: tolgate3803@gmail.com 또는 오픈카톡 URL"
-                    className="w-full bg-black/40 border border-border-dark px-3.5 py-2.5 text-white rounded-sm outline-none focus:border-neon"
+                    placeholder="예: 010-2459-9811 / tolgate3803@gmail.com"
+                    className="w-full bg-[#070D19] border border-border-dark px-3.5 py-2.5 text-white rounded-xl outline-none focus:border-neon"
                   />
                 </div>
               </div>
@@ -816,12 +1376,12 @@ export default function AdminDashboard({
                   type="text"
                   value={paymentConfig.paymentNotice}
                   onChange={(e) => setPaymentConfig({ ...paymentConfig, paymentNotice: e.target.value })}
-                  className="w-full bg-black/40 border border-border-dark px-3.5 py-2.5 text-white rounded-sm outline-none focus:border-neon"
+                  className="w-full bg-[#070D19] border border-border-dark px-3.5 py-2.5 text-white rounded-xl outline-none focus:border-neon"
                 />
               </div>
 
               {/* Optional PG API Keys */}
-              <div className="border border-white/10 rounded-sm p-4 bg-white/[0.01]">
+              <div className="border border-white/10 rounded-xl p-4 bg-[#070D19]">
                 <button
                   type="button"
                   onClick={() => setShowTossKeys(!showTossKeys)}
@@ -843,7 +1403,7 @@ export default function AdminDashboard({
                         value={paymentConfig.tossClientKey}
                         onChange={(e) => setPaymentConfig({ ...paymentConfig, tossClientKey: e.target.value })}
                         placeholder="test_ck_... 또는 live_ck_..."
-                        className="w-full bg-black/40 border border-border-dark px-3.5 py-2.5 text-white rounded-sm outline-none focus:border-neon font-mono"
+                        className="w-full bg-[#0B1426] border border-border-dark px-3.5 py-2.5 text-white rounded-xl outline-none focus:border-neon font-mono"
                       />
                     </div>
                     <div>
@@ -855,14 +1415,14 @@ export default function AdminDashboard({
                         value={paymentConfig.tossSecretKey}
                         onChange={(e) => setPaymentConfig({ ...paymentConfig, tossSecretKey: e.target.value })}
                         placeholder="test_sk_... 또는 live_sk_..."
-                        className="w-full bg-black/40 border border-border-dark px-3.5 py-2.5 text-white rounded-sm outline-none focus:border-neon font-mono"
+                        className="w-full bg-[#0B1426] border border-border-dark px-3.5 py-2.5 text-white rounded-xl outline-none focus:border-neon font-mono"
                       />
                     </div>
                   </div>
                 )}
               </div>
 
-              <div className="p-3.5 rounded-sm bg-blue-500/10 border border-blue-500/25 text-xs text-blue-200 flex items-start gap-2.5 leading-relaxed">
+              <div className="p-3.5 rounded-xl bg-blue-500/10 border border-blue-500/25 text-xs text-blue-200 flex items-start gap-2.5 leading-relaxed">
                 <Info size={16} className="shrink-0 mt-0.5 text-blue-300" />
                 <div>
                   <strong>웹 결제 vs 구글 플레이 앱 결제 안내:</strong> 웹사이트(웹 브라우저)에서 ANY1 AI 유료 이용권 또는 서비스 상품을 판매할 때는 위의 계좌이체·간편송금·토스페이먼츠로 바로 정산받으실 수 있습니다. 단, 구글 플레이 스토어에서 다운받은 <strong>안드로이드 앱 내부에서 앱 자체 디지털 기능/구독을 판매</strong>하실 때는 구글 정책상 Google Play Billing(인앱 결제)을 사용해야 합니다.
@@ -871,7 +1431,7 @@ export default function AdminDashboard({
 
               {paymentCfgMessage.text && (
                 <div
-                  className={`p-3 rounded-sm text-xs flex items-center gap-2 border ${
+                  className={`p-3 rounded-xl text-xs flex items-center gap-2 border ${
                     paymentCfgMessage.success
                       ? 'bg-emerald-500/10 border-emerald-500/30 text-emerald-300'
                       : 'bg-red-500/10 border-red-500/30 text-red-300'
@@ -886,7 +1446,7 @@ export default function AdminDashboard({
                 <button
                   type="submit"
                   disabled={savingPaymentCfg}
-                  className="px-6 py-2.5 bg-neon hover:bg-white text-bg-dark text-xs font-black rounded-sm transition-all flex items-center gap-2 cursor-pointer"
+                  className="px-6 py-2.5 bg-neon hover:bg-[#f2d488] text-bg-dark text-xs font-extrabold rounded-xl transition-all flex items-center gap-2 cursor-pointer"
                 >
                   {savingPaymentCfg ? (
                     <>
@@ -905,10 +1465,10 @@ export default function AdminDashboard({
           </div>
 
           {/* Orders Management Table */}
-          <div className="bg-black/20 border border-border-dark rounded-sm p-5 space-y-4">
+          <div className="bg-[#0B1426] border border-border-dark rounded-2xl p-5 sm:p-6 space-y-4">
             <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 pb-3 border-b border-white/10">
-              <h4 className="text-xs font-black text-white uppercase tracking-wider flex items-center gap-2">
-                <CreditCard size={14} className="text-neon" />
+              <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                <CreditCard size={15} className="text-neon" />
                 <span>결제 · 신청 주문 관리 ({orders.length}건)</span>
               </h4>
 
@@ -916,7 +1476,7 @@ export default function AdminDashboard({
                 <select
                   value={orderStatusFilter}
                   onChange={(e) => setOrderStatusFilter(e.target.value as any)}
-                  className="bg-black/40 border border-border-dark px-3 py-1.5 text-xs text-white rounded-sm outline-none focus:border-neon"
+                  className="bg-[#070D19] border border-border-dark px-3 py-1.5 text-xs text-white rounded-xl outline-none focus:border-neon"
                 >
                   <option value="all">전체 상태</option>
                   <option value="pending">입금 확인 대기</option>
@@ -930,7 +1490,7 @@ export default function AdminDashboard({
                     value={orderSearch}
                     onChange={(e) => setOrderSearch(e.target.value)}
                     placeholder="주문번호, 입금자, 앱명, 이메일 검색"
-                    className="w-full bg-black/40 border border-border-dark pl-8 pr-3 py-1.5 text-xs text-white rounded-sm outline-none focus:border-neon"
+                    className="w-full bg-[#070D19] border border-border-dark pl-8 pr-3 py-1.5 text-xs text-white rounded-xl outline-none focus:border-neon"
                   />
                   <Search size={12} className="absolute left-2.5 top-1/2 -translate-y-1/2 text-text-light/40" />
                 </div>
@@ -940,7 +1500,7 @@ export default function AdminDashboard({
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs text-text-light/80 border-collapse">
                 <thead>
-                  <tr className="border-b border-white/10 text-[10px] font-black text-text-light/40 uppercase bg-white/[0.01]">
+                  <tr className="border-b border-white/10 text-[11px] font-bold text-text-light/45 bg-white/[0.02]">
                     <th className="py-3 px-3">주문번호 / 접수일</th>
                     <th className="py-3 px-3">상품 / 금액</th>
                     <th className="py-3 px-3">앱 / 신청자(입금자)</th>
@@ -966,22 +1526,26 @@ export default function AdminDashboard({
                       <tr key={order.id} className="hover:bg-white/[0.02] align-top">
                         <td className="py-3 px-3 font-mono text-[11px]">
                           <div className="font-bold text-white">{order.id}</div>
-                          <div className="text-[10px] text-text-light/40 mt-0.5">
+                          <div className="text-[10px] text-text-light/45 mt-0.5">
                             {new Date(order.createdAt).toLocaleString('ko-KR')}
                           </div>
-                          <div className="text-[10px] text-cyan-300/80 mt-0.5">
+                          <div className="text-[10px] text-sky-300/90 mt-0.5 font-sans">
                             {order.paymentMethod === 'toss_pg'
                               ? '토스PG 카드'
-                              : order.paymentMethod === 'remittance_link'
-                                ? '간편송금 링크'
-                                : '무통장입금'}
+                              : order.paymentMethod === 'card_link'
+                                ? '카드결제 링크'
+                                : order.paymentMethod === 'card_request'
+                                  ? '카드결제 링크 요청'
+                                  : order.paymentMethod === 'remittance_link'
+                                    ? '간편송금 링크'
+                                    : '무통장입금'}
                           </div>
                         </td>
                         <td className="py-3 px-3">
                           <div className="font-bold text-white">
                             {order.planName || (order.planId === 'vip_allpass' ? 'VIP 올패스' : '패스트트랙 12')}
                           </div>
-                          <div className="font-mono font-black text-neon mt-0.5">
+                          <div className="font-mono tabular-nums font-black text-neon mt-0.5">
                             {order.amount.toLocaleString()}원
                           </div>
                         </td>
@@ -1003,22 +1567,22 @@ export default function AdminDashboard({
                         </td>
                         <td className="py-3 px-3 whitespace-nowrap">
                           {order.status === 'pending' && (
-                            <span className="px-2 py-0.5 rounded bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px] font-bold">
+                            <span className="px-2.5 py-0.5 rounded-lg bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px] font-bold">
                               입금 대기중
                             </span>
                           )}
                           {order.status === 'paid' && (
-                            <span className="px-2 py-0.5 rounded bg-cyan-500/15 text-neon border border-neon/30 text-[10px] font-bold">
+                            <span className="px-2.5 py-0.5 rounded-lg bg-sky-500/15 text-sky-300 border border-sky-500/30 text-[10px] font-bold">
                               입금 확인됨
                             </span>
                           )}
                           {order.status === 'completed' && (
-                            <span className="px-2 py-0.5 rounded bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold">
+                            <span className="px-2.5 py-0.5 rounded-lg bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold">
                               승인 완료
                             </span>
                           )}
                           {order.status === 'cancelled' && (
-                            <span className="px-2 py-0.5 rounded bg-red-500/15 text-red-300 border border-red-500/30 text-[10px] font-bold">
+                            <span className="px-2.5 py-0.5 rounded-lg bg-red-500/15 text-red-300 border border-red-500/30 text-[10px] font-bold">
                               취소됨
                             </span>
                           )}
@@ -1031,14 +1595,14 @@ export default function AdminDashboard({
                               setOrderNotesDraft((prev) => ({ ...prev, [order.id]: e.target.value }))
                             }
                             placeholder="고객에게 보여줄 안내 메모 입력..."
-                            className="w-full bg-black/40 border border-border-dark px-2.5 py-1 text-[11px] text-white rounded-sm outline-none focus:border-neon"
+                            className="w-full bg-[#070D19] border border-border-dark px-3 py-1.5 text-[11px] text-white rounded-lg outline-none focus:border-neon"
                           />
                           <div className="flex flex-wrap gap-1.5">
                             <button
                               type="button"
                               disabled={updatingOrderId === order.id}
                               onClick={() => handleUpdateOrderStatus(order.id, 'paid')}
-                              className="px-2 py-1 bg-cyan-500/20 hover:bg-neon hover:text-bg-dark text-neon border border-neon/40 rounded text-[10px] font-bold cursor-pointer transition-colors"
+                              className="px-2.5 py-1 bg-neon/15 hover:bg-neon hover:text-bg-dark text-neon border border-neon/40 rounded-lg text-[10px] font-bold cursor-pointer transition-colors"
                             >
                               입금 확인
                             </button>
@@ -1046,7 +1610,7 @@ export default function AdminDashboard({
                               type="button"
                               disabled={updatingOrderId === order.id}
                               onClick={() => handleUpdateOrderStatus(order.id, 'completed')}
-                              className="px-2 py-1 bg-emerald-500/20 hover:bg-emerald-500 hover:text-bg-dark text-emerald-300 border border-emerald-500/40 rounded text-[10px] font-bold cursor-pointer transition-colors"
+                              className="px-2.5 py-1 bg-emerald-500/15 hover:bg-emerald-500 hover:text-bg-dark text-emerald-300 border border-emerald-500/40 rounded-lg text-[10px] font-bold cursor-pointer transition-colors"
                             >
                               승인 완료
                             </button>
@@ -1054,7 +1618,7 @@ export default function AdminDashboard({
                               type="button"
                               disabled={updatingOrderId === order.id}
                               onClick={() => handleUpdateOrderStatus(order.id, 'cancelled')}
-                              className="px-2 py-1 bg-red-500/15 hover:bg-red-500/30 text-red-300 border border-red-500/30 rounded text-[10px] font-bold cursor-pointer transition-colors flex items-center gap-0.5"
+                              className="px-2.5 py-1 bg-red-500/15 hover:bg-red-500/30 text-red-300 border border-red-500/30 rounded-lg text-[10px] font-bold cursor-pointer transition-colors flex items-center gap-0.5"
                             >
                               <XCircle size={10} />
                               <span>취소</span>
@@ -1078,143 +1642,273 @@ export default function AdminDashboard({
         </div>
       ) : (
         <>
+      {/* Admin-Only Period Visitor Counter (Hidden from customers) */}
+      <div className="bg-[#0B1426] border border-neon/30 rounded-2xl p-5 sm:p-6 space-y-5 shadow-lg">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/5 pb-3.5">
+          <div>
+            <span className="text-[11px] font-bold text-neon tracking-wider uppercase flex items-center gap-1.5">
+              <Users size={13} /> 관리자 전용 기간별 방문자 카운터 (고객 비공개)
+            </span>
+            <p className="text-xs text-text-light/55 mt-1">
+              한국 표준시(KST) 기준 순 방문자 수(명)와 총 방문 횟수입니다. 일반 고객 화면에는 표시되지 않습니다.
+            </p>
+          </div>
+          {visitorSummary && (
+            <div className="text-right shrink-0">
+              <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-[#070D19] border border-border-dark text-[11px] text-text-light/75 font-mono tabular-nums">
+                <Calendar size={12} className="text-neon" />
+                누적 방문 {visitorSummary.allTimeVisits.toLocaleString()}회
+              </span>
+            </div>
+          )}
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+          <div className="bg-[#070D19] border border-neon/35 p-4 sm:p-5 rounded-xl">
+            <span className="text-[11px] text-neon font-bold block mb-1">오늘 방문자</span>
+            <div className="flex items-baseline gap-1">
+              <span className="text-2xl sm:text-3xl font-black text-white font-mono tabular-nums">
+                {(visitorSummary?.today.uniqueVisitors ?? 0).toLocaleString()}
+              </span>
+              <span className="text-xs text-text-light/60 font-semibold">명</span>
+            </div>
+            <p className="text-[11px] text-text-light/45 mt-1.5 font-mono tabular-nums">
+              방문 {(visitorSummary?.today.visits ?? 0).toLocaleString()}회 ({visitorSummary?.dateKey || 'KST'})
+            </p>
+          </div>
+
+          <div className="bg-[#070D19] border border-emerald-500/30 p-4 sm:p-5 rounded-xl">
+            <span className="text-[11px] text-emerald-300 font-bold block mb-1">1주일 (최근 7일)</span>
+            <div className="flex items-baseline gap-1">
+              <span className="text-2xl sm:text-3xl font-black text-white font-mono tabular-nums">
+                {(visitorSummary?.week.uniqueVisitors ?? 0).toLocaleString()}
+              </span>
+              <span className="text-xs text-text-light/60 font-semibold">명</span>
+            </div>
+            <p className="text-[11px] text-text-light/45 mt-1.5 font-mono tabular-nums">
+              방문 {(visitorSummary?.week.visits ?? 0).toLocaleString()}회
+            </p>
+          </div>
+
+          <div className="bg-[#070D19] border border-blue-400/30 p-4 sm:p-5 rounded-xl">
+            <span className="text-[11px] text-blue-300 font-bold block mb-1">1개월 (최근 30일)</span>
+            <div className="flex items-baseline gap-1">
+              <span className="text-2xl sm:text-3xl font-black text-white font-mono tabular-nums">
+                {(visitorSummary?.month.uniqueVisitors ?? 0).toLocaleString()}
+              </span>
+              <span className="text-xs text-text-light/60 font-semibold">명</span>
+            </div>
+            <p className="text-[11px] text-text-light/45 mt-1.5 font-mono tabular-nums">
+              방문 {(visitorSummary?.month.visits ?? 0).toLocaleString()}회
+            </p>
+          </div>
+
+          <div className="bg-[#070D19] border border-purple-400/30 p-4 sm:p-5 rounded-xl">
+            <span className="text-[11px] text-purple-300 font-bold block mb-1">1년 (최근 365일)</span>
+            <div className="flex items-baseline gap-1">
+              <span className="text-2xl sm:text-3xl font-black text-white font-mono tabular-nums">
+                {(visitorSummary?.year.uniqueVisitors ?? 0).toLocaleString()}
+              </span>
+              <span className="text-xs text-text-light/60 font-semibold">명</span>
+            </div>
+            <p className="text-[11px] text-text-light/45 mt-1.5 font-mono tabular-nums">
+              방문 {(visitorSummary?.year.visits ?? 0).toLocaleString()}회
+            </p>
+          </div>
+        </div>
+
+        {visitorSummary?.recentDays && visitorSummary.recentDays.length > 0 && (
+          <div className="pt-2 border-t border-white/5">
+            <div className="text-[11px] text-text-light/55 font-semibold mb-2.5">
+              최근 7일 일별 방문자 추이 (명)
+            </div>
+            <div className="grid grid-cols-7 gap-2 items-end h-20">
+              {(() => {
+                const maxVal = Math.max(
+                  1,
+                  ...visitorSummary.recentDays.map((d) => d.uniqueVisitors)
+                );
+                return visitorSummary.recentDays.map((day, idx) => {
+                  const pct = Math.max(8, Math.round((day.uniqueVisitors / maxVal) * 100));
+                  const isToday = idx === visitorSummary.recentDays.length - 1;
+                  return (
+                    <div
+                      key={day.dateKey}
+                      className="flex flex-col items-center gap-1 h-full justify-end"
+                      title={`${day.dateKey}: ${day.uniqueVisitors}명 (방문 ${day.visits}회)`}
+                    >
+                      <span className="text-[10px] font-mono tabular-nums text-text-light/75">
+                        {day.uniqueVisitors}
+                      </span>
+                      <div className="w-full max-w-[36px] bg-white/5 rounded-t-md h-10 flex items-end overflow-hidden">
+                        <div
+                          className={`w-full rounded-t-md transition-all ${
+                            isToday ? 'bg-neon' : 'bg-emerald-400/70'
+                          }`}
+                          style={{ height: `${day.uniqueVisitors > 0 ? pct : 6}%` }}
+                        />
+                      </div>
+                      <span
+                        className={`text-[10px] font-mono tabular-nums ${
+                          isToday ? 'text-neon font-bold' : 'text-text-light/45'
+                        }`}
+                      >
+                        {day.label}
+                      </span>
+                    </div>
+                  );
+                });
+              })()}
+            </div>
+          </div>
+        )}
+      </div>
 
       {/* Stats Cards Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-black/30 border border-border-dark p-5 rounded-sm relative overflow-hidden">
-          <div className="absolute top-0 right-0 p-4 opacity-5 text-neon">
-            <Activity size={50} />
+        <div className="bg-[#0B1426] border border-border-dark p-5 sm:p-6 rounded-2xl relative overflow-hidden">
+          <div className="absolute top-3 right-3 opacity-[0.06] text-neon pointer-events-none">
+            <Activity size={54} />
           </div>
-          <span className="text-[10px] text-neon uppercase tracking-widest font-bold block mb-1">TOTAL HITS</span>
-          <h3 className="text-3xl font-black text-text-light">{totalVisits} <span className="text-xs font-normal text-text-light/40">회</span></h3>
-          <p className="text-[10px] text-text-light/40 mt-2 font-sans">누적 페이지 뷰 및 분석 API 호출 수</p>
+          <span className="text-[11px] text-neon uppercase tracking-wider font-bold block mb-1.5">TOTAL HITS</span>
+          <h3 className="text-3xl font-black text-white font-mono tabular-nums">{totalVisits} <span className="text-xs font-normal text-text-light/45 font-sans">회</span></h3>
+          <p className="text-xs text-text-light/50 mt-2">누적 페이지 뷰 및 분석 API 호출 수</p>
         </div>
 
-        <div className="bg-black/30 border border-border-dark p-5 rounded-sm relative overflow-hidden">
-          <div className="absolute top-0 right-0 p-4 opacity-5 text-neon">
-            <Monitor size={50} />
+        <div className="bg-[#0B1426] border border-border-dark p-5 sm:p-6 rounded-2xl relative overflow-hidden">
+          <div className="absolute top-3 right-3 opacity-[0.06] text-blue-400 pointer-events-none">
+            <Monitor size={54} />
           </div>
-          <span className="text-[10px] text-blue-400 uppercase tracking-widest font-bold block mb-1">UNIQUE IPS</span>
-          <h3 className="text-3xl font-black text-text-light">{uniqueIps} <span className="text-xs font-normal text-text-light/40">개</span></h3>
-          <p className="text-[10px] text-text-light/40 mt-2 font-sans">중복을 제외한 고유 방문자 회선 수</p>
+          <span className="text-[11px] text-blue-400 uppercase tracking-wider font-bold block mb-1.5">UNIQUE IPS</span>
+          <h3 className="text-3xl font-black text-white font-mono tabular-nums">{uniqueIps} <span className="text-xs font-normal text-text-light/45 font-sans">개</span></h3>
+          <p className="text-xs text-text-light/50 mt-2">중복을 제외한 고유 방문자 회선 수</p>
         </div>
 
-        <div className="bg-black/30 border border-border-dark p-5 rounded-sm relative overflow-hidden">
-          <div className="absolute top-0 right-0 p-4 opacity-5 text-neon">
-            <Globe size={50} />
+        <div className="bg-[#0B1426] border border-border-dark p-5 sm:p-6 rounded-2xl relative overflow-hidden">
+          <div className="absolute top-3 right-3 opacity-[0.06] text-purple-400 pointer-events-none">
+            <Globe size={54} />
           </div>
-          <span className="text-[10px] text-purple-400 uppercase tracking-widest font-bold block mb-1">COUNTRIES / REGIONS</span>
-          <h3 className="text-3xl font-black text-text-light">{uniqueCountries} <span className="text-xs text-text-light/40">/ {uniqueRegions}</span></h3>
-          <p className="text-[10px] text-text-light/40 mt-2 font-sans">국가별 및 도시/지역별 인입 다양성</p>
+          <span className="text-[11px] text-purple-400 uppercase tracking-wider font-bold block mb-1.5">COUNTRIES / REGIONS</span>
+          <h3 className="text-3xl font-black text-white font-mono tabular-nums">{uniqueCountries} <span className="text-xs text-text-light/45">/ {uniqueRegions}</span></h3>
+          <p className="text-xs text-text-light/50 mt-2">국가별 및 도시/지역별 인입 다양성</p>
         </div>
 
-        <div className="bg-black/30 border border-border-dark p-5 rounded-sm relative overflow-hidden">
-          <div className="absolute top-0 right-0 p-4 opacity-5 text-neon">
-            <Cpu size={50} />
+        <div className="bg-[#0B1426] border border-border-dark p-5 sm:p-6 rounded-2xl relative overflow-hidden">
+          <div className="absolute top-3 right-3 opacity-[0.06] text-emerald-400 pointer-events-none">
+            <Cpu size={54} />
           </div>
-          <span className="text-[10px] text-yellow-500 uppercase tracking-widest font-bold block mb-1">SYSTEM STATE</span>
-          <h3 className="text-3xl font-black text-emerald-400">ACTIVE <span className="text-xs font-normal text-emerald-500/60">ONLINE</span></h3>
-          <p className="text-[10px] text-text-light/40 mt-2 font-sans">엔진 및 트래픽 실시간 수집 정상 동작 중</p>
+          <span className="text-[11px] text-neon uppercase tracking-wider font-bold block mb-1.5">SYSTEM STATE</span>
+          <h3 className="text-3xl font-black text-emerald-400 font-mono">ACTIVE <span className="text-xs font-normal text-emerald-400/70">ONLINE</span></h3>
+          <p className="text-xs text-text-light/50 mt-2">엔진 및 트래픽 실시간 수집 정상 동작 중</p>
         </div>
       </div>
 
       {/* Admin Password Management Card */}
-      <div className="bg-black/30 border border-border-dark p-6 rounded-sm relative overflow-hidden space-y-4">
-        {/* Futuristic corner indicators */}
-        <div className="absolute top-0 left-0 w-2 h-2 border-t border-l border-neon/50" />
-        <div className="absolute top-0 right-0 w-2 h-2 border-t border-r border-neon/50" />
-        <div className="absolute bottom-0 left-0 w-2 h-2 border-b border-l border-neon/50" />
-        <div className="absolute bottom-0 right-0 w-2 h-2 border-b border-r border-neon/50" />
-        
+      <div className="bg-[#0B1426] border border-border-dark p-6 rounded-2xl space-y-4">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 border-b border-white/5 pb-4">
           <div className="flex items-center gap-3">
-            <div className="w-10 h-10 border border-neon bg-neon/5 flex items-center justify-center rounded-full">
+            <div className="w-10 h-10 border border-neon/40 bg-neon/10 flex items-center justify-center rounded-xl shrink-0">
               <Key size={18} className="text-neon" />
             </div>
             <div>
-              <h4 className="text-sm font-black text-text-light uppercase tracking-wider">
-                관리자 보안 비밀번호 설정 &amp; 생성기
+              <h4 className="text-sm font-bold text-white">
+                관리자 보안 비밀번호 설정 &amp; 영구 고정 안내
               </h4>
-              <p className="text-[11px] text-text-light/40 font-sans mt-0.5">
-                안전한 실시간 분석 관제를 위해, 기본 암호(admin1234) 대신 강력한 독립형 비밀번호를 발급하거나 임의 생성하여 적용할 수 있습니다.
+              <p className="text-xs text-text-light/55 mt-0.5">
+                {lockedByEnv
+                  ? '현재 서버 환경변수(ADMIN_PASSWORD)로 영구 잠금되어 있어 서버 재시작·재배포 시에도 비밀번호가 유지됩니다.'
+                  : '비밀번호는 서버에 암호화(scrypt) 저장됩니다. Render 재배포 시에도 초기화되지 않게 하려면 Render 환경변수(Environment) 또는 AI Studio Secrets에 ADMIN_PASSWORD를 등록하세요.'}
               </p>
             </div>
           </div>
           
           <div className="text-right whitespace-nowrap">
-            <span className="text-[10px] bg-neon/15 text-neon font-black font-mono border border-neon/30 px-2.5 py-1 uppercase rounded-sm">
-              세션 활성 보안 등급: HIGH
+            <span
+              className={`text-[11px] font-bold border px-3 py-1 rounded-xl ${
+                lockedByEnv
+                  ? 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                  : 'bg-neon/15 text-neon border-neon/30'
+              }`}
+            >
+              {lockedByEnv ? '환경변수 영구 잠금: ACTIVE' : '암호화 파일 보호 + 5회 오류 잠금'}
             </span>
           </div>
         </div>
 
-        <form onSubmit={handlePasswordChangeSubmit} className="grid grid-cols-1 md:grid-cols-12 gap-5 items-end">
-          <div className="md:col-span-8 space-y-2">
-            <label className="text-[10px] text-text-light/50 font-bold uppercase tracking-wider block">
-              새로운 관리자 비밀번호 입력 또는 자동 생성
-            </label>
-            <div className="flex gap-2">
-              <div className="relative flex-1">
-                <input
-                  type="text"
-                  required
-                  value={newAdminPassword}
-                  onChange={(e) => {
-                    setNewAdminPassword(e.target.value);
-                    setChangeStatus({});
-                  }}
-                  placeholder="새로운 비밀번호를 입력하시거나 우측의 '자동 생성'을 누르세요"
-                  className="w-full bg-black/40 border border-border-dark px-4 py-2.5 text-xs text-text-light outline-none focus:border-neon font-mono rounded-sm transition-all"
-                />
-                {newAdminPassword && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      navigator.clipboard.writeText(newAdminPassword);
+        {lockedByEnv ? (
+          <div className="p-4 rounded-xl bg-emerald-500/10 border border-emerald-500/25 text-xs text-emerald-200 leading-relaxed">
+            현재 <code className="bg-[#070D19] px-1.5 py-0.5 rounded font-mono text-emerald-300">ADMIN_PASSWORD</code> 환경변수가 적용 중입니다. 비밀번호를 바꾸시려면 <strong>Render 대시보드 → Environment</strong> 또는 <strong>AI Studio → Secrets</strong>에서 <code className="text-emerald-300 font-mono">ADMIN_PASSWORD</code> 값을 변경한 뒤 저장해 주세요.
+          </div>
+        ) : (
+          <form onSubmit={handlePasswordChangeSubmit} className="grid grid-cols-1 md:grid-cols-12 gap-5 items-end">
+            <div className="md:col-span-8 space-y-2">
+              <label className="text-xs text-text-light/60 font-semibold block">
+                새로운 관리자 비밀번호 입력 (6자 이상) 또는 자동 생성
+              </label>
+              <div className="flex gap-2">
+                <div className="relative flex-1">
+                  <input
+                    type="text"
+                    required
+                    minLength={6}
+                    value={newAdminPassword}
+                    onChange={(e) => {
+                      setNewAdminPassword(e.target.value);
+                      setChangeStatus({});
                     }}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] font-bold text-neon hover:text-white"
-                    title="복사하기"
-                  >
-                    복사
-                  </button>
-                )}
+                    placeholder="새로운 비밀번호(6자 이상) 입력 또는 '임의 생성' 클릭"
+                    className="w-full bg-[#070D19] border border-border-dark px-4 py-2.5 text-xs text-white outline-none focus:border-neon font-mono rounded-xl transition-all"
+                  />
+                  {newAdminPassword && (
+                    <button
+                      type="button"
+                      onClick={() => {
+                        navigator.clipboard.writeText(newAdminPassword);
+                      }}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold text-neon hover:text-white cursor-pointer"
+                      title="복사하기"
+                    >
+                      복사
+                    </button>
+                  )}
+                </div>
+                <button
+                  type="button"
+                  onClick={generateRandomPassword}
+                  className="px-4 py-2.5 bg-[#070D19] hover:bg-[#101D36] border border-border-dark hover:border-neon/60 text-xs font-bold text-text-light hover:text-neon transition-all rounded-xl cursor-pointer whitespace-nowrap"
+                >
+                  임의 생성
+                </button>
               </div>
+            </div>
+
+            <div className="md:col-span-4">
               <button
-                type="button"
-                onClick={generateRandomPassword}
-                className="px-4 py-2.5 bg-white/5 hover:bg-white/10 border border-border-dark hover:border-neon text-[10px] font-bold text-text-light hover:text-neon transition-all uppercase rounded-sm"
+                type="submit"
+                disabled={isChanging}
+                className="w-full py-2.5 bg-neon hover:bg-[#f2d488] text-bg-dark text-xs font-extrabold transition-all rounded-xl flex items-center justify-center gap-1.5 cursor-pointer"
               >
-                임의 생성
+                {isChanging ? (
+                  <>
+                    <RefreshCw size={13} className="animate-spin" />
+                    비밀번호 저장 중...
+                  </>
+                ) : (
+                  <>
+                    <Check size={13} />
+                    새 비밀번호 적용하기
+                  </>
+                )}
               </button>
             </div>
-          </div>
-
-          <div className="md:col-span-4">
-            <button
-              type="submit"
-              disabled={isChanging}
-              className="w-full py-2.5 bg-neon hover:bg-white text-bg-dark text-xs font-black uppercase tracking-wider transition-all rounded-sm flex items-center justify-center gap-1.5"
-            >
-              {isChanging ? (
-                <>
-                  <RefreshCw size={13} className="animate-spin" />
-                  비밀번호 저장 중...
-                </>
-              ) : (
-                <>
-                  <Check size={13} />
-                  새 비밀번호 적용하기
-                </>
-              )}
-            </button>
-          </div>
-        </form>
+          </form>
+        )}
 
         {changeStatus.error && (
           <motion.div 
             initial={{ opacity: 0, y: 5 }}
             animate={{ opacity: 1, y: 0 }}
-            className="p-3 bg-red-500/10 border border-red-500/20 text-red-400 text-xs flex items-start gap-2 rounded-sm font-sans"
+            className="p-3 bg-red-500/10 border border-red-500/25 text-red-300 text-xs flex items-start gap-2 rounded-xl"
           >
             <AlertTriangle size={14} className="shrink-0 mt-0.5" />
             <span>{changeStatus.error}</span>
@@ -1225,10 +1919,10 @@ export default function AdminDashboard({
           <motion.div 
             initial={{ opacity: 0, y: 5 }}
             animate={{ opacity: 1, y: 0 }}
-            className="p-3 bg-emerald-500/10 border border-emerald-500/20 text-emerald-400 text-xs flex items-start gap-2 rounded-sm font-sans"
+            className="p-3 bg-emerald-500/10 border border-emerald-500/25 text-emerald-300 text-xs flex items-start gap-2 rounded-xl"
           >
             <Check size={14} className="shrink-0 mt-0.5" />
-            <span>{changeStatus.message} <strong>(다음 접속부터 새 비밀번호를 입력해야 합니다.)</strong></span>
+            <span>{changeStatus.message} <strong>(Render 무료 플랜에서도 유지하려면 Render 환경변수에 ADMIN_PASSWORD를 함께 등록하세요.)</strong></span>
           </motion.div>
         )}
       </div>
@@ -1236,14 +1930,14 @@ export default function AdminDashboard({
       {/* Analytics & Search Grid */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Most Clicked Features */}
-        <div className="bg-black/20 border border-border-dark p-5 rounded-sm space-y-4">
+        <div className="bg-[#0B1426] border border-border-dark p-5 sm:p-6 rounded-2xl space-y-4">
           <div className="border-b border-white/5 pb-3">
-            <h4 className="text-xs font-black text-neon uppercase tracking-wider flex items-center gap-1.5">
+            <h4 className="text-xs font-bold text-neon flex items-center gap-1.5">
               <Compass size={14} /> 인기 기능 분석 순위
             </h4>
           </div>
           {sortedFeatures.length === 0 ? (
-            <p className="text-xs text-text-light/30 italic py-6 text-center font-sans">수집된 분석 요청 기록이 아직 없습니다.</p>
+            <p className="text-xs text-text-light/35 italic py-6 text-center">수집된 분석 요청 기록이 아직 없습니다.</p>
           ) : (
             <div className="space-y-3.5">
               {sortedFeatures.map(([feature, count], idx) => {
@@ -1252,12 +1946,11 @@ export default function AdminDashboard({
                 return (
                   <div key={feature} className="space-y-1.5">
                     <div className="flex justify-between items-center text-xs">
-                      <span className="text-text-light/70 truncate max-w-[200px] font-sans font-bold">
+                      <span className="text-text-light/80 truncate max-w-[200px] font-semibold">
                         {idx + 1}. {feature}
                       </span>
-                      <span className="text-neon font-bold font-mono">{count}회</span>
+                      <span className="text-neon font-bold font-mono tabular-nums">{count}회</span>
                     </div>
-                    {/* Visual Bar */}
                     <div className="h-1.5 bg-white/5 rounded-full overflow-hidden">
                       <div 
                         className="h-full bg-neon transition-all duration-500 rounded-full" 
@@ -1272,39 +1965,39 @@ export default function AdminDashboard({
         </div>
 
         {/* Browser & Referrer Insights */}
-        <div className="bg-black/20 border border-border-dark p-5 rounded-sm space-y-4 lg:col-span-2">
+        <div className="bg-[#0B1426] border border-border-dark p-5 sm:p-6 rounded-2xl space-y-4 lg:col-span-2">
           <div className="border-b border-white/5 pb-3">
-            <h4 className="text-xs font-black text-blue-400 uppercase tracking-wider flex items-center gap-1.5">
-              <Terminal size={14} /> 실시간 런타임 환경 & 유입 출처
+            <h4 className="text-xs font-bold text-blue-400 flex items-center gap-1.5">
+              <Terminal size={14} /> 실시간 런타임 환경 &amp; 유입 출처
             </h4>
           </div>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="space-y-3">
-              <span className="text-[10px] text-text-light/40 uppercase font-bold tracking-wider block">최근 유입 Referrers</span>
+              <span className="text-[11px] text-text-light/50 font-bold block">최근 유입 Referrers</span>
               <ul className="space-y-2 text-xs">
                 {logs.slice(0, 5).map((log, idx) => (
-                  <li key={idx} className="flex justify-between items-center bg-white/[0.01] px-2.5 py-1.5 border border-white/5 rounded-sm">
-                    <span className="text-text-light/70 truncate max-w-[200px] font-sans">{log.referrer || 'Direct'}</span>
-                    <span className="text-[9px] text-text-light/30 uppercase">{formatTime(log.timestamp).split(' ')[3]}</span>
+                  <li key={idx} className="flex justify-between items-center bg-[#070D19] px-3 py-2 border border-border-dark/60 rounded-xl">
+                    <span className="text-text-light/75 truncate max-w-[200px]">{log.referrer || 'Direct'}</span>
+                    <span className="text-[10px] text-text-light/40 font-mono tabular-nums">{formatTime(log.timestamp).split(' ')[3]}</span>
                   </li>
                 ))}
                 {logs.length === 0 && (
-                  <li className="text-xs text-text-light/30 italic font-sans">인입 기록 없음</li>
+                  <li className="text-xs text-text-light/35 italic">인입 기록 없음</li>
                 )}
               </ul>
             </div>
 
             <div className="space-y-3">
-              <span className="text-[10px] text-text-light/40 uppercase font-bold tracking-wider block">마지막 인입 환경 (UserAgent)</span>
+              <span className="text-[11px] text-text-light/50 font-bold block">마지막 인입 환경 (UserAgent)</span>
               <ul className="space-y-2 text-xs">
                 {logs.slice(0, 5).map((log, idx) => (
-                  <li key={idx} className="flex gap-2 items-center bg-white/[0.01] px-2.5 py-1.5 border border-white/5 rounded-sm">
-                    <Monitor size={10} className="text-neon shrink-0" />
-                    <span className="text-text-light/70 truncate font-mono text-[10px]">{log.userAgent}</span>
+                  <li key={idx} className="flex gap-2 items-center bg-[#070D19] px-3 py-2 border border-border-dark/60 rounded-xl">
+                    <Monitor size={12} className="text-neon shrink-0" />
+                    <span className="text-text-light/75 truncate font-mono text-[10px]">{log.userAgent}</span>
                   </li>
                 ))}
                 {logs.length === 0 && (
-                  <li className="text-xs text-text-light/30 italic font-sans">인입 기록 없음</li>
+                  <li className="text-xs text-text-light/35 italic">인입 기록 없음</li>
                 )}
               </ul>
             </div>
@@ -1313,10 +2006,10 @@ export default function AdminDashboard({
       </div>
 
       {/* Main Logs Feed */}
-      <div className="bg-black/20 border border-border-dark rounded-sm overflow-hidden space-y-4 p-5">
+      <div className="bg-[#0B1426] border border-border-dark rounded-2xl overflow-hidden space-y-4 p-5 sm:p-6">
         <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4 pb-3 border-b border-white/5">
-          <h4 className="text-xs font-black text-text-light uppercase tracking-wider flex items-center gap-2">
-            <Activity className="text-neon animate-pulse" size={14} />
+          <h4 className="text-sm font-bold text-white flex items-center gap-2">
+            <Activity className="text-neon" size={15} />
             실시간 방문 및 분석 히스토리 피드
           </h4>
 
@@ -1327,17 +2020,17 @@ export default function AdminDashboard({
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
               placeholder="IP, 국가, 도시, 기능으로 검색..."
-              className="w-full bg-black/40 border border-border-dark/60 focus:border-neon px-9 py-1.5 text-xs text-text-light placeholder:text-text-light/20 outline-none rounded-sm"
+              className="w-full bg-[#070D19] border border-border-dark focus:border-neon pl-9 pr-3 py-2 text-xs text-white placeholder:text-text-light/30 outline-none rounded-xl"
             />
-            <Search size={12} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-light/30" />
+            <Search size={13} className="absolute left-3 top-1/2 -translate-y-1/2 text-text-light/40" />
           </div>
         </div>
 
         {/* Live log entries */}
         <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs text-text-light/70 border-collapse">
+          <table className="w-full text-left text-xs text-text-light/75 border-collapse">
             <thead>
-              <tr className="border-b border-white/5 text-[10px] font-black text-text-light/30 uppercase tracking-widest bg-white/[0.01]">
+              <tr className="border-b border-white/5 text-[11px] font-bold text-text-light/45 bg-white/[0.02]">
                 <th className="py-3 px-4">접속 시간</th>
                 <th className="py-3 px-4">네트워크 주소 (IP)</th>
                 <th className="py-3 px-4">위치 (국가/도시)</th>
@@ -1345,41 +2038,41 @@ export default function AdminDashboard({
                 <th className="py-3 px-4 max-w-[200px] truncate">유입 소스 및 환경</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-white/5 font-sans">
+            <tbody className="divide-y divide-white/5">
               {filteredLogs.map((log) => {
                 const isApiCall = log.featureAccess.includes('분석 요청 수행');
                 return (
-                  <tr key={log.id} className="hover:bg-white/[0.01] transition-colors">
-                    <td className="py-3 px-4 font-mono text-[11px] text-text-light/50 flex items-center gap-1.5 whitespace-nowrap">
-                      <Clock size={11} className="text-text-light/30" />
+                  <tr key={log.id} className="hover:bg-white/[0.02] transition-colors">
+                    <td className="py-3 px-4 font-mono tabular-nums text-[11px] text-text-light/55 flex items-center gap-1.5 whitespace-nowrap">
+                      <Clock size={11} className="text-text-light/35" />
                       {formatTime(log.timestamp)}
                     </td>
-                    <td className="py-3 px-4 font-mono text-[11px] font-bold text-text-light/80">
+                    <td className="py-3 px-4 font-mono tabular-nums text-[11px] font-bold text-text-light/85">
                       {log.ip}
                     </td>
                     <td className="py-3 px-4">
                       {log.country === 'API Node' ? (
-                        <span className="text-[10px] px-1.5 py-0.5 bg-neon/15 text-neon font-black font-mono border border-neon/20 rounded-sm">
+                        <span className="text-[10px] px-2 py-0.5 bg-neon/15 text-neon font-bold font-mono border border-neon/25 rounded-lg">
                           API CORE
                         </span>
                       ) : (
-                        <span className="flex items-center gap-1 text-[11px] text-text-light/70">
+                        <span className="flex items-center gap-1 text-[11px] text-text-light/75">
                           <MapPin size={11} className="text-blue-400" />
                           {log.country !== 'Unknown' ? `${log.country} (${log.regionName})` : '지오 분리 중...'}
                         </span>
                       )}
                     </td>
                     <td className="py-3 px-4">
-                      <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 text-[10px] font-bold rounded-sm ${
+                      <span className={`inline-flex items-center gap-1 px-2.5 py-0.5 text-[11px] font-semibold rounded-lg ${
                         isApiCall 
                           ? 'bg-neon/15 text-neon border border-neon/25' 
-                          : 'bg-white/5 text-text-light/80 border border-white/10'
+                          : 'bg-[#070D19] text-text-light/80 border border-border-dark'
                       }`}>
-                        {isApiCall ? <Cpu size={9} /> : <Compass size={9} />}
+                        {isApiCall ? <Cpu size={10} /> : <Compass size={10} />}
                         {log.featureAccess}
                       </span>
                     </td>
-                    <td className="py-3 px-4 max-w-[200px] truncate text-[10px] text-text-light/40 font-mono">
+                    <td className="py-3 px-4 max-w-[200px] truncate text-[10px] text-text-light/45 font-mono">
                       Ref: {log.referrer} | {log.userAgent}
                     </td>
                   </tr>
@@ -1388,7 +2081,7 @@ export default function AdminDashboard({
 
               {filteredLogs.length === 0 && (
                 <tr>
-                  <td colSpan={5} className="py-12 text-center text-text-light/30 italic">
+                  <td colSpan={5} className="py-12 text-center text-text-light/35 italic">
                     조회 조건에 만족하는 로그 이력이 존재하지 않습니다.
                   </td>
                 </tr>

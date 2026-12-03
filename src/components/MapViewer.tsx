@@ -46,7 +46,7 @@ export default function MapViewer({ center = { lat: 37.5665, lng: 126.9780 }, zo
     <motion.div 
       initial={{ opacity: 0, y: 15 }}
       animate={{ opacity: 1, y: 0 }}
-      className="w-full h-[540px] border border-neon/20 rounded-sm overflow-hidden mb-6 relative group shadow-[0_0_30px_rgba(0,243,255,0.05)] font-sans"
+      className="w-full h-[540px] border border-border-dark bg-[#0B1426] rounded-2xl overflow-hidden mb-6 relative group shadow-xl font-sans"
     >
       <APIProvider apiKey={API_KEY} version="weekly">
         <InnerMap center={center} zoom={zoom} markers={markers} />
@@ -297,19 +297,19 @@ function InnerMap({ center, zoom, markers: externalMarkers }: InnerMapProps) {
       <div className="absolute top-4 left-4 right-4 z-10 space-y-2.5 max-w-[480px]">
         {/* Search Input Bar */}
         <div className="flex gap-2">
-          <form onSubmit={handleSearch} className="flex-1 flex items-center bg-bg-dark/95 border border-border-dark focus-within:border-neon/60 p-1.5 shadow-[0_4px_30px_rgba(0,0,0,0.85)] backdrop-blur-md rounded-sm transition-all">
-            <Bike size={14} className="text-neon/70 ml-2 animate-bounce" />
+          <form onSubmit={handleSearch} className="flex-1 flex items-center bg-[#0B1426]/95 border border-border-dark focus-within:border-neon/60 p-1.5 shadow-xl backdrop-blur-md rounded-xl transition-all">
+            <Bike size={14} className="text-neon/80 ml-2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="배달받을 주소 또는 지역 입력... (예: 역삼동, 한남동)"
-              className="flex-grow bg-transparent text-xs text-text-light px-2.5 py-1.5 outline-none border-none placeholder-text-light/30 font-semibold"
+              className="flex-grow bg-transparent text-xs text-text-light px-2.5 py-1.5 outline-none border-none placeholder-text-light/35 font-semibold"
             />
             <button
               type="submit"
               disabled={searching}
-              className="px-3.5 py-1.5 bg-neon/15 hover:bg-neon text-neon hover:text-bg-dark border border-neon/30 hover:border-transparent transition-all flex items-center justify-center cursor-pointer rounded-sm text-[10px] font-bold"
+              className="px-3.5 py-1.5 bg-neon/15 hover:bg-neon text-neon hover:text-bg-dark border border-neon/30 hover:border-transparent transition-all flex items-center justify-center cursor-pointer rounded-lg text-[11px] font-bold"
             >
               {searching ? (
                 <Loader2 size={12} className="animate-spin text-neon" />
@@ -324,13 +324,13 @@ function InnerMap({ center, zoom, markers: externalMarkers }: InnerMapProps) {
             type="button"
             onClick={getCurrentLocation}
             disabled={locating}
-            className="px-3.5 bg-neon hover:bg-white text-bg-dark hover:scale-105 transition-all shadow-[0_4px_20px_rgba(207,255,4,0.3)] flex items-center justify-center gap-1.5 cursor-pointer rounded-sm text-[10px] font-black shrink-0"
+            className="px-3.5 bg-neon hover:bg-[#f2d488] text-bg-dark transition-all shadow-lg flex items-center justify-center gap-1.5 cursor-pointer rounded-xl text-xs font-bold shrink-0"
             title="GPS 내 주변 위치 찾기"
           >
             {locating ? (
               <RefreshCw size={13} className="animate-spin" />
             ) : (
-              <Navigation size={13} fill="currentColor" className="animate-pulse" />
+              <Navigation size={13} fill="currentColor" />
             )}
             내 위치
           </button>
@@ -346,13 +346,13 @@ function InnerMap({ center, zoom, markers: externalMarkers }: InnerMapProps) {
                 key={cat.id}
                 type="button"
                 onClick={() => changeCategoryAndSearch(cat.id)}
-                className={`flex items-center gap-1 px-2.5 py-1.5 border rounded-sm text-[9px] font-bold uppercase tracking-wider shrink-0 transition-all cursor-pointer select-none ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 border rounded-xl text-[11px] font-bold shrink-0 transition-all cursor-pointer select-none ${
                   isSelected
-                    ? 'bg-neon border-neon text-bg-dark shadow-[0_0_15px_rgba(207,255,4,0.3)] font-black'
-                    : 'bg-bg-dark/90 border-border-dark text-text-light/60 hover:text-white hover:border-neon/40'
+                    ? 'bg-neon border-neon text-bg-dark shadow-sm'
+                    : 'bg-[#0B1426]/90 border-border-dark text-text-light/70 hover:text-white hover:border-neon/40'
                 }`}
               >
-                <CatIcon size={10} />
+                <CatIcon size={11} />
                 {cat.label}
               </button>
             );
@@ -377,9 +377,9 @@ function InnerMap({ center, zoom, markers: externalMarkers }: InnerMapProps) {
                   triggerNearbySearch(draggedCenter, activeCategory);
                 }
               }}
-              className="px-4 py-2 bg-neon border border-transparent shadow-[0_4px_20px_rgba(0,0,0,0.6)] text-bg-dark text-[10px] font-black uppercase tracking-widest flex items-center gap-1.5 rounded-full hover:bg-white transition-all cursor-pointer active:scale-95 whitespace-nowrap"
+              className="px-4 py-2 bg-neon border border-transparent shadow-xl text-bg-dark text-xs font-bold flex items-center gap-1.5 rounded-full hover:bg-[#f2d488] transition-all cursor-pointer active:scale-95 whitespace-nowrap"
             >
-              <RefreshCw size={11} className="animate-spin-slow" />
+              <RefreshCw size={12} />
               이 지역 배달 맛집 탐색
             </button>
           </motion.div>
@@ -469,10 +469,10 @@ function InteractiveMarker({ marker }: { marker: any }) {
               </div>
             )}
             <div className="flex items-center gap-1 mt-1.5">
-              <span className="inline-block px-1.5 py-0.5 bg-red-500/10 text-[8px] font-black uppercase tracking-wider text-red-600 rounded-sm">
+              <span className="inline-block px-1.5 py-0.5 bg-red-500/10 text-[9px] font-bold text-red-600 rounded-md">
                 {label}
               </span>
-              <span className="inline-block px-1.5 py-0.5 bg-emerald-500/10 text-[8px] font-black uppercase tracking-wider text-emerald-600 rounded-sm">
+              <span className="inline-block px-1.5 py-0.5 bg-emerald-500/10 text-[9px] font-bold text-emerald-600 rounded-md">
                 배달/포장 가능
               </span>
             </div>
@@ -650,23 +650,22 @@ function OpenStreetMapViewer({ initialCenter, externalMarkers }: OpenStreetMapVi
   const osmEmbedUrl = `https://www.openstreetmap.org/export/embed.html?bbox=${bbox}&layer=mapnik&marker=${center.lat},${center.lng}`;
 
   return (
-    <div className="w-full border border-neon/30 bg-bg-dark rounded-sm overflow-hidden mb-6 font-sans shadow-[0_0_30px_rgba(0,243,255,0.06)]">
+    <div className="w-full border border-border-dark bg-[#0B1426] rounded-2xl overflow-hidden mb-6 font-sans shadow-xl">
       {/* Top Header Bar: Mode & Status */}
-      <div className="bg-black/80 px-4 py-3 border-b border-border-dark flex flex-wrap items-center justify-between gap-3">
+      <div className="bg-[#070D19] px-4 py-3 border-b border-border-dark flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2">
-          <div className="w-2 h-2 rounded-full bg-neon animate-pulse" />
-          <span className="text-[11px] font-black uppercase tracking-wider text-neon flex items-center gap-1.5">
+          <span className="text-xs font-bold text-neon flex items-center gap-1.5">
             <Bike size={14} /> 실시간 내주변 배달맛집지도
           </span>
-          <span className="text-[9px] px-2 py-0.5 bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-bold rounded-sm uppercase tracking-tight flex items-center gap-1">
-            <Globe size={10} /> 100% 무료 지도 모드 가동 중
+          <span className="text-[10px] px-2 py-0.5 bg-emerald-500/15 border border-emerald-500/30 text-emerald-400 font-bold rounded-lg flex items-center gap-1">
+            <Globe size={10} /> 무료 지도 모드
           </span>
         </div>
 
         <button
           type="button"
           onClick={() => setShowKeyGuide(!showKeyGuide)}
-          className="text-[10px] text-text-light/50 hover:text-white flex items-center gap-1 transition-colors font-bold"
+          className="text-[11px] text-text-light/60 hover:text-white flex items-center gap-1 transition-colors font-bold cursor-pointer"
         >
           <Key size={11} className="text-neon" />
           Google Maps API 연동 가이드
@@ -681,35 +680,35 @@ function OpenStreetMapViewer({ initialCenter, externalMarkers }: OpenStreetMapVi
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            className="overflow-hidden border-b border-white/10 bg-white/[0.02] p-4 text-xs font-sans space-y-2"
+            className="overflow-hidden border-b border-border-dark bg-[#070D19]/70 p-4 text-xs font-sans space-y-2"
           >
-            <div className="flex items-center gap-2 text-neon text-[11px] font-bold">
+            <div className="flex items-center gap-2 text-neon text-xs font-bold">
               <Info size={13} />
               <span>Google Maps 정밀 위성/스트리트뷰 연동 안내</span>
             </div>
-            <p className="text-[11px] text-text-light/70 leading-relaxed">
-              현재는 별도의 키 등록 없이도 <strong>오픈스트리트맵(OSM)과 실시간 GPS</strong>를 통해 100% 무료로 배달 권역과 맛집을 탐색하실 수 있습니다. 구글 공식 Places API 연동을 원하시면 우측 상단 ⚙️ Secrets 메뉴에서 <code className="text-neon bg-neon/10 px-1 font-mono">GOOGLE_MAPS_PLATFORM_KEY</code>를 등록해 주세요.
+            <p className="text-[11px] text-text-light/75 leading-relaxed">
+              현재는 별도의 키 등록 없이도 <strong>오픈스트리트맵(OSM)과 실시간 GPS</strong>를 통해 100% 무료로 배달 권역과 맛집을 탐색하실 수 있습니다. 구글 공식 Places API 연동을 원하시면 우측 상단 ⚙️ Secrets 메뉴에서 <code className="text-neon bg-neon/10 px-1 rounded font-mono">GOOGLE_MAPS_PLATFORM_KEY</code>를 등록해 주세요.
             </p>
           </motion.div>
         )}
       </AnimatePresence>
 
       {/* Control Box: Search Input & GPS Button */}
-      <div className="p-3.5 bg-bg-dark border-b border-border-dark space-y-2.5">
+      <div className="p-3.5 bg-[#0B1426] border-b border-border-dark space-y-2.5">
         <div className="flex gap-2">
-          <form onSubmit={handleSearch} className="flex-1 flex items-center bg-black/60 border border-border-dark focus-within:border-neon/60 p-1 rounded-sm">
-            <Bike size={14} className="text-neon ml-2 animate-bounce" />
+          <form onSubmit={handleSearch} className="flex-1 flex items-center bg-[#070D19] border border-border-dark focus-within:border-neon/60 p-1 rounded-xl">
+            <Bike size={14} className="text-neon ml-2" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="배달받을 주소나 동이름 검색 (예: 강남역, 역삼동, 홍대입구, 서초동)..."
-              className="flex-grow bg-transparent text-xs text-text-light px-2.5 py-1.5 outline-none placeholder-text-light/30 font-semibold"
+              className="flex-grow bg-transparent text-xs text-text-light px-2.5 py-1.5 outline-none placeholder-text-light/35 font-semibold"
             />
             <button
               type="submit"
               disabled={searching}
-              className="px-3 py-1.5 bg-neon/20 hover:bg-neon text-neon hover:text-bg-dark text-[10px] font-black uppercase rounded-sm transition-all flex items-center gap-1 cursor-pointer"
+              className="px-3 py-1.5 bg-neon/15 hover:bg-neon text-neon hover:text-bg-dark text-[11px] font-bold rounded-lg transition-all flex items-center gap-1 cursor-pointer"
             >
               {searching ? <Loader2 size={12} className="animate-spin" /> : <Search size={12} />}
               검색
@@ -720,7 +719,7 @@ function OpenStreetMapViewer({ initialCenter, externalMarkers }: OpenStreetMapVi
             type="button"
             onClick={handleGetCurrentLocation}
             disabled={locating}
-            className="px-3.5 bg-neon hover:bg-white text-bg-dark font-black text-[10px] uppercase rounded-sm flex items-center gap-1.5 cursor-pointer transition-all shadow-[0_0_15px_rgba(207,255,4,0.3)] shrink-0"
+            className="px-3.5 bg-neon hover:bg-[#f2d488] text-bg-dark font-bold text-xs rounded-xl flex items-center gap-1.5 cursor-pointer transition-all shrink-0"
           >
             {locating ? <RefreshCw size={12} className="animate-spin" /> : <Navigation size={12} fill="currentColor" />}
             내 GPS 위치
@@ -728,7 +727,7 @@ function OpenStreetMapViewer({ initialCenter, externalMarkers }: OpenStreetMapVi
         </div>
 
         {/* Current Address Tag */}
-        <div className="flex items-center gap-2 text-[10px] text-text-light/50 px-1 truncate">
+        <div className="flex items-center gap-2 text-[11px] text-text-light/60 px-1 truncate">
           <MapPin size={11} className="text-neon shrink-0" />
           <span className="text-neon/90 font-bold">기준 배달지:</span>
           <span className="text-white font-medium truncate">{addressName}</span>
@@ -744,13 +743,13 @@ function OpenStreetMapViewer({ initialCenter, externalMarkers }: OpenStreetMapVi
                 key={cat.id}
                 type="button"
                 onClick={() => setActiveCategory(cat.id)}
-                className={`flex items-center gap-1 px-2.5 py-1.5 border rounded-sm text-[9px] font-black uppercase tracking-wider shrink-0 transition-all cursor-pointer ${
+                className={`flex items-center gap-1.5 px-3 py-1.5 border rounded-xl text-[11px] font-bold shrink-0 transition-all cursor-pointer ${
                   isSelected
-                    ? 'bg-neon border-neon text-bg-dark shadow-[0_0_12px_rgba(207,255,4,0.3)]'
-                    : 'bg-black/50 border-border-dark text-text-light/60 hover:text-white hover:border-neon/40'
+                    ? 'bg-neon border-neon text-bg-dark shadow-sm'
+                    : 'bg-[#070D19] border-border-dark text-text-light/70 hover:text-white hover:border-neon/40'
                 }`}
               >
-                <CatIcon size={10} />
+                <CatIcon size={11} />
                 {cat.label}
               </button>
             );
@@ -759,7 +758,7 @@ function OpenStreetMapViewer({ initialCenter, externalMarkers }: OpenStreetMapVi
       </div>
 
       {/* Main Interactive Map Frame */}
-      <div className="relative w-full h-[320px] bg-black">
+      <div className="relative w-full h-[320px] bg-[#070D19]">
         <iframe
           title="OpenStreetMap Delivery Area"
           width="100%"
@@ -772,45 +771,44 @@ function OpenStreetMapViewer({ initialCenter, externalMarkers }: OpenStreetMapVi
           className="filter contrast-[1.08] saturate-[1.1] opacity-90"
         />
         {/* Real-time Map Center Marker overlay badge */}
-        <div className="absolute bottom-3 left-3 bg-black/85 border border-neon/30 px-3 py-1.5 rounded-sm flex items-center gap-2 shadow-lg backdrop-blur-md">
-          <div className="w-2 h-2 rounded-full bg-neon animate-ping" />
-          <span className="text-[10px] font-bold text-white">반경 1.5km 배달 권역 정밀 스캔</span>
+        <div className="absolute bottom-3 left-3 bg-[#070D19]/90 border border-neon/30 px-3 py-1.5 rounded-xl flex items-center gap-2 shadow-lg backdrop-blur-md">
+          <span className="text-[11px] font-bold text-white">반경 1.5km 배달 권역 스캔</span>
         </div>
       </div>
 
       {/* Delivery Spots Real-time Recommendation Bento List */}
-      <div className="p-4 bg-bg-dark/95 border-t border-border-dark space-y-3">
+      <div className="p-4 bg-[#0B1426] border-t border-border-dark space-y-3">
         <div className="flex items-center justify-between">
-          <div className="flex items-center gap-1.5 text-[11px] font-black uppercase tracking-wider text-neon">
-            <Flame size={13} className="text-red-400" />
+          <div className="flex items-center gap-1.5 text-xs font-bold text-neon">
+            <Flame size={14} className="text-red-400" />
             <span>내 주변 실시간 추천 배달 맛집 ({filteredSpots.length}곳)</span>
           </div>
-          <span className="text-[9px] text-emerald-400 font-bold bg-emerald-500/10 border border-emerald-500/20 px-2 py-0.5 rounded-sm">
+          <span className="text-[10px] text-emerald-400 font-bold bg-emerald-500/10 border border-emerald-500/25 px-2.5 py-0.5 rounded-lg">
             ⚡ 평균 25분 내 배달 완료
           </span>
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-2.5">
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
           {filteredSpots.map((spot) => (
             <div
               key={spot.id}
-              className="p-3 border border-white/5 hover:border-neon/40 bg-black/40 hover:bg-black/70 rounded-sm transition-all space-y-2 group"
+              className="p-3.5 border border-border-dark hover:border-neon/45 bg-[#070D19] hover:bg-[#101D36] rounded-xl transition-all space-y-2 group"
             >
               <div className="flex items-start justify-between gap-2">
-                <h5 className="text-xs font-black text-white group-hover:text-neon transition-colors truncate">
+                <h5 className="text-xs font-bold text-white group-hover:text-neon transition-colors truncate">
                   {spot.name}
                 </h5>
-                <div className="flex items-center gap-1 text-[10px] text-amber-400 font-bold shrink-0">
-                  <Star size={10} fill="currentColor" />
+                <div className="flex items-center gap-1 text-[11px] text-amber-400 font-bold shrink-0">
+                  <Star size={11} fill="currentColor" />
                   {spot.rating}
                 </div>
               </div>
 
-              <p className="text-[10px] text-text-light/50 truncate">
-                대표: <span className="text-text-light/80 font-medium">{spot.popular}</span>
+              <p className="text-[11px] text-text-light/55 truncate">
+                대표: <span className="text-text-light/85 font-medium">{spot.popular}</span>
               </p>
 
-              <div className="flex items-center justify-between text-[9px] pt-1 border-t border-white/5 text-text-light/40">
+              <div className="flex items-center justify-between text-[10px] pt-1.5 border-t border-border-dark text-text-light/50">
                 <span className="text-neon/90 font-bold">거리 {spot.distance}</span>
                 <span>배달시간: <strong className="text-white">{spot.deliveryTime}</strong></span>
                 <span className="text-emerald-400 font-bold">{spot.deliveryFee}</span>

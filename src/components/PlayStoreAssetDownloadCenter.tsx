@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { Download, Copy, Check, ExternalLink, ShieldCheck, Smartphone, Image as ImageIcon, Sparkles, AlertTriangle, HelpCircle } from 'lucide-react';
+import { useAppIconVersion } from '../utils/iconVersion';
 
 interface AssetDownloadCenterProps {
   onClose?: () => void;
@@ -7,6 +8,7 @@ interface AssetDownloadCenterProps {
 }
 
 export default function PlayStoreAssetDownloadCenter({ onClose, isModal = false }: AssetDownloadCenterProps) {
+  const iconVersion = useAppIconVersion();
   const [downloadingAll, setDownloadingAll] = useState(false);
   const [downloadStatus, setDownloadStatus] = useState<Record<string, boolean>>({});
   const [copiedPrivacy, setCopiedPrivacy] = useState(false);
@@ -17,45 +19,67 @@ export default function PlayStoreAssetDownloadCenter({ onClose, isModal = false 
   const assets = [
     {
       id: 'icon',
-      title: '1. 앱 아이콘 (필수)',
+      title: '1. 앱 아이콘 — Play Store / PWA (필수)',
       filename: 'icon.png',
-      url: '/icon.png',
+      url: `/icon.png?v=${iconVersion}`,
       size: '512 x 512 px',
       format: 'PNG',
-      desc: '구글 플레이 스토어 검색 결과 및 홈 화면에 표시되는 공식 정사각 앱 아이콘입니다.',
-      color: 'from-cyan-500/20 to-blue-500/10',
-      badge: '스토어 아이콘'
+      desc: '구글 플레이 스토어 검색 결과 및 안드로이드 앱 서랍에 표시되는 공식 정사각 앱 아이콘입니다.',
+      color: 'from-amber-500/20 to-yellow-500/10',
+      badge: 'Play Store 아이콘'
+    },
+    {
+      id: 'appstore',
+      title: '2. 애플 앱스토어 전용 아이콘 (필수)',
+      filename: 'appstore-1024x1024.png',
+      url: `/appstore-1024x1024.png?v=${iconVersion}`,
+      size: '1024 x 1024 px',
+      format: 'PNG (투명도 없음)',
+      desc: 'Apple App Store Connect 심사 규격(1024x1024, 알파 채널 제거)에 100% 맞춰진 정식 iOS 스토어 아이콘입니다.',
+      color: 'from-amber-500/20 to-yellow-500/10',
+      badge: 'App Store 1024px'
+    },
+    {
+      id: 'maskable',
+      title: '3. 안드로이드 적응형(Maskable) 아이콘',
+      filename: 'pwa-maskable-512x512.png',
+      url: `/pwa-maskable-512x512.png?v=${iconVersion}`,
+      size: '512 x 512 px',
+      format: 'PNG (안전 여백 적용)',
+      desc: '갤럭시·픽셀 등 원형/스퀘어클 마스킹에도 중앙 골드 엠블럼이 잘리지 않도록 14% 안전 여백을 확보한 적응형 아이콘입니다.',
+      color: 'from-sky-500/20 to-indigo-500/10',
+      badge: 'Adaptive / Maskable'
     },
     {
       id: 'feature',
-      title: '2. 그래픽 이미지 (필수 - 2번째 에셋)',
+      title: '4. 플레이 스토어 그래픽 이미지 (필수)',
       filename: 'feature-graphic.png',
       url: '/feature-graphic.png',
       size: '1024 x 500 px',
       format: 'PNG',
-      desc: '사용자님이 질문하신 "다른 하나는 뭘 넣어야 하나요?"의 정답입니다! 스토어 메인 상단 추천 배너로 필수입니다.',
-      color: 'from-lime-500/20 to-emerald-500/10',
+      desc: '구글 플레이 콘솔 스토어 등록정보 상단 추천 배너(1024x500)로 바로 업로드할 수 있는 공식 그래픽입니다.',
+      color: 'from-emerald-500/20 to-teal-500/10',
       badge: '상단 와이드 배너'
     },
     {
       id: 'screenshot1',
-      title: '3. 휴대전화 스크린샷 1 (필수)',
+      title: '5. 휴대전화 스크린샷 1 (필수)',
       filename: 'screenshot-1.png',
       url: '/screenshot-1.png',
       size: '1080 x 1920 px',
       format: 'PNG',
-      desc: 'AI TOTAL 메인 대시보드와 24개 통합 인공지능 기능 카테고리를 보여주는 스크린샷입니다.',
+      desc: 'ANY1 AI 대시보드와 통합 AI 기능 카테고리를 보여주는 세로 스크린샷입니다.',
       color: 'from-purple-500/20 to-indigo-500/10',
       badge: '스크린샷 1'
     },
     {
       id: 'screenshot2',
-      title: '4. 휴대전화 스크린샷 2 (필수)',
+      title: '6. 휴대전화 스크린샷 2 (필수)',
       filename: 'screenshot-2.png',
       url: '/screenshot-2.png',
       size: '1080 x 1920 px',
       format: 'PNG',
-      desc: '원광만세력 정통 100% 일치 정밀 사주 명식과 대운·세운 풀이 실행 화면 스크린샷입니다. (스크린샷은 최소 2장 필수)',
+      desc: '정밀 사주 명식과 대운·세운 풀이 실행 화면 스크린샷입니다. (스토어 심사 최소 2장 필수)',
       color: 'from-amber-500/20 to-yellow-500/10',
       badge: '스크린샷 2'
     }
@@ -127,10 +151,10 @@ export default function PlayStoreAssetDownloadCenter({ onClose, isModal = false 
         <div className="flex items-center gap-2 shrink-0 w-full md:w-auto">
           <button
             onClick={handleCopyPrivacy}
-            className={`px-4 py-2.5 text-xs font-bold rounded-lg flex items-center justify-center gap-1.5 transition-all w-full md:w-auto ${
+            className={`px-4 py-2.5 text-xs font-bold rounded-xl flex items-center justify-center gap-1.5 transition-all w-full md:w-auto cursor-pointer ${
               copiedPrivacy
-                ? 'bg-neon text-bg-dark font-black shadow-[0_0_15px_rgba(0,255,102,0.4)]'
-                : 'bg-white/10 hover:bg-white/20 text-white border border-white/20'
+                ? 'bg-neon text-bg-dark font-extrabold'
+                : 'bg-[#0B1426] hover:bg-white/10 text-white border border-border-dark'
             }`}
           >
             {copiedPrivacy ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
@@ -140,7 +164,7 @@ export default function PlayStoreAssetDownloadCenter({ onClose, isModal = false 
             href="/privacy.html"
             target="_blank"
             rel="noopener noreferrer"
-            className="p-2.5 bg-white/5 hover:bg-white/10 text-text-light/70 hover:text-white rounded-lg border border-white/10 shrink-0"
+            className="p-2.5 bg-[#0B1426] hover:bg-white/10 text-text-light/70 hover:text-white rounded-xl border border-border-dark shrink-0"
             title="개인정보처리방침 미리보기"
           >
             <ExternalLink className="w-4 h-4" />
@@ -149,30 +173,30 @@ export default function PlayStoreAssetDownloadCenter({ onClose, isModal = false 
       </div>
 
       {/* Header Info Banner */}
-      <div className="bg-gradient-to-r from-neon/15 via-white/[0.02] to-transparent p-5 border border-border-dark rounded-xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+      <div className="bg-[#0B1426] p-5 border border-border-dark rounded-2xl flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2 mb-1">
-            <span className="px-2 py-0.5 bg-neon/20 border border-neon/40 text-neon text-[10px] font-black uppercase tracking-widest rounded flex items-center gap-1">
+            <span className="px-2.5 py-0.5 bg-neon/15 border border-neon/40 text-neon text-[10px] font-bold rounded-lg flex items-center gap-1">
               <Sparkles className="w-3 h-3" />
               구글 플레이 필수 에셋 다운로드 센터
             </span>
             <span className="text-white/40 text-[10px] font-mono">규격 100% 일치 보장</span>
           </div>
-          <h3 className="text-base md:text-lg font-black text-white">
-            에셋 2개 질문 답변: "앱 아이콘" + "그래픽 이미지" + "스크린샷 2장"
+          <h3 className="text-base md:text-lg font-extrabold text-white">
+            Google Play &amp; Apple App Store 공식 등록용 에셋 센터
           </h3>
           <p className="text-xs text-text-light/70 mt-1 leading-relaxed">
-            구글 플레이 콘솔에서 요구하는 규격(512x512, 1024x500, 1080x1920)에 맞게 완벽 제작된 4개 에셋입니다. 아래 버튼을 눌러 스마트폰이나 PC에 즉시 저장하세요!
+            구글 플레이(512x512, 1024x500, 1080x1920)와 애플 앱스토어(1024x1024 알파 제거) 심사 규격에 맞춰 제작된 공식 에셋입니다.
           </p>
         </div>
 
         <button
           onClick={handleDownloadAll}
           disabled={downloadingAll}
-          className="px-5 py-3 bg-neon text-bg-dark font-black text-xs uppercase tracking-wider rounded-lg flex items-center gap-2 hover:bg-white transition-all shadow-[0_0_20px_rgba(0,255,102,0.3)] shrink-0 disabled:opacity-50 cursor-pointer"
+          className="px-5 py-3 bg-neon hover:bg-[#f2d488] text-bg-dark font-extrabold text-xs rounded-xl flex items-center gap-2 transition-all shrink-0 disabled:opacity-50 cursor-pointer"
         >
           <Download className="w-4 h-4" />
-          <span>{downloadingAll ? '4개 파일 다운로드 중...' : '⚡ 4개 에셋 전체 한 번에 받기'}</span>
+          <span>{downloadingAll ? '스토어 에셋 다운로드 중...' : '전체 스토어 에셋 한 번에 받기'}</span>
         </button>
       </div>
 
@@ -189,13 +213,13 @@ export default function PlayStoreAssetDownloadCenter({ onClose, isModal = false 
         {assets.map((asset) => (
           <div
             key={asset.id}
-            className="border border-border-dark bg-[#0a0d14] rounded-xl overflow-hidden flex flex-col justify-between hover:border-neon/40 transition-all shadow-xl"
+            className="border border-border-dark bg-[#0B1426] rounded-2xl overflow-hidden flex flex-col justify-between hover:border-neon/40 transition-all shadow-xl"
           >
             {/* Asset Header */}
-            <div className="p-4 border-b border-white/5 flex items-center justify-between">
+            <div className="p-4 border-b border-border-dark flex items-center justify-between">
               <div>
                 <div className="flex items-center gap-2">
-                  <span className="text-[10px] font-black uppercase px-2 py-0.5 bg-neon/15 text-neon rounded border border-neon/30">
+                  <span className="text-[10px] font-bold px-2 py-0.5 bg-neon/15 text-neon rounded-lg border border-neon/30">
                     {asset.badge}
                   </span>
                   <span className="text-[10px] font-mono text-white/50">
@@ -209,7 +233,7 @@ export default function PlayStoreAssetDownloadCenter({ onClose, isModal = false 
 
               <button
                 onClick={() => triggerDownload(asset.url, asset.filename, asset.id)}
-                className="px-3.5 py-1.5 bg-neon/10 hover:bg-neon hover:text-bg-dark border border-neon/40 text-neon font-black text-xs rounded flex items-center gap-1.5 transition-all cursor-pointer"
+                className="px-3.5 py-1.5 bg-neon/10 hover:bg-neon hover:text-bg-dark border border-neon/40 text-neon font-bold text-xs rounded-xl flex items-center gap-1.5 transition-all cursor-pointer"
               >
                 {downloadStatus[asset.id] ? <Check className="w-3.5 h-3.5" /> : <Download className="w-3.5 h-3.5" />}
                 <span>{downloadStatus[asset.id] ? '저장됨!' : '다운로드'}</span>
@@ -217,23 +241,23 @@ export default function PlayStoreAssetDownloadCenter({ onClose, isModal = false 
             </div>
 
             {/* Visual Image Preview */}
-            <div className="p-4 flex flex-col items-center justify-center bg-black/40 min-h-[220px]">
+            <div className="p-4 flex flex-col items-center justify-center bg-[#070D19] min-h-[220px]">
               <div className="relative group max-w-full flex items-center justify-center">
                 <img
                   src={asset.url}
                   alt={asset.title}
-                  className={`rounded-lg border border-white/10 shadow-2xl object-contain transition-transform group-hover:scale-[1.02] ${
-                    asset.id === 'icon' 
+                  className={`rounded-xl border border-border-dark shadow-2xl object-contain transition-transform group-hover:scale-[1.02] ${
+                    asset.id === 'icon' || asset.id === 'appstore' || asset.id === 'maskable'
                       ? 'w-36 h-36' 
                       : asset.id === 'feature' 
                         ? 'w-full max-h-36' 
                         : 'w-36 max-h-64'
                   }`}
                 />
-                <div className="absolute inset-0 bg-black/50 opacity-0 group-hover:opacity-100 transition-opacity rounded-lg flex items-center justify-center gap-2 backdrop-blur-[2px]">
+                <div className="absolute inset-0 bg-[#070D19]/75 opacity-0 group-hover:opacity-100 transition-opacity rounded-xl flex items-center justify-center gap-2 backdrop-blur-[2px]">
                   <button
                     onClick={() => triggerDownload(asset.url, asset.filename, asset.id)}
-                    className="px-3 py-1.5 bg-neon text-bg-dark font-black text-xs rounded flex items-center gap-1 shadow-lg"
+                    className="px-3 py-1.5 bg-neon hover:bg-[#f2d488] text-bg-dark font-bold text-xs rounded-xl flex items-center gap-1 shadow-lg cursor-pointer"
                   >
                     <Download className="w-3.5 h-3.5" />
                     <span>PC/폰에 저장</span>
@@ -242,25 +266,25 @@ export default function PlayStoreAssetDownloadCenter({ onClose, isModal = false 
                     href={asset.url}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="p-1.5 bg-white/20 hover:bg-white/40 text-white rounded"
+                    className="p-1.5 bg-[#0B1426] hover:bg-white/20 text-white rounded-xl border border-border-dark"
                     title="새 창에서 원본 보기"
                   >
                     <ExternalLink className="w-4 h-4" />
                   </a>
                 </div>
               </div>
-              <span className="text-[10px] text-white/30 mt-2 font-mono">
+              <span className="text-[10px] text-white/40 mt-2 font-mono">
                 (이미지를 꾹 누르면 모바일 갤러리에 바로 저장 가능)
               </span>
             </div>
 
             {/* Asset Footer Description */}
-            <div className="p-4 border-t border-white/5 bg-white/[0.01]">
+            <div className="p-4 border-t border-border-dark bg-[#0B1426]">
               <p className="text-xs text-text-light/70 leading-relaxed font-sans">
                 {asset.desc}
               </p>
-              <div className="mt-3 pt-3 border-t border-white/5 flex items-center justify-between text-[11px]">
-                <span className="text-white/40 font-mono">파일: {asset.filename}</span>
+              <div className="mt-3 pt-3 border-t border-border-dark flex items-center justify-between text-[11px]">
+                <span className="text-white/45 font-mono">파일: {asset.filename}</span>
                 <a
                   href={asset.url}
                   download={asset.filename}
@@ -276,7 +300,7 @@ export default function PlayStoreAssetDownloadCenter({ onClose, isModal = false 
       </div>
 
       {/* Instructions on where to upload in Google Play Console */}
-      <div className="p-5 border border-border-dark bg-black/50 rounded-xl space-y-3">
+      <div className="p-5 border border-border-dark bg-[#0B1426] rounded-2xl space-y-3">
         <div className="flex items-center gap-2">
           <HelpCircle className="w-4 h-4 text-neon" />
           <h4 className="text-xs font-black uppercase text-neon tracking-wider">

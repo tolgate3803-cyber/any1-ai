@@ -7,5 +7,3 @@ coverage/
 .env*
 !.env.example
 public/assets/aistudio/
-uploads/
-ads.json

@@ -1,5 +1,21 @@
-import { useState, useEffect } from 'react';
-import { Sun, Heart, Sparkles, Compass, Clock, Palette, ArrowRight, RefreshCw, UserCheck, Crown } from 'lucide-react';
+import { useState, useEffect, useCallback } from 'react';
+import {
+  Sun,
+  Heart,
+  Sparkles,
+  Compass,
+  Clock,
+  Palette,
+  ArrowRight,
+  RefreshCw,
+  UserCheck,
+  Crown,
+  Share2,
+  Download,
+  Copy,
+  Check,
+  MessageCircle
+} from 'lucide-react';
 import { openUpgradeCheckout } from '../utils/membershipClient';
 
 interface BirthInput {
@@ -16,6 +32,7 @@ interface BirthInput {
 
 interface DailyFortuneViewProps {
   onOpenFullSaju?: () => void;
+  initialTab?: 'daily' | 'compat';
 }
 
 const STORAGE_KEY = 'any1_saved_birth_profile';
@@ -159,7 +176,7 @@ function BirthSelectCard({ label, value, onChange }: BirthSelectCardProps) {
           <select
             value={value.year}
             onChange={(e) => onChange({ ...value, year: parseInt(e.target.value, 10) })}
-            className="w-full bg-black/60 border border-border-dark px-3 py-2.5 rounded-lg text-sm text-white font-bold outline-none focus:border-neon"
+            className="w-full bg-[#070D19] border border-border-dark px-3 py-2.5 rounded-xl text-sm text-white font-bold outline-none focus:border-neon"
           >
             {Array.from({ length: 107 }, (_, i) => 2026 - i).map((y) => (
               <option key={y} value={y}>{y}년</option>
@@ -172,7 +189,7 @@ function BirthSelectCard({ label, value, onChange }: BirthSelectCardProps) {
           <select
             value={value.month}
             onChange={(e) => onChange({ ...value, month: parseInt(e.target.value, 10) })}
-            className="w-full bg-black/60 border border-border-dark px-3 py-2.5 rounded-lg text-sm text-white font-bold outline-none focus:border-neon"
+            className="w-full bg-[#070D19] border border-border-dark px-3 py-2.5 rounded-xl text-sm text-white font-bold outline-none focus:border-neon"
           >
             {Array.from({ length: 12 }, (_, i) => i + 1).map((m) => (
               <option key={m} value={m}>{m}월</option>
@@ -185,7 +202,7 @@ function BirthSelectCard({ label, value, onChange }: BirthSelectCardProps) {
           <select
             value={value.day}
             onChange={(e) => onChange({ ...value, day: parseInt(e.target.value, 10) })}
-            className="w-full bg-black/60 border border-border-dark px-3 py-2.5 rounded-lg text-sm text-white font-bold outline-none focus:border-neon"
+            className="w-full bg-[#070D19] border border-border-dark px-3 py-2.5 rounded-xl text-sm text-white font-bold outline-none focus:border-neon"
           >
             {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
               <option key={d} value={d}>{d}일</option>
@@ -211,7 +228,7 @@ function BirthSelectCard({ label, value, onChange }: BirthSelectCardProps) {
                 });
               }
             }}
-            className="w-full bg-black/60 border border-border-dark px-3 py-2.5 rounded-lg text-sm text-white font-bold outline-none focus:border-neon"
+            className="w-full bg-[#070D19] border border-border-dark px-3 py-2.5 rounded-xl text-sm text-white font-bold outline-none focus:border-neon"
           >
             <option value="unknown">시간 모름 (三柱)</option>
             {TIME_OPTIONS.map((t) => (
@@ -259,8 +276,11 @@ function BirthSelectCard({ label, value, onChange }: BirthSelectCardProps) {
   );
 }
 
-export default function DailyFortuneView({ onOpenFullSaju }: DailyFortuneViewProps) {
-  const [activeTab, setActiveTab] = useState<'daily' | 'compat'>('daily');
+export default function DailyFortuneView({
+  onOpenFullSaju,
+  initialTab = 'daily'
+}: DailyFortuneViewProps) {
+  const [activeTab, setActiveTab] = useState<'daily' | 'compat'>(initialTab);
   const [birth, setBirth] = useState<BirthInput>(() => loadSyncedBirth());
   const [partner, setPartner] = useState<BirthInput>(DEFAULT_PARTNER);
 
@@ -269,6 +289,9 @@ export default function DailyFortuneView({ onOpenFullSaju }: DailyFortuneViewPro
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [savedNotice, setSavedNotice] = useState(false);
+  const [shareNotice, setShareNotice] = useState('');
+  const [copiedText, setCopiedText] = useState(false);
+  const [sharingCard, setSharingCard] = useState(false);
 
   const fetchDailyFortune = async (target: BirthInput, saveProfile = true) => {
     setLoading(true);
@@ -296,7 +319,7 @@ export default function DailyFortuneView({ onOpenFullSaju }: DailyFortuneViewPro
     }
   };
 
-  const fetchCompatibility = async () => {
+  const fetchCompatibility = useCallback(async () => {
     syncBirthToStorage(birth);
     setLoading(true);
     setError('');
@@ -316,11 +339,280 @@ export default function DailyFortuneView({ onOpenFullSaju }: DailyFortuneViewPro
     } finally {
       setLoading(false);
     }
-  };
+  }, [birth, partner]);
 
   useEffect(() => {
     fetchDailyFortune(birth, false);
+    if (initialTab === 'compat') {
+      fetchCompatibility();
+    }
   }, []);
+
+  useEffect(() => {
+    setActiveTab(initialTab);
+    if (initialTab === 'compat' && !compatData) {
+      fetchCompatibility();
+    }
+  }, [initialTab]);
+
+  const showShareFeedback = (msg: string) => {
+    setShareNotice(msg);
+    setTimeout(() => setShareNotice(''), 4000);
+  };
+
+  const buildCompatShareText = (data: any) => {
+    const tags = Array.isArray(data.chemistryTags)
+      ? data.chemistryTags.slice(0, 3).map((t: string) => `#${t.replace(/\s+/g, '')}`).join(' ')
+      : '';
+    const appUrl = 'https://ojust.kr';
+    return [
+      `💛 [ANY1 AI 사주 궁합 결과 카드]`,
+      `우리 궁합 점수: ${data.score}점 (${data.tierTitle})`,
+      `• 첫 번째 분 일주: ${data.personA.dayPillar}`,
+      `• 두 번째 분 일주: ${data.personB.dayPillar}`,
+      tags ? `${tags}` : '',
+      ``,
+      `${data.summary}`,
+      appUrl ? `\n나도 무료 궁합 확인하기 👉 ${appUrl}` : ''
+    ]
+      .filter(Boolean)
+      .join('\n');
+  };
+
+  const renderCompatCardBlob = async (data: any): Promise<Blob | null> => {
+    try {
+      const canvas = document.createElement('canvas');
+      canvas.width = 900;
+      canvas.height = 1140;
+      const ctx = canvas.getContext('2d');
+      if (!ctx) return null;
+
+      // Background gradient
+      const bgGrad = ctx.createLinearGradient(0, 0, 900, 1140);
+      bgGrad.addColorStop(0, '#070D19');
+      bgGrad.addColorStop(0.55, '#0D1830');
+      bgGrad.addColorStop(1, '#070D19');
+      ctx.fillStyle = bgGrad;
+      ctx.fillRect(0, 0, 900, 1140);
+
+      // Gold double frame
+      ctx.strokeStyle = 'rgba(230, 194, 109, 0.75)';
+      ctx.lineWidth = 4;
+      ctx.strokeRect(36, 36, 828, 1068);
+      ctx.strokeStyle = 'rgba(230, 194, 109, 0.28)';
+      ctx.lineWidth = 1.5;
+      ctx.strokeRect(52, 52, 796, 1036);
+
+      // Top brand badge
+      ctx.fillStyle = '#E6C26D';
+      ctx.font = 'bold 24px sans-serif';
+      ctx.textAlign = 'center';
+      ctx.fillText('ANY1 AI · 천문 만세력 2인 사주 궁합', 450, 118);
+
+      ctx.fillStyle = '#F9A8D4';
+      ctx.font = 'bold 34px sans-serif';
+      ctx.fillText('우리 궁합, 몇 점일까?', 450, 174);
+
+      // Score circle glow
+      ctx.beginPath();
+      ctx.arc(450, 350, 128, 0, Math.PI * 2);
+      ctx.fillStyle = 'rgba(244, 114, 182, 0.12)';
+      ctx.fill();
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = 'rgba(230, 194, 109, 0.8)';
+      ctx.stroke();
+
+      ctx.fillStyle = '#E6C26D';
+      ctx.font = '900 108px sans-serif';
+      ctx.fillText(`${data.score}점`, 450, 378);
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 34px sans-serif';
+      ctx.fillText(String(data.tierTitle || ''), 450, 535);
+
+      // Two pillar boxes
+      const drawPillarBox = (x: number, title: string, pillar: string, sub: string) => {
+        ctx.fillStyle = 'rgba(11, 20, 38, 0.9)';
+        ctx.fillRect(x, 585, 360, 130);
+        ctx.strokeStyle = 'rgba(230, 194, 109, 0.35)';
+        ctx.lineWidth = 1.5;
+        ctx.strokeRect(x, 585, 360, 130);
+
+        ctx.fillStyle = '#E6C26D';
+        ctx.font = 'bold 20px sans-serif';
+        ctx.fillText(title, x + 180, 625);
+
+        ctx.fillStyle = '#FFFFFF';
+        ctx.font = 'bold 30px sans-serif';
+        ctx.fillText(pillar, x + 180, 668);
+
+        ctx.fillStyle = 'rgba(226, 232, 240, 0.7)';
+        ctx.font = '17px sans-serif';
+        ctx.fillText(sub, x + 180, 698);
+      };
+
+      drawPillarBox(72, '첫 번째 분 일주', data.personA.dayPillar, data.personA.solarDate);
+      drawPillarBox(468, '두 번째 분 일주', data.personB.dayPillar, data.personB.solarDate);
+
+      // Chemistry tags
+      const tagsText = Array.isArray(data.chemistryTags)
+        ? data.chemistryTags.slice(0, 3).map((t: string) => `♥ ${t}`).join('   ')
+        : '';
+      ctx.fillStyle = '#F9A8D4';
+      ctx.font = 'bold 24px sans-serif';
+      ctx.fillText(tagsText, 450, 778);
+
+      // Wrapped summary
+      ctx.fillStyle = 'rgba(241, 245, 249, 0.92)';
+      ctx.font = '24px sans-serif';
+      const summary = String(data.summary || '');
+      const maxWidth = 740;
+      const lines: string[] = [];
+      let currentLine = '';
+      for (const char of summary) {
+        const test = currentLine + char;
+        if (ctx.measureText(test).width > maxWidth) {
+          lines.push(currentLine);
+          currentLine = char;
+        } else {
+          currentLine = test;
+        }
+      }
+      if (currentLine) lines.push(currentLine);
+      lines.slice(0, 5).forEach((line, idx) => {
+        ctx.fillText(line, 450, 840 + idx * 38);
+      });
+
+      // Footer
+      ctx.fillStyle = 'rgba(230, 194, 109, 0.8)';
+      ctx.font = 'bold 20px sans-serif';
+      ctx.fillText('카카오톡 공유 결과 카드 · ANY1 AI', 450, 1058);
+
+      return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
+    } catch {
+      return null;
+    }
+  };
+
+  const handleDownloadCompatCard = async () => {
+    if (!compatData) return;
+    setSharingCard(true);
+    try {
+      const blob = await renderCompatCardBlob(compatData);
+      if (!blob) {
+        showShareFeedback('결과 카드 이미지 생성에 실패했습니다.');
+        return;
+      }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `ANY1_궁합결과카드_${compatData.score}점.png`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      showShareFeedback(`궁합 결과 카드(${compatData.score}점) 이미지가 저장되었습니다!`);
+    } finally {
+      setSharingCard(false);
+    }
+  };
+
+  const handleCopyCompatText = async () => {
+    if (!compatData) return;
+    const text = buildCompatShareText(compatData);
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedText(true);
+      setTimeout(() => setCopiedText(false), 2500);
+      showShareFeedback('카톡 공유용 궁합 결과 문구가 복사되었습니다! 카카오톡 채팅방에 붙여넣기 하세요.');
+    } catch {
+      showShareFeedback('클립보드 복사를 지원하지 않는 브라우저입니다.');
+    }
+  };
+
+  const handleKakaoShareCompat = async () => {
+    if (!compatData) return;
+    setSharingCard(true);
+    const shareText = buildCompatShareText(compatData);
+    try {
+      const blob = await renderCompatCardBlob(compatData);
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        if (blob) {
+          const file = new File([blob], `ANY1_궁합결과카드_${compatData.score}점.png`, {
+            type: 'image/png'
+          });
+          const canShareFiles =
+            typeof (navigator as any).canShare === 'function' &&
+            (navigator as any).canShare({ files: [file] });
+          if (canShareFiles) {
+            await navigator.share({
+              title: `우리 궁합 ${compatData.score}점 · ${compatData.tierTitle}`,
+              text: shareText,
+              files: [file]
+            });
+            showShareFeedback('공유 창이 열렸습니다. 카카오톡을 선택해 카드를 보내보세요!');
+            return;
+          }
+        }
+        await navigator.share({
+          title: `우리 궁합 ${compatData.score}점 · ${compatData.tierTitle}`,
+          text: shareText,
+          url: 'https://ojust.kr'
+        });
+        showShareFeedback('공유 창이 열렸습니다. 카카오톡을 선택해 결과를 보내보세요!');
+        return;
+      }
+
+      // Desktop / iframe fallback: copy text + download PNG card
+      try {
+        await navigator.clipboard.writeText(shareText);
+      } catch {}
+      if (blob) {
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `ANY1_궁합결과카드_${compatData.score}점.png`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+      }
+      showShareFeedback(
+        '카톡 공유 문구 복사 + 결과 카드 이미지(PNG) 저장 완료! 카카오톡 채팅창에 바로 올려 공유하세요.'
+      );
+    } catch (err: any) {
+      if (err?.name !== 'AbortError') {
+        try {
+          await navigator.clipboard.writeText(shareText);
+          showShareFeedback('카톡 공유 문구가 복사되었습니다! 카카오톡에 붙여넣기 하세요.');
+        } catch {}
+      }
+    } finally {
+      setSharingCard(false);
+    }
+  };
+
+  const handleShareDailyFortune = async () => {
+    if (!dailyData) return;
+    const text = [
+      `✨ [ANY1 AI 오늘의 운세] ${dailyData.today.dateLabel}`,
+      `종합 운세: ${dailyData.fortune.scores.total}점 — ${dailyData.fortune.headline}`,
+      dailyData.fortune.summary,
+      `나도 오늘의 운세 보기 👉 https://ojust.kr`
+    ].join('\n');
+    try {
+      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
+        await navigator.share({
+          title: `오늘의 운세 ${dailyData.fortune.scores.total}점`,
+          text,
+          url: 'https://ojust.kr'
+        });
+        return;
+      }
+      await navigator.clipboard.writeText(text);
+      showShareFeedback('오늘의 운세 공유 문구가 복사되었습니다! 카카오톡에 붙여넣기 하세요.');
+    } catch {}
+  };
 
   const handleJumpToFullSaju = () => {
     syncBirthToStorage(birth);
@@ -346,14 +638,14 @@ export default function DailyFortuneView({ onOpenFullSaju }: DailyFortuneViewPro
           </p>
         </div>
 
-        <div className="flex items-center gap-2 bg-bg-dark border border-border-dark p-1.5 rounded-xl self-start shrink-0">
+        <div className="flex items-center gap-1.5 bg-[#091121] border border-border-dark p-1.5 rounded-2xl self-start shrink-0">
           <button
             type="button"
             onClick={() => setActiveTab('daily')}
-            className={`px-4 py-2 text-xs font-black rounded-lg transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`px-4 py-2 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'daily'
-                ? 'bg-neon text-bg-dark shadow-[0_0_15px_rgba(0,243,255,0.3)]'
-                : 'text-text-light/60 hover:text-white'
+                ? 'bg-neon text-bg-dark shadow-sm'
+                : 'text-text-light/65 hover:text-white hover:bg-[#0B1426]'
             }`}
           >
             <Sun size={14} className="shrink-0" />
@@ -365,10 +657,10 @@ export default function DailyFortuneView({ onOpenFullSaju }: DailyFortuneViewPro
               setActiveTab('compat');
               if (!compatData) fetchCompatibility();
             }}
-            className={`px-4 py-2 text-xs font-black rounded-lg transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
+            className={`px-4 py-2 text-xs font-bold rounded-xl transition-all flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 ${
               activeTab === 'compat'
-                ? 'bg-neon text-bg-dark shadow-[0_0_15px_rgba(0,243,255,0.3)]'
-                : 'text-text-light/60 hover:text-white'
+                ? 'bg-neon text-bg-dark shadow-sm'
+                : 'text-text-light/65 hover:text-white hover:bg-[#0B1426]'
             }`}
           >
             <Heart size={14} className="shrink-0" />
@@ -386,7 +678,7 @@ export default function DailyFortuneView({ onOpenFullSaju }: DailyFortuneViewPro
       {activeTab === 'daily' ? (
         <div className="space-y-6">
           {/* Input Card */}
-          <div className="bg-white/[0.02] border border-border-dark rounded-2xl p-5 space-y-4">
+          <div className="bg-[#0B1426] border border-border-dark rounded-2xl p-5 sm:p-6 space-y-4">
             <BirthSelectCard
               label="내 생년월일시 (정밀 사주보기와 자동 연동)"
               value={birth}
@@ -396,9 +688,9 @@ export default function DailyFortuneView({ onOpenFullSaju }: DailyFortuneViewPro
               }}
             />
             <div className="flex flex-wrap items-center justify-between gap-3">
-              <div className="text-xs text-text-light/50 flex items-center gap-2">
+              <div className="text-xs text-text-light/55 flex items-center gap-2">
                 {savedNotice && (
-                  <span className="text-lime-400 font-bold flex items-center gap-1">
+                  <span className="text-emerald-400 font-bold flex items-center gap-1">
                     <UserCheck size={14} /> 저장 완료! 정밀 사주보기에도 동일하게 반영됩니다.
                   </span>
                 )}
@@ -407,7 +699,7 @@ export default function DailyFortuneView({ onOpenFullSaju }: DailyFortuneViewPro
                 type="button"
                 onClick={() => fetchDailyFortune(birth, true)}
                 disabled={loading}
-                className="px-6 py-3 bg-neon hover:bg-cyan-300 text-bg-dark font-black text-xs rounded-xl transition-all flex items-center gap-2 cursor-pointer shadow-[0_0_20px_rgba(0,243,255,0.25)] disabled:opacity-50"
+                className="px-6 py-3 bg-neon hover:bg-[#f2d488] text-bg-dark font-extrabold text-xs rounded-xl transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
               >
                 <RefreshCw size={14} className={loading ? 'animate-spin' : ''} />
                 내 정보 저장 &amp; 오늘 운세 보기
@@ -419,9 +711,9 @@ export default function DailyFortuneView({ onOpenFullSaju }: DailyFortuneViewPro
           {dailyData && (
             <div className="space-y-5">
               {/* My Exact 4 Pillars Verification Bar (Matches Full Saju 100%) */}
-              <div className="bg-white/[0.02] border border-border-dark rounded-2xl p-4 sm:p-5">
+              <div className="bg-[#0B1426] border border-border-dark rounded-2xl p-4 sm:p-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
-                  <span className="text-xs font-black text-white">내 사주명식 4주 팔자 확인</span>
+                  <span className="text-xs font-bold text-white">내 사주명식 4주 팔자 확인</span>
                   <span className="text-[11px] text-text-light/60 font-mono">
                     {dailyData.userSaju.solarDate} / {dailyData.userSaju.lunarDate}
                   </span>
@@ -438,39 +730,39 @@ export default function DailyFortuneView({ onOpenFullSaju }: DailyFortuneViewPro
                       className={`p-2.5 rounded-xl border ${
                         p.highlight
                           ? 'bg-neon/10 border-neon/40 text-neon'
-                          : 'bg-black/40 border-border-dark text-white'
+                          : 'bg-[#070D19] border-border-dark text-white'
                       }`}
                     >
-                      <span className="text-[10px] text-text-light/50 block mb-0.5">{p.title}</span>
-                      <span className="text-sm sm:text-base font-black">{p.val}</span>
+                      <span className="text-[10px] text-text-light/55 block mb-0.5">{p.title}</span>
+                      <span className="text-sm sm:text-base font-extrabold">{p.val}</span>
                     </div>
                   ))}
                 </div>
               </div>
 
               {/* Top Today Iljin Summary */}
-              <div className="bg-gradient-to-br from-cyan-950/50 via-bg-dark to-emerald-950/30 border border-neon/30 rounded-2xl p-6">
+              <div className="bg-[#0B1426] border border-neon/35 rounded-2xl p-6">
                 <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-white/10 pb-5">
                   <div>
                     <div className="flex flex-wrap items-center gap-2 mb-2">
-                      <span className="px-2.5 py-1 rounded bg-neon/15 text-neon border border-neon/30 text-[11px] font-black">
+                      <span className="px-2.5 py-1 rounded-lg bg-neon/15 text-neon border border-neon/30 text-[11px] font-bold">
                         {dailyData.today.dateLabel} · {dailyData.today.iljinHanja} ({dailyData.today.iljinKorean})
                       </span>
-                      <span className="px-2.5 py-1 rounded bg-white/5 text-text-light/70 text-[11px] font-bold">
+                      <span className="px-2.5 py-1 rounded-lg bg-[#070D19] border border-border-dark text-text-light/75 text-[11px] font-semibold">
                         오늘의 십성: {dailyData.fortune.todayTenGod} · {dailyData.fortune.todayUnseong}
                       </span>
                     </div>
-                    <h3 className="text-xl sm:text-2xl font-black text-white">
+                    <h3 className="text-xl sm:text-2xl font-extrabold text-white">
                       {dailyData.fortune.headline}
                     </h3>
                   </div>
 
-                  <div className="flex items-center gap-3 shrink-0 bg-black/40 border border-neon/30 px-5 py-3 rounded-2xl">
+                  <div className="flex items-center gap-3 shrink-0 bg-[#070D19] border border-neon/35 px-5 py-3 rounded-2xl">
                     <div className="text-right">
-                      <span className="text-[10px] text-text-light/50 block">오늘 종합 운세</span>
-                      <span className="text-3xl font-black text-neon font-mono">
+                      <span className="text-[10px] text-text-light/55 block">오늘 종합 운세</span>
+                      <span className="text-3xl font-black text-neon font-mono tabular-nums">
                         {dailyData.fortune.scores.total}
-                        <span className="text-sm text-text-light/50 ml-0.5">점</span>
+                        <span className="text-sm text-text-light/50 ml-0.5 font-sans">점</span>
                       </span>
                     </div>
                   </div>
@@ -485,7 +777,7 @@ export default function DailyFortuneView({ onOpenFullSaju }: DailyFortuneViewPro
                     {dailyData.fortune.relationTags.map((tag: string, i: number) => (
                       <span
                         key={i}
-                        className="text-[11px] px-2.5 py-1 rounded-md bg-lime-500/10 border border-lime-500/30 text-lime-300 font-bold"
+                        className="text-[11px] px-2.5 py-1 rounded-lg bg-neon/10 border border-neon/30 text-neon font-bold"
                       >
                         ✦ {tag}
                       </span>
@@ -499,13 +791,13 @@ export default function DailyFortuneView({ onOpenFullSaju }: DailyFortuneViewPro
                 {[
                   { label: '재물운', score: dailyData.fortune.scores.wealth, color: 'bg-amber-400' },
                   { label: '애정·대인운', score: dailyData.fortune.scores.love, color: 'bg-pink-400' },
-                  { label: '직장·학업운', score: dailyData.fortune.scores.work, color: 'bg-cyan-400' },
+                  { label: '직장·학업운', score: dailyData.fortune.scores.work, color: 'bg-sky-400' },
                   { label: '컨디션·건강', score: dailyData.fortune.scores.health, color: 'bg-emerald-400' }
                 ].map((item) => (
-                  <div key={item.label} className="bg-white/[0.02] border border-border-dark rounded-xl p-4">
+                  <div key={item.label} className="bg-[#0B1426] border border-border-dark rounded-2xl p-4">
                     <div className="flex items-center justify-between text-xs mb-2">
-                      <span className="text-text-light/70 font-bold">{item.label}</span>
-                      <span className="text-white font-black font-mono">{item.score}점</span>
+                      <span className="text-text-light/75 font-bold">{item.label}</span>
+                      <span className="text-white font-black font-mono tabular-nums">{item.score}점</span>
                     </div>
                     <div className="w-full h-2 bg-white/5 rounded-full overflow-hidden">
                       <div className={`h-full ${item.color} rounded-full`} style={{ width: `${item.score}%` }} />
@@ -516,31 +808,31 @@ export default function DailyFortuneView({ onOpenFullSaju }: DailyFortuneViewPro
 
               {/* Detail Advice & Lucky Info */}
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <div className="bg-white/[0.02] border border-border-dark rounded-xl p-5 space-y-3">
-                  <h4 className="text-sm font-black text-white flex items-center gap-2">
+                <div className="bg-[#0B1426] border border-border-dark rounded-2xl p-5 space-y-3">
+                  <h4 className="text-sm font-bold text-white flex items-center gap-2">
                     <Sparkles size={15} className="text-neon" /> 영역별 오늘의 행동 가이드
                   </h4>
                   <div className="space-y-2.5 text-xs text-text-light/80 leading-relaxed">
                     <p><strong className="text-amber-300">💰 재물:</strong> {dailyData.fortune.details.wealth}</p>
                     <p><strong className="text-pink-300">💬 애정·대인:</strong> {dailyData.fortune.details.love}</p>
-                    <p><strong className="text-cyan-300">💼 일·학업:</strong> {dailyData.fortune.details.work}</p>
+                    <p><strong className="text-sky-300">💼 일·학업:</strong> {dailyData.fortune.details.work}</p>
                   </div>
                 </div>
 
-                <div className="bg-white/[0.02] border border-border-dark rounded-xl p-5 space-y-3">
-                  <h4 className="text-sm font-black text-white flex items-center gap-2">
-                    <Compass size={15} className="text-lime-400" /> 내 사주({dailyData.userSaju.dayPillar}) 개운 포인트
+                <div className="bg-[#0B1426] border border-border-dark rounded-2xl p-5 space-y-3">
+                  <h4 className="text-sm font-bold text-white flex items-center gap-2">
+                    <Compass size={15} className="text-emerald-400" /> 내 사주({dailyData.userSaju.dayPillar}) 개운 포인트
                   </h4>
                   <div className="grid grid-cols-1 gap-2 text-xs text-text-light/80">
-                    <div className="flex items-center gap-2 bg-black/30 p-2.5 rounded-lg border border-border-dark/60">
+                    <div className="flex items-center gap-2 bg-[#070D19] p-2.5 rounded-xl border border-border-dark/80">
                       <Palette size={14} className="text-neon shrink-0" />
                       <span>행운의 색상: <strong className="text-white">{dailyData.fortune.lucky.color}</strong></span>
                     </div>
-                    <div className="flex items-center gap-2 bg-black/30 p-2.5 rounded-lg border border-border-dark/60">
-                      <Compass size={14} className="text-lime-400 shrink-0" />
+                    <div className="flex items-center gap-2 bg-[#070D19] p-2.5 rounded-xl border border-border-dark/80">
+                      <Compass size={14} className="text-emerald-400 shrink-0" />
                       <span>행운의 방위 / 숫자: <strong className="text-white">{dailyData.fortune.lucky.direction} · {dailyData.fortune.lucky.number}</strong></span>
                     </div>
-                    <div className="flex items-center gap-2 bg-black/30 p-2.5 rounded-lg border border-border-dark/60">
+                    <div className="flex items-center gap-2 bg-[#070D19] p-2.5 rounded-xl border border-border-dark/80">
                       <Clock size={14} className="text-amber-300 shrink-0" />
                       <span>오늘의 골든타임: <strong className="text-white">{dailyData.fortune.lucky.goldenHour}</strong></span>
                     </div>
@@ -548,16 +840,29 @@ export default function DailyFortuneView({ onOpenFullSaju }: DailyFortuneViewPro
                 </div>
               </div>
 
-              {onOpenFullSaju && (
-                <div className="flex justify-end">
+              <div className="flex flex-wrap items-center justify-end gap-2.5">
+                <button
+                  type="button"
+                  onClick={handleShareDailyFortune}
+                  className="px-4 py-2.5 rounded-xl bg-[#FEE500] hover:bg-[#f5dc00] text-[#191919] text-xs font-extrabold transition-all flex items-center gap-2 cursor-pointer shadow-sm"
+                >
+                  <MessageCircle size={14} />
+                  <span>오늘의 운세 카톡 공유</span>
+                </button>
+                {onOpenFullSaju && (
                   <button
                     type="button"
                     onClick={handleJumpToFullSaju}
-                    className="px-4 py-2.5 rounded-xl border border-neon/40 text-neon hover:bg-neon hover:text-bg-dark text-xs font-black transition-all flex items-center gap-2 cursor-pointer"
+                    className="px-4 py-2.5 rounded-xl border border-neon/40 text-neon hover:bg-neon hover:text-bg-dark text-xs font-extrabold transition-all flex items-center gap-2 cursor-pointer"
                   >
                     <span>내 평생 100년 대운·삼재까지 정밀 사주보기로 이어서 보기</span>
                     <ArrowRight size={14} />
                   </button>
+                )}
+              </div>
+              {shareNotice && activeTab === 'daily' && (
+                <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-400/35 text-emerald-300 text-xs font-bold text-right">
+                  {shareNotice}
                 </div>
               )}
             </div>
@@ -586,7 +891,7 @@ export default function DailyFortuneView({ onOpenFullSaju }: DailyFortuneViewPro
               type="button"
               onClick={fetchCompatibility}
               disabled={loading}
-              className="px-6 py-3 bg-neon hover:bg-cyan-300 text-bg-dark font-black text-xs rounded-xl transition-all flex items-center gap-2 cursor-pointer shadow-[0_0_20px_rgba(0,243,255,0.25)] disabled:opacity-50"
+              className="px-6 py-3 bg-neon hover:bg-[#f2d488] text-bg-dark font-extrabold text-xs rounded-xl transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
             >
               <Heart size={14} />
               두 사람 사주 궁합 분석하기
@@ -594,7 +899,7 @@ export default function DailyFortuneView({ onOpenFullSaju }: DailyFortuneViewPro
           </div>
 
           {compatData && (
-            <div className="bg-gradient-to-br from-pink-950/30 via-bg-dark to-cyan-950/30 border border-neon/30 rounded-2xl p-6 space-y-5">
+            <div className="bg-[#0B1426] border border-neon/35 rounded-2xl p-6 space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
                 <div>
                   <span className="text-[11px] font-bold text-pink-300 block mb-1">
@@ -604,9 +909,9 @@ export default function DailyFortuneView({ onOpenFullSaju }: DailyFortuneViewPro
                     {compatData.tierTitle}
                   </h3>
                 </div>
-                <div className="bg-black/40 border border-pink-400/40 px-5 py-3 rounded-2xl text-right shrink-0">
+                <div className="bg-[#070D19] border border-pink-400/40 px-5 py-3 rounded-2xl text-right shrink-0">
                   <span className="text-[10px] text-text-light/50 block">궁합 점수</span>
-                  <span className="text-3xl font-black text-pink-300 font-mono">
+                  <span className="text-3xl font-black text-pink-300 font-mono tabular-nums">
                     {compatData.score}
                     <span className="text-sm text-text-light/50 ml-0.5">점</span>
                   </span>
@@ -614,12 +919,12 @@ export default function DailyFortuneView({ onOpenFullSaju }: DailyFortuneViewPro
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <div className="bg-black/30 border border-border-dark p-4 rounded-xl space-y-1">
+                <div className="bg-[#070D19] border border-border-dark p-4 rounded-xl space-y-1">
                   <span className="text-neon font-bold block">첫 번째 분 일주: {compatData.personA.dayPillar}</span>
                   <span className="text-text-light/60 block">{compatData.personA.solarDate}</span>
                   <span className="text-text-light/80 block">보충하면 좋은 오행: {compatData.personA.missingElement}</span>
                 </div>
-                <div className="bg-black/30 border border-border-dark p-4 rounded-xl space-y-1">
+                <div className="bg-[#070D19] border border-border-dark p-4 rounded-xl space-y-1">
                   <span className="text-pink-300 font-bold block">두 번째 분 일주: {compatData.personB.dayPillar}</span>
                   <span className="text-text-light/60 block">{compatData.personB.solarDate}</span>
                   <span className="text-text-light/80 block">보충하면 좋은 오행: {compatData.personB.missingElement}</span>
@@ -643,6 +948,66 @@ export default function DailyFortuneView({ onOpenFullSaju }: DailyFortuneViewPro
                   💡 <strong>오래 잘 지내는 처방:</strong> {compatData.caution}
                 </p>
               </div>
+
+              {/* Interactive KakaoTalk Shareable Result Card */}
+              <div className="rounded-2xl border border-[#E6C26D]/45 bg-gradient-to-br from-[#070D19] via-[#0E1A33] to-[#070D19] p-5 sm:p-6 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/10 pb-4">
+                  <div className="flex items-center gap-3">
+                    <div className="w-12 h-12 rounded-2xl bg-pink-500/15 border border-pink-400/40 flex flex-col items-center justify-center shrink-0">
+                      <span className="text-sm font-black text-[#E6C26D] tabular-nums leading-none">
+                        {compatData.score}점
+                      </span>
+                    </div>
+                    <div>
+                      <div className="text-[11px] font-bold text-[#E6C26D] flex items-center gap-1.5">
+                        <Share2 size={12} />
+                        <span>카톡 공유용 궁합 결과 카드</span>
+                      </div>
+                      <h4 className="text-sm sm:text-base font-black text-white mt-0.5">
+                        {compatData.tierTitle} · {compatData.personA.dayPillar} ♥ {compatData.personB.dayPillar}
+                      </h4>
+                    </div>
+                  </div>
+                  <span className="text-[11px] font-semibold text-pink-200/90 bg-pink-500/10 border border-pink-400/30 px-3 py-1 rounded-lg self-start sm:self-center">
+                    이미지 카드 + 카톡 전송 지원
+                  </span>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2.5">
+                  <button
+                    type="button"
+                    onClick={handleKakaoShareCompat}
+                    disabled={sharingCard}
+                    className="flex-1 min-w-[190px] min-h-[44px] px-4 py-2.5 rounded-xl bg-[#FEE500] hover:bg-[#f5dc00] text-[#191919] text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-2 cursor-pointer shadow-md disabled:opacity-60"
+                  >
+                    <MessageCircle size={16} />
+                    <span>카카오톡 공유하기 ({compatData.score}점 카드)</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleDownloadCompatCard}
+                    disabled={sharingCard}
+                    className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0B1426] hover:bg-[#13213D] border border-[#E6C26D]/45 text-[#E6C26D] text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60"
+                  >
+                    <Download size={14} />
+                    <span>결과 카드 이미지 저장</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCopyCompatText}
+                    className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0B1426] hover:bg-[#13213D] border border-border-dark hover:border-white/30 text-white text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    {copiedText ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                    <span>{copiedText ? '문구 복사됨' : '공유 문구 복사'}</span>
+                  </button>
+                </div>
+
+                {shareNotice && (
+                  <div className="p-3 rounded-xl bg-emerald-500/10 border border-emerald-400/35 text-emerald-300 text-xs font-bold leading-relaxed">
+                    {shareNotice}
+                  </div>
+                )}
+              </div>
             </div>
           )}
         </div>
@@ -656,7 +1021,7 @@ export default function DailyFortuneView({ onOpenFullSaju }: DailyFortuneViewPro
             <span>오늘의 운세·궁합은 무상 기본 기능으로 언제나 무료입니다</span>
           </div>
           <p className="text-xs text-text-light/70 leading-relaxed">
-            더 깊은 <strong>평생 정밀 사주 · AI 작명 · 관상 · 풍수 · AI 성우 낭독</strong> 기능은 초기 3회 무료 체험 후 유료 이용권으로 무제한 전환할 수 있습니다.
+            더 깊은 <strong>평생 정밀 사주 · AI 작명 · 관상 · 풍수 · AI 성우 낭독</strong> 기능은 전체 서비스 통합 2회 무료 체험 후 유료 이용권으로 무제한 전환할 수 있습니다.
           </p>
         </div>
         <button

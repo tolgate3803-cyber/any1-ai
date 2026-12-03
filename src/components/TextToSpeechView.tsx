@@ -223,10 +223,12 @@ export default function TextToSpeechView() {
   // Equalizer visualizer
   const [visualizerBars, setVisualizerBars] = useState<number[]>(new Array(32).fill(8));
   const audioRef = useRef<HTMLAudioElement | null>(null);
+  const audioObjectUrlRef = useRef<string | null>(null);
   const visualizerIntervalRef = useRef<number | null>(null);
 
   // Library of saved clips
   const [savedClips, setSavedClips] = useState<SavedClip[]>([]);
+  const [confirmClearLibrary, setConfirmClearLibrary] = useState(false);
   const [toast, setToast] = useState<{ message: string; type: 'success' | 'error' | 'info' } | null>(null);
   const [activeTab, setActiveTab] = useState<'studio' | 'library'>('studio');
 
@@ -237,12 +239,61 @@ export default function TextToSpeechView() {
     setTimeout(() => setToast(null), 3500);
   };
 
+  const revokeCurrentAudioUrl = () => {
+    if (audioObjectUrlRef.current) {
+      try {
+        URL.revokeObjectURL(audioObjectUrlRef.current);
+      } catch {
+        // ignore
+      }
+      audioObjectUrlRef.current = null;
+    }
+  };
+
+  const createAudioUrlFromBase64 = (base64: string, mimeType: string): string => {
+    try {
+      const cleaned = base64.replace(/^data:[^;]+;base64,/, '').trim();
+      const binary = atob(cleaned);
+      const bytes = new Uint8Array(binary.length);
+      for (let i = 0; i < binary.length; i++) {
+        bytes[i] = binary.charCodeAt(i);
+      }
+      const blob = new Blob([bytes], { type: mimeType || 'audio/mp3' });
+      const url = URL.createObjectURL(blob);
+      revokeCurrentAudioUrl();
+      audioObjectUrlRef.current = url;
+      return url;
+    } catch {
+      return `data:${mimeType || 'audio/mp3'};base64,${base64}`;
+    }
+  };
+
+  const persistSavedClipsSafely = (clips: SavedClip[]) => {
+    try {
+      // Keep at most 5 clips with audio in localStorage to stay well below browser 5MB quota
+      for (const limit of [5, 3, 1]) {
+        try {
+          localStorage.setItem('any1_tts_saved_clips', JSON.stringify(clips.slice(0, limit)));
+          return;
+        } catch {
+          // try smaller slice on QuotaExceededError
+        }
+      }
+      localStorage.removeItem('any1_tts_saved_clips');
+    } catch {
+      // ignore storage errors completely so playback never crashes
+    }
+  };
+
   // Load saved clips on mount
   useEffect(() => {
     try {
       const stored = localStorage.getItem('any1_tts_saved_clips');
       if (stored) {
-        setSavedClips(JSON.parse(stored));
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) {
+          setSavedClips(parsed.filter((c) => c && typeof c.id === 'string' && typeof c.text === 'string'));
+        }
       }
     } catch (e) {
       console.warn('Failed to load saved clips:', e);
@@ -253,6 +304,7 @@ export default function TextToSpeechView() {
         audioRef.current.pause();
         audioRef.current = null;
       }
+      revokeCurrentAudioUrl();
       if (visualizerIntervalRef.current) {
         clearInterval(visualizerIntervalRef.current);
       }
@@ -306,13 +358,22 @@ export default function TextToSpeechView() {
 
   // Safe Browser Speech Engine Fallback (Guaranteed 100% playback even in zero-network scenarios)
   const playBrowserFallback = (textToRead: string, preset: VoicePreset) => {
-    if (!('speechSynthesis' in window)) {
+    if (
+      typeof window === 'undefined' ||
+      !('speechSynthesis' in window) ||
+      typeof SpeechSynthesisUtterance === 'undefined'
+    ) {
       showToast('브라우저 음성 재생을 지원하지 않는 환경입니다.', 'error');
       return;
     }
 
     try {
       window.speechSynthesis.cancel();
+      try {
+        window.speechSynthesis.resume();
+      } catch {
+        // ignore resume errors
+      }
       const utterance = new SpeechSynthesisUtterance(textToRead);
       utterance.lang = preset.lang || 'ko-KR';
 
@@ -446,7 +507,7 @@ export default function TextToSpeechView() {
         const errJson = await res.json().catch(() => ({}));
         notifyTrialUpdated({ freeRemaining: 0 });
         openUpgradeCheckout('exhausted', 'AI 성우 텍스트 낭독');
-        showToast(errJson.error || '무료 체험 3회를 모두 사용하셨습니다. 유료 이용권으로 전환해 주세요.', 'error');
+        showToast(errJson.error || '전체 서비스 통합 무료 체험 2회를 모두 사용하셨습니다. 유료 이용권으로 전환해 주세요.', 'error');
         return;
       }
 
@@ -464,17 +525,18 @@ export default function TextToSpeechView() {
       }
 
       const mimeType = data.mimeType || 'audio/mp3';
-      const audioDataUri = `data:${mimeType};base64,${data.audioBase64}`;
+      const audioSrc = createAudioUrlFromBase64(data.audioBase64, mimeType);
       setCurrentAudioBase64(data.audioBase64);
       setCurrentAudioMime(mimeType);
 
       // Initialize HTML5 Audio with real neural sound
-      const audio = new Audio(audioDataUri);
+      const audio = new Audio(audioSrc);
       audio.volume = volume;
       audioRef.current = audio;
+      let fallbackTriggered = false;
 
       audio.onloadedmetadata = () => {
-        setDuration(audio.duration || 0);
+        setDuration(Number.isFinite(audio.duration) ? audio.duration : 0);
       };
 
       audio.ontimeupdate = () => {
@@ -488,7 +550,9 @@ export default function TextToSpeechView() {
       };
 
       audio.onpause = () => {
-        setIsPaused(true);
+        if (!audio.ended) {
+          setIsPaused(true);
+        }
         stopVisualizer();
       };
 
@@ -504,13 +568,23 @@ export default function TextToSpeechView() {
         setIsPlaying(false);
         setIsPaused(false);
         stopVisualizer();
-        // Fallback directly to browser voice on audio playback error
-        playBrowserFallback(text.trim(), activePreset);
+        if (!fallbackTriggered) {
+          fallbackTriggered = true;
+          playBrowserFallback(text.trim(), activePreset);
+        }
       };
 
-      await audio.play();
+      try {
+        await audio.play();
+      } catch (playErr: any) {
+        console.warn('HTML5 Audio play rejected, falling back to browser speech:', playErr?.message || playErr);
+        if (!fallbackTriggered) {
+          fallbackTriggered = true;
+          playBrowserFallback(text.trim(), activePreset);
+        }
+      }
 
-      // Auto save to library
+      // Auto save to library cleanly OUTSIDE state updater
       const newClip: SavedClip = {
         id: String(Date.now()),
         title: text.substring(0, 28) + (text.length > 28 ? '...' : ''),
@@ -520,18 +594,16 @@ export default function TextToSpeechView() {
         audioBase64: data.audioBase64,
         mimeType,
         createdAt: new Date().toLocaleDateString('ko-KR', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' }),
-        durationSeconds: Math.round(audio.duration || text.length * 0.18)
+        durationSeconds: Math.round((Number.isFinite(audio.duration) ? audio.duration : 0) || text.length * 0.18)
       };
 
-      setSavedClips((prev) => {
-        const updated = [newClip, ...prev.slice(0, 19)];
-        localStorage.setItem('any1_tts_saved_clips', JSON.stringify(updated));
-        return updated;
-      });
+      const nextClips = [newClip, ...savedClips.slice(0, 9)];
+      setSavedClips(nextClips);
+      persistSavedClipsSafely(nextClips);
 
       showToast(`성우 [${activePreset.name}] (${activePreset.gender === 'male' ? '남성' : '여성'} 보이스) 실시간 낭독 중!`, 'success');
     } catch (err: any) {
-      console.warn('TTS Generation server notice:', err.message);
+      console.warn('TTS Generation server notice:', err?.message || err);
       // Seamless graceful fallback: play via browser speech synthesis immediately
       playBrowserFallback(text.trim(), activePreset);
     } finally {
@@ -609,7 +681,7 @@ export default function TextToSpeechView() {
         const errJson = await res.json().catch(() => ({}));
         notifyTrialUpdated({ freeRemaining: 0 });
         openUpgradeCheckout('exhausted', 'AI 성우 텍스트 낭독');
-        showToast(errJson.error || '무료 체험 3회를 모두 사용하셨습니다. 유료 이용권으로 전환해 주세요.', 'error');
+        showToast(errJson.error || '전체 서비스 통합 무료 체험 2회를 모두 사용하셨습니다. 유료 이용권으로 전환해 주세요.', 'error');
         return;
       }
 
@@ -636,8 +708,9 @@ export default function TextToSpeechView() {
 
   const downloadBase64Audio = (base64: string, mime: string, voiceName: string) => {
     const ext = mime.includes('wav') ? 'wav' : 'mp3';
+    const url = createAudioUrlFromBase64(base64, mime);
     const link = document.createElement('a');
-    link.href = `data:${mime};base64,${base64}`;
+    link.href = url;
     link.download = `ANY1_TTS_${voiceName}_${Date.now()}.${ext}`;
     document.body.appendChild(link);
     link.click();
@@ -681,7 +754,7 @@ export default function TextToSpeechView() {
   const handleDeleteClip = (id: string) => {
     const updated = savedClips.filter(c => c.id !== id);
     setSavedClips(updated);
-    localStorage.setItem('any1_tts_saved_clips', JSON.stringify(updated));
+    persistSavedClipsSafely(updated);
     showToast('저장된 오디오 클립이 삭제되었습니다.', 'info');
   };
 
@@ -690,23 +763,31 @@ export default function TextToSpeechView() {
     if (audioRef.current) {
       audioRef.current.pause();
     }
-    const audio = new Audio(`data:${clip.mimeType};base64,${clip.audioBase64}`);
+    const audioSrc = createAudioUrlFromBase64(clip.audioBase64, clip.mimeType);
+    const audio = new Audio(audioSrc);
     audioRef.current = audio;
-    audio.play();
+    audio.volume = volume;
+    audio.onended = () => {
+      setIsPlaying(false);
+      setIsPaused(false);
+      stopVisualizer();
+    };
+    audio.play().catch((err) => {
+      console.warn('Saved clip play error:', err);
+      setIsPlaying(false);
+      stopVisualizer();
+      showToast('저장된 음성 클립을 재생할 수 없습니다.', 'error');
+    });
     setIsPlaying(true);
     setIsPaused(false);
     startVisualizer();
-    audio.onended = () => {
-      setIsPlaying(false);
-      stopVisualizer();
-    };
     showToast(`보관함 클립 [${clip.title}] 재생 중...`, 'info');
   };
 
   const activePreset = VOICE_PRESETS.find(p => p.id === selectedPresetId) || VOICE_PRESETS[0];
 
   return (
-    <div className="w-full bg-white/[0.01] border border-border-dark p-6 md:p-8 rounded-none">
+    <div className="w-full bg-[#0B1426] border border-border-dark p-6 md:p-8 rounded-2xl">
       {/* Toast Notification */}
       <AnimatePresence>
         {toast && (
@@ -714,64 +795,61 @@ export default function TextToSpeechView() {
             initial={{ opacity: 0, y: -20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className={`fixed top-8 right-8 z-50 px-5 py-3 border font-mono text-xs font-bold uppercase tracking-wider shadow-2xl flex items-center gap-3 backdrop-blur-md ${
+            className={`fixed top-8 right-8 z-50 px-5 py-3 border rounded-xl font-sans text-xs font-bold shadow-2xl flex items-center gap-2.5 backdrop-blur-md ${
               toast.type === 'success'
-                ? 'bg-neon/15 border-neon text-neon shadow-[0_0_25px_rgba(207,255,4,0.3)]'
+                ? 'bg-[#0B1426]/95 border-neon text-neon'
                 : toast.type === 'error'
-                ? 'bg-red-500/20 border-red-500 text-red-400'
-                : 'bg-cyan-500/20 border-cyan-500 text-cyan-300'
+                ? 'bg-[#0B1426]/95 border-red-500 text-red-300'
+                : 'bg-[#0B1426]/95 border-sky-400 text-sky-300'
             }`}
           >
-            <span className="w-2 h-2 rounded-full bg-current animate-ping" />
+            <span className="w-2 h-2 rounded-full bg-current" />
             <span>{toast.message}</span>
           </motion.div>
         )}
       </AnimatePresence>
 
       {/* Top Header Banner */}
-      <div className="relative mb-8 p-6 border border-neon/20 bg-neon/5 overflow-hidden">
-        <div className="absolute top-0 left-0 w-full h-[2px] bg-neon animate-[scan_3s_ease-in-out_infinite]" />
+      <div className="relative mb-8 p-6 rounded-2xl border border-neon/25 bg-[#0B1426] overflow-hidden">
         <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
             <div className="flex items-center gap-2 mb-2">
-              <span className="w-2 h-2 bg-neon rounded-full animate-ping" />
-              <span className="text-[10px] font-mono font-black uppercase tracking-[0.3em] text-neon">
+              <span className="text-[11px] font-bold uppercase tracking-widest text-neon">
                 High-Fidelity AI Neural Voice Engine
               </span>
             </div>
-            <h2 className="text-2xl font-black tracking-tight text-white uppercase italic flex items-center gap-3">
-              <Volume2 className="text-neon" size={28} />
+            <h2 className="text-2xl font-extrabold tracking-tight text-white flex items-center gap-3">
+              <Volume2 className="text-neon" size={26} />
               AI 텍스트 <span className="text-neon">음성 변환 스튜디오 (TTS)</span>
             </h2>
-            <p className="text-xs text-text-light/60 mt-1 max-w-xl">
+            <p className="text-xs text-text-light/65 mt-1 max-w-xl">
               정통 남성 앵커, 여성 아나운서, 감성 오디오북 등 성우별 실제 고음질 목소리로 생생하게 낭독하고 다운로드하세요.
             </p>
           </div>
           <div className="flex flex-col items-end gap-2">
-            <div className="px-3 py-1.5 bg-black/60 border border-white/10 font-mono text-[10px] font-bold text-text-light/70 flex items-center gap-2">
-              <span className="w-1.5 h-1.5 rounded-full bg-neon animate-pulse" />
-              ENGINE: <span className="text-neon">NEURAL_SYNTH_ACTIVE (남/여 성우 분리)</span>
+            <div className="px-3 py-1.5 bg-[#070D19] border border-border-dark rounded-xl font-mono text-[11px] font-bold text-text-light/75 flex items-center gap-2">
+              ENGINE: <span className="text-neon">NEURAL_SYNTH_ACTIVE</span>
             </div>
-            <div className="flex gap-2">
+            <div className="flex gap-1.5 bg-[#091121] p-1 rounded-xl border border-border-dark">
               <button
                 onClick={() => setActiveTab('studio')}
-                className={`px-3 py-1 text-[10px] font-mono font-bold uppercase transition-all ${
+                className={`px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all cursor-pointer ${
                   activeTab === 'studio'
-                    ? 'bg-neon text-bg-dark font-black'
-                    : 'bg-black/40 text-text-light/50 hover:text-white border border-white/10'
+                    ? 'bg-neon text-bg-dark'
+                    : 'text-text-light/65 hover:text-white'
                 }`}
               >
                 음성 스튜디오
               </button>
               <button
                 onClick={() => setActiveTab('library')}
-                className={`px-3 py-1 text-[10px] font-mono font-bold uppercase transition-all flex items-center gap-1.5 ${
+                className={`px-3.5 py-1.5 text-xs font-bold rounded-lg transition-all flex items-center gap-1.5 cursor-pointer ${
                   activeTab === 'library'
-                    ? 'bg-neon text-bg-dark font-black'
-                    : 'bg-black/40 text-text-light/50 hover:text-white border border-white/10'
+                    ? 'bg-neon text-bg-dark'
+                    : 'text-text-light/65 hover:text-white'
                 }`}
               >
-                <Bookmark size={10} />
+                <Bookmark size={12} />
                 보관함 ({savedClips.length})
               </button>
             </div>
@@ -801,14 +879,14 @@ export default function TextToSpeechView() {
                   <button
                     key={preset.id}
                     onClick={() => handleSelectPreset(preset)}
-                    className={`p-4 border transition-all text-left relative flex flex-col justify-between overflow-hidden cursor-pointer ${
+                    className={`p-4 rounded-2xl border transition-all text-left relative flex flex-col justify-between overflow-hidden cursor-pointer ${
                       isSelected
-                        ? 'border-neon bg-neon/10 text-white shadow-[0_0_20px_rgba(207,255,4,0.12)]'
-                        : 'border-white/5 bg-white/[0.01] text-text-light/60 hover:border-white/20 hover:bg-white/[0.03]'
+                        ? 'border-neon bg-neon/10 text-white'
+                        : 'border-border-dark bg-[#0B1426] text-text-light/75 hover:border-neon/50 hover:bg-[#101D36]'
                     }`}
                   >
                     {isSelected && (
-                      <div className="absolute top-0 right-0 bg-neon text-bg-dark px-2 py-0.5 font-mono text-[8px] font-black tracking-widest uppercase">
+                      <div className="absolute top-0 right-0 bg-neon text-bg-dark px-2.5 py-0.5 rounded-bl-xl font-bold text-[10px]">
                         SELECTED
                       </div>
                     )}
@@ -859,16 +937,16 @@ export default function TextToSpeechView() {
                 />
                 <button
                   onClick={() => fileInputRef.current?.click()}
-                  className="flex items-center gap-1 px-2.5 py-1 border border-border-dark bg-black/40 text-[10px] font-black text-text-light/50 hover:text-neon hover:border-neon transition-all cursor-pointer"
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-xl border border-border-dark bg-[#070D19] text-xs font-bold text-text-light/70 hover:text-neon hover:border-neon transition-all cursor-pointer"
                 >
-                  <Upload size={10} />
+                  <Upload size={11} />
                   .TXT 파일 불러오기
                 </button>
                 <button
                   onClick={handleCopyText}
-                  className="flex items-center gap-1 px-2.5 py-1 border border-border-dark bg-black/40 text-[10px] font-black text-text-light/50 hover:text-neon hover:border-neon transition-all cursor-pointer"
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-xl border border-border-dark bg-[#070D19] text-xs font-bold text-text-light/70 hover:text-neon hover:border-neon transition-all cursor-pointer"
                 >
-                  <Copy size={10} />
+                  <Copy size={11} />
                   복사
                 </button>
                 <button
@@ -876,9 +954,9 @@ export default function TextToSpeechView() {
                     setText('');
                     setCurrentAudioBase64(null);
                   }}
-                  className="flex items-center gap-1 px-2.5 py-1 border border-border-dark bg-black/40 text-[10px] font-black text-text-light/50 hover:text-red-400 hover:border-red-400/40 transition-all cursor-pointer"
+                  className="flex items-center gap-1 px-3 py-1.5 rounded-xl border border-border-dark bg-[#070D19] text-xs font-bold text-text-light/70 hover:text-red-400 hover:border-red-400/40 transition-all cursor-pointer"
                 >
-                  <Trash2 size={10} />
+                  <Trash2 size={11} />
                   비우기
                 </button>
               </div>
@@ -886,7 +964,7 @@ export default function TextToSpeechView() {
 
             {/* Quick Sample Presets */}
             <div className="flex flex-wrap gap-1.5 mb-3">
-              <span className="text-[9px] font-mono text-text-light/30 uppercase self-center mr-1">추천 대본:</span>
+              <span className="text-[11px] font-bold text-text-light/45 self-center mr-1">추천 대본:</span>
               {SAMPLE_SCRIPTS.map((script, idx) => (
                 <button
                   key={idx}
@@ -895,7 +973,7 @@ export default function TextToSpeechView() {
                     setCurrentAudioBase64(null);
                     showToast(`[${script.label}] 대본이 입력창에 적용되었습니다.`, 'info');
                   }}
-                  className="px-2.5 py-1 bg-white/[0.02] border border-white/5 hover:border-neon/40 text-[10px] font-bold text-text-light/60 hover:text-neon transition-all cursor-pointer"
+                  className="px-3 py-1 rounded-xl bg-[#070D19] border border-border-dark hover:border-neon/50 text-xs font-semibold text-text-light/75 hover:text-neon transition-all cursor-pointer"
                 >
                   {script.label}
                 </button>
@@ -903,7 +981,7 @@ export default function TextToSpeechView() {
             </div>
 
             {/* Textarea */}
-            <div className="relative border border-border-dark bg-black/50 focus-within:border-neon transition-all">
+            <div className="relative rounded-2xl border border-border-dark bg-[#0B1426] focus-within:border-neon transition-all overflow-hidden">
               <textarea
                 value={text}
                 onChange={(e) => {
@@ -912,17 +990,17 @@ export default function TextToSpeechView() {
                 }}
                 rows={6}
                 placeholder="음성으로 변환하여 듣고 싶은 문장을 자유롭게 입력하세요..."
-                className="w-full p-4 bg-transparent text-sm md:text-base text-text-light font-sans leading-relaxed outline-none resize-y placeholder:text-text-light/20"
+                className="w-full p-4 bg-transparent text-sm md:text-base text-text-light font-sans leading-relaxed outline-none resize-y placeholder:text-text-light/25"
               />
-              <div className="p-3 border-t border-white/5 bg-white/[0.01] flex flex-wrap justify-between items-center text-[10px] font-mono text-text-light/40">
+              <div className="p-3 border-t border-border-dark bg-[#070D19] flex flex-wrap justify-between items-center text-[11px] font-mono text-text-light/55">
                 <div className="flex gap-4">
                   <span>글자 수: <strong className="text-white font-mono">{text.length}</strong>자</span>
                   <span>단어 수: <strong className="text-white font-mono">{text.trim() ? text.trim().split(/\s+/).length : 0}</strong>개</span>
                   <span>예상 낭독 시간: <strong className="text-neon font-mono">약 {Math.max(1, Math.round(text.length * 0.18))}초</strong></span>
                 </div>
                 {isPlaying && (
-                  <span className="text-neon animate-pulse font-bold flex items-center gap-1.5">
-                    <span className="w-1.5 h-1.5 rounded-full bg-neon animate-ping" />
+                  <span className="text-neon font-bold flex items-center gap-1.5 font-sans">
+                    <span className="w-1.5 h-1.5 rounded-full bg-neon" />
                     현재 낭독 재생 중: {activeVoiceLabel}
                   </span>
                 )}
@@ -931,7 +1009,7 @@ export default function TextToSpeechView() {
           </div>
 
           {/* Section 3: Fine-Tuning Controls */}
-          <div className="p-6 border border-border-dark bg-white/[0.01]">
+          <div className="p-6 rounded-2xl border border-border-dark bg-[#0B1426]">
             <div className="flex justify-between items-center mb-4 border-b border-white/5 pb-3">
               <span className="text-[10px] font-mono font-black uppercase tracking-[0.25em] text-neon flex items-center gap-2">
                 <Sliders size={13} />
@@ -1025,37 +1103,35 @@ export default function TextToSpeechView() {
           </div>
 
           {/* Section 4: Live Master Control Bar with Equalizer */}
-          <div className="p-6 md:p-8 border border-neon/40 bg-black/90 relative overflow-hidden shadow-[0_0_40px_rgba(207,255,4,0.08)]">
-            <div className="absolute top-0 left-0 w-full h-[1px] bg-gradient-to-r from-transparent via-neon to-transparent" />
-            
+          <div className="p-6 md:p-8 rounded-2xl border border-neon/40 bg-[#0B1426] relative overflow-hidden">
             <div className="flex flex-col lg:flex-row items-center justify-between gap-6">
               {/* Left: Animated Audio Equalizer Visualizer */}
               <div className="flex flex-col items-center lg:items-start gap-2 w-full lg:w-auto">
                 <div className="flex items-center gap-2">
-                  <span className={`w-2 h-2 rounded-full ${isPlaying ? 'bg-neon animate-ping' : 'bg-white/20'}`} />
-                  <span className="text-[10px] font-mono font-black uppercase tracking-widest text-text-light/70">
+                  <span className={`w-2 h-2 rounded-full ${isPlaying ? 'bg-neon' : 'bg-white/20'}`} />
+                  <span className="text-[11px] font-mono font-bold uppercase tracking-wider text-text-light/75">
                     {isLoadingAudio
                       ? 'SYNTHESIZING NEURAL AUDIO...'
                       : isPlaying
                       ? (isPaused ? 'PLAYBACK PAUSED' : 'AI VOICE PLAYING')
                       : 'READY TO PLAY'}
                   </span>
-                  <span className={`text-[10px] font-mono font-bold px-1.5 py-0.2 border ${activePreset.gender === 'male' ? 'border-blue-400/40 text-blue-300' : 'border-rose-400/40 text-rose-300'}`}>
+                  <span className={`text-[11px] font-bold px-2 py-0.5 rounded-lg border ${activePreset.gender === 'male' ? 'border-blue-400/40 text-blue-300' : 'border-rose-400/40 text-rose-300'}`}>
                     {activePreset.name} ({activePreset.gender === 'male' ? '♂ 남성' : '♀ 여성'})
                   </span>
                 </div>
 
                 {/* Equalizer bars */}
-                <div className="flex items-end gap-1 h-14 px-4 py-2 bg-black/80 border border-white/5 w-full max-w-sm justify-center">
+                <div className="flex items-end gap-1 h-14 px-4 py-2 bg-[#070D19] border border-border-dark rounded-xl w-full max-w-sm justify-center">
                   {visualizerBars.map((height, i) => (
                     <div
                       key={i}
                       style={{ height: `${height}%` }}
-                      className={`w-1.5 transition-all duration-75 rounded-t-xs ${
+                      className={`w-1.5 transition-all duration-75 rounded-t ${
                         isPlaying && !isPaused
                           ? activePreset.gender === 'male'
-                            ? i % 3 === 0 ? 'bg-blue-400 shadow-[0_0_6px_rgba(96,165,250,0.6)]' : 'bg-cyan-400'
-                            : i % 3 === 0 ? 'bg-neon shadow-[0_0_6px_rgba(207,255,4,0.6)]' : 'bg-lime-400'
+                            ? i % 3 === 0 ? 'bg-blue-400' : 'bg-sky-400'
+                            : i % 3 === 0 ? 'bg-neon' : 'bg-emerald-400'
                           : 'bg-white/10'
                       }`}
                     />
@@ -1064,7 +1140,7 @@ export default function TextToSpeechView() {
 
                 {/* Progress time */}
                 {duration > 0 && (
-                  <div className="text-[9px] font-mono text-text-light/40">
+                  <div className="text-[11px] font-mono tabular-nums text-text-light/50">
                     {Math.floor(currentTime)}초 / {Math.floor(duration)}초
                   </div>
                 )}
@@ -1075,7 +1151,7 @@ export default function TextToSpeechView() {
                 {isLoadingAudio ? (
                   <button
                     disabled
-                    className="px-8 py-4 bg-neon/50 text-bg-dark font-mono text-xs font-black uppercase tracking-widest flex items-center gap-2.5 cursor-wait"
+                    className="px-7 py-3.5 bg-neon/60 text-bg-dark rounded-xl text-xs font-extrabold flex items-center gap-2.5 cursor-wait"
                   >
                     <Loader2 size={16} className="animate-spin" />
                     <span>음성 합성 중...</span>
@@ -1083,34 +1159,34 @@ export default function TextToSpeechView() {
                 ) : !isPlaying || isPaused ? (
                   <button
                     onClick={generateAndPlayAudio}
-                    className="px-8 py-4 bg-neon hover:bg-white text-bg-dark font-mono text-xs font-black uppercase tracking-widest flex items-center gap-2.5 transition-all cursor-pointer shadow-[0_0_25px_rgba(207,255,4,0.4)]"
+                    className="px-7 py-3.5 bg-neon hover:bg-[#f2d488] text-bg-dark rounded-xl text-xs font-extrabold flex items-center gap-2.5 transition-all cursor-pointer"
                   >
                     <Play size={16} fill="currentColor" />
-                    <span>{isPaused ? '낭독 이어듣기 (Resume)' : '음성 생성 및 낭독 시작 (Play)'}</span>
+                    <span>{isPaused ? '낭독 이어듣기' : '음성 생성 및 낭독 시작'}</span>
                   </button>
                 ) : (
                   <button
                     onClick={handlePause}
-                    className="px-6 py-4 bg-amber-400 hover:bg-white text-bg-dark font-mono text-xs font-black uppercase tracking-widest flex items-center gap-2 transition-all cursor-pointer"
+                    className="px-6 py-3.5 bg-amber-400 hover:bg-amber-300 text-bg-dark rounded-xl text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer"
                   >
                     <Pause size={16} fill="currentColor" />
-                    <span>일시정지 (Pause)</span>
+                    <span>일시정지</span>
                   </button>
                 )}
 
                 <button
                   onClick={handleStop}
                   disabled={!isPlaying && !isPaused}
-                  className="px-5 py-4 border border-border-dark bg-white/5 hover:border-red-400 hover:text-red-400 disabled:opacity-30 disabled:pointer-events-none text-text-light/60 font-mono text-xs font-bold uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer"
+                  className="px-5 py-3.5 border border-border-dark bg-[#070D19] hover:border-red-400 hover:text-red-400 disabled:opacity-30 disabled:pointer-events-none text-text-light/70 rounded-xl text-xs font-bold flex items-center gap-2 transition-all cursor-pointer"
                 >
                   <Square size={14} fill="currentColor" />
-                  <span>정지 (Stop)</span>
+                  <span>정지</span>
                 </button>
 
                 <button
                   onClick={handleDownloadAudio}
                   disabled={isLoadingAudio || !text.trim()}
-                  className="px-6 py-4 border border-neon/50 bg-neon/10 hover:bg-neon hover:text-bg-dark text-neon font-mono text-xs font-black uppercase tracking-wider flex items-center gap-2 transition-all cursor-pointer shadow-[0_0_15px_rgba(207,255,4,0.15)] disabled:opacity-40 disabled:pointer-events-none"
+                  className="px-6 py-3.5 border border-neon/50 bg-neon/10 hover:bg-neon hover:text-bg-dark text-neon rounded-xl text-xs font-extrabold flex items-center gap-2 transition-all cursor-pointer disabled:opacity-40 disabled:pointer-events-none"
                 >
                   <Download size={15} />
                   <span>음성 파일 다운로드 (MP3)</span>
@@ -1133,30 +1209,51 @@ export default function TextToSpeechView() {
               </p>
             </div>
             {savedClips.length > 0 && (
-              <button
-                onClick={() => {
-                  if (confirm('저장된 오디오 클립 목록을 모두 삭제하시겠습니까?')) {
-                    setSavedClips([]);
-                    localStorage.removeItem('any1_tts_saved_clips');
-                    showToast('보관함이 비워졌습니다.', 'info');
-                  }
-                }}
-                className="text-[10px] font-mono text-red-400/80 hover:text-red-400 transition-all cursor-pointer"
-              >
-                전체 삭제
-              </button>
+              confirmClearLibrary ? (
+                <div className="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setSavedClips([]);
+                      setConfirmClearLibrary(false);
+                      try {
+                        localStorage.removeItem('any1_tts_saved_clips');
+                      } catch {}
+                      showToast('보관함이 비워졌습니다.', 'info');
+                    }}
+                    className="px-2.5 py-1 rounded-lg bg-red-500/20 border border-red-400/50 text-[10px] font-bold text-red-300 hover:bg-red-500 hover:text-white cursor-pointer"
+                  >
+                    전체 삭제 확인
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setConfirmClearLibrary(false)}
+                    className="px-2.5 py-1 rounded-lg border border-border-dark text-[10px] font-bold text-text-light/60 hover:text-white cursor-pointer"
+                  >
+                    취소
+                  </button>
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  onClick={() => setConfirmClearLibrary(true)}
+                  className="text-[10px] font-mono text-red-400/80 hover:text-red-400 transition-all cursor-pointer"
+                >
+                  전체 삭제
+                </button>
+              )
             )}
           </div>
 
           {savedClips.length === 0 ? (
-            <div className="p-12 border border-dashed border-white/10 text-center space-y-3">
-              <Headphones size={32} className="mx-auto text-text-light/20" />
-              <p className="text-xs text-text-light/40 font-mono">
+            <div className="p-12 rounded-2xl border border-dashed border-border-dark bg-[#070D19] text-center space-y-3">
+              <Headphones size={32} className="mx-auto text-text-light/25" />
+              <p className="text-xs text-text-light/50">
                 아직 보관된 오디오 클립이 없습니다.
               </p>
               <button
                 onClick={() => setActiveTab('studio')}
-                className="px-4 py-2 border border-neon/30 bg-neon/5 text-neon font-mono text-[10px] font-bold uppercase hover:bg-neon hover:text-bg-dark transition-all cursor-pointer"
+                className="px-4 py-2 rounded-xl border border-neon/40 bg-neon/10 text-neon text-xs font-bold hover:bg-neon hover:text-bg-dark transition-all cursor-pointer"
               >
                 새로운 음성 만들러 가기
               </button>
@@ -1166,48 +1263,48 @@ export default function TextToSpeechView() {
               {savedClips.map((clip) => (
                 <div
                   key={clip.id}
-                  className="p-5 border border-white/5 bg-white/[0.01] hover:border-white/20 transition-all space-y-3 relative flex flex-col justify-between"
+                  className="p-5 rounded-2xl border border-border-dark bg-[#070D19] hover:border-neon/40 transition-all space-y-3 relative flex flex-col justify-between"
                 >
                   <div>
                     <div className="flex justify-between items-start gap-2 mb-2">
                       <span
-                        className={`px-2 py-0.5 border font-mono text-[9px] font-bold uppercase ${
+                        className={`px-2.5 py-0.5 rounded-lg border text-[10px] font-bold ${
                           clip.gender === '남성'
-                            ? 'bg-blue-500/10 border-blue-400 text-blue-300'
-                            : 'bg-rose-500/10 border-rose-400 text-rose-300'
+                            ? 'bg-blue-500/10 border-blue-400/40 text-blue-300'
+                            : 'bg-rose-500/10 border-rose-400/40 text-rose-300'
                         }`}
                       >
                         {clip.presetName} ({clip.gender})
                       </span>
-                      <span className="text-[9px] font-mono text-text-light/30">{clip.createdAt}</span>
+                      <span className="text-[10px] font-mono tabular-nums text-text-light/40">{clip.createdAt}</span>
                     </div>
                     <p className="text-xs text-text-light/90 leading-relaxed font-sans line-clamp-3">
                       &ldquo;{clip.text}&rdquo;
                     </p>
                   </div>
 
-                  <div className="pt-3 border-t border-white/5 flex items-center justify-between">
-                    <span className="text-[9px] font-mono text-text-light/40">
+                  <div className="pt-3 border-t border-border-dark flex items-center justify-between">
+                    <span className="text-[11px] font-mono tabular-nums text-text-light/50">
                       길이 약 {clip.durationSeconds}초
                     </span>
                     <div className="flex gap-2">
                       <button
                         onClick={() => handlePlaySavedClip(clip)}
-                        className="px-2.5 py-1 bg-neon/10 hover:bg-neon hover:text-bg-dark border border-neon/30 text-[9px] font-mono font-bold text-neon transition-all cursor-pointer flex items-center gap-1"
+                        className="px-3 py-1.5 rounded-xl bg-neon/10 hover:bg-neon hover:text-bg-dark border border-neon/40 text-xs font-bold text-neon transition-all cursor-pointer flex items-center gap-1"
                       >
                         <Play size={10} fill="currentColor" />
                         재생
                       </button>
                       <button
                         onClick={() => downloadBase64Audio(clip.audioBase64, clip.mimeType, clip.presetName)}
-                        className="px-2.5 py-1 bg-white/5 hover:bg-white hover:text-bg-dark border border-white/10 text-[9px] font-mono font-bold text-text-light transition-all cursor-pointer flex items-center gap-1"
+                        className="px-3 py-1.5 rounded-xl bg-[#0B1426] hover:bg-neon hover:text-bg-dark border border-border-dark text-xs font-bold text-text-light transition-all cursor-pointer flex items-center gap-1"
                       >
                         <Download size={10} />
                         다운로드
                       </button>
                       <button
                         onClick={() => handleDeleteClip(clip.id)}
-                        className="p-1 text-text-light/30 hover:text-red-400 transition-all cursor-pointer"
+                        className="p-1.5 text-text-light/35 hover:text-red-400 transition-all cursor-pointer"
                         title="삭제"
                       >
                         <Trash2 size={13} />

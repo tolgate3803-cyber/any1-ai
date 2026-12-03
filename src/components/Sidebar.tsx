@@ -1,6 +1,5 @@
-import { motion } from 'motion/react';
 import { SIDEBAR_ITEMS } from '../types';
-import { User } from 'lucide-react';
+import { useAppIconVersion } from '../utils/iconVersion';
 
 interface SidebarProps {
   activeId: string;
@@ -8,16 +7,30 @@ interface SidebarProps {
 }
 
 export default function Sidebar({ activeId, onSelect }: SidebarProps) {
+  const iconVersion = useAppIconVersion();
+
   return (
-    <aside className="w-64 h-screen bg-bg-dark border-r border-border-dark flex flex-col overflow-y-auto sticky top-0 shrink-0">
+    <aside className="hidden lg:flex w-64 h-screen bg-[#060B16] border-r border-border-dark flex-col overflow-y-auto sticky top-0 shrink-0">
       <div className="p-6">
-        <div className="flex items-center gap-3 mb-10">
-          <img src="/icon.svg" className="w-10 h-10 rounded-xl shadow-[0_0_15px_rgba(0,243,255,0.25)] border border-white/10" alt="ANY1 AI Logo" />
-          <div className="flex flex-col">
-            <span className="text-[9px] tracking-[0.25em] font-bold text-neon uppercase leading-none mb-1">AI 생활 플랫폼</span>
-            <h1 className="text-lg font-black italic tracking-tighter leading-none">ANY1 AI</h1>
+        <button
+          type="button"
+          onClick={() => onSelect('dashboard')}
+          className="flex items-center gap-3 mb-9 text-left cursor-pointer group"
+        >
+          <img
+            src={`/icon-192.png?v=${iconVersion}`}
+            className="w-10 h-10 rounded-xl border border-neon/40 shadow-[0_6px_18px_rgba(230,194,109,0.16)] shrink-0 object-cover"
+            alt="ANY1 AI"
+          />
+          <div className="flex flex-col min-w-0">
+            <span className="text-[11px] font-semibold text-neon/90 leading-none mb-1 whitespace-nowrap">
+              사주 · 타로 AI 스튜디오
+            </span>
+            <h1 className="text-lg font-extrabold tracking-tight text-white leading-none group-hover:text-neon transition-colors whitespace-nowrap">
+              ANY1 AI
+            </h1>
           </div>
-        </div>
+        </button>
 
         <nav className="space-y-1">
           {SIDEBAR_ITEMS.map((item) => {
@@ -25,16 +38,17 @@ export default function Sidebar({ activeId, onSelect }: SidebarProps) {
             return (
               <button
                 key={item.id}
+                type="button"
                 onClick={() => onSelect(item.id)}
-                className={`w-full flex items-center justify-between px-3 py-2 rounded-md text-[11px] font-bold tracking-wider transition-all ${
+                className={`w-full flex items-center justify-between px-3.5 py-2.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
                   isActive
-                    ? 'bg-neon text-bg-dark shadow-[0_0_12px_rgba(0,243,255,0.25)]'
-                    : 'text-text-light/60 hover:text-neon hover:bg-white/5'
+                    ? 'bg-neon text-bg-dark font-bold'
+                    : 'text-text-light/70 hover:text-neon hover:bg-white/[0.04]'
                 }`}
               >
-                <div className="flex items-center gap-3 truncate">
-                  <item.icon size={14} />
-                  <span className="truncate">{item.label}</span>
+                <div className="flex items-center gap-3 min-w-0">
+                  <item.icon size={15} className="shrink-0" />
+                  <span className="truncate whitespace-nowrap">{item.label}</span>
                 </div>
               </button>
             );
@@ -42,32 +56,26 @@ export default function Sidebar({ activeId, onSelect }: SidebarProps) {
         </nav>
       </div>
 
-      <div className="mt-auto p-6 border-t border-border-dark space-y-4">
-        <div 
-          onClick={() => onSelect('admin-dashboard')}
-          className="flex items-center gap-3 cursor-pointer group"
-          title="관리자 콘솔"
-        >
-          <div className="w-8 h-8 border border-neon/50 rounded-full flex items-center justify-center group-hover:bg-neon/10 transition-colors">
-            <User size={14} className="text-neon" />
-          </div>
-          <div className="flex flex-col">
-            <span className="text-[11px] font-bold text-text-light group-hover:text-neon transition-colors">Any1 AI 회원</span>
-            <span className="text-[9px] text-neon/70">서비스 정상 가동 중</span>
-          </div>
-        </div>
-
-        <div className="pt-2 border-t border-border-dark/60 flex flex-col gap-1.5 text-[10px]">
+      <div className="mt-auto p-6 border-t border-border-dark flex flex-col gap-2 text-[11px]">
+        <div className="flex items-center justify-between gap-2">
           <a
             href="/privacy.html"
             target="_blank"
             rel="noopener noreferrer"
-            className="text-text-light/50 hover:text-neon underline transition-colors flex items-center gap-1.5"
+            className="text-text-light/55 hover:text-neon underline underline-offset-2 transition-colors"
           >
-            <span>📜 개인정보처리방침</span>
+            개인정보처리방침
           </a>
-          <span className="text-text-light/30 text-[9px]">문의: tolgate3803@gmail.com</span>
+          <button
+            type="button"
+            onClick={() => onSelect('admin-dashboard')}
+            className="text-text-light/40 hover:text-neon transition-colors cursor-pointer"
+            title="관리자 콘솔"
+          >
+            관리자 콘솔
+          </button>
         </div>
+        <span className="text-text-light/35 text-[10px]">문의: tolgate3803@gmail.com</span>
       </div>
     </aside>
   );

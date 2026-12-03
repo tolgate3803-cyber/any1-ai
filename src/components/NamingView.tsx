@@ -128,9 +128,9 @@ export default function NamingView({ data }: NamingViewProps) {
       return 'bg-neon/10 border-neon/30 text-neon';
     }
     if (grade.includes('길')) {
-      return 'bg-lime-400/10 border-lime-400/30 text-lime-400';
+      return 'bg-emerald-400/10 border-emerald-400/30 text-emerald-400';
     }
-    return 'bg-cyan-400/10 border-cyan-400/30 text-cyan-400';
+    return 'bg-sky-400/10 border-sky-400/30 text-sky-400';
   };
 
   const getElementColor = (element: string) => {
@@ -139,7 +139,7 @@ export default function NamingView({ data }: NamingViewProps) {
       case '화': return 'text-red-400 border-red-400/20 bg-red-400/5';
       case '토': return 'text-amber-500 border-amber-500/20 bg-amber-500/5';
       case '금': return 'text-slate-300 border-slate-300/20 bg-slate-300/5';
-      case '수': return 'text-cyan-400 border-cyan-400/20 bg-cyan-400/5';
+      case '수': return 'text-sky-400 border-sky-400/20 bg-sky-400/5';
       default: return 'text-text-light/60 border-white/5 bg-white/[0.01]';
     }
   };
@@ -154,21 +154,19 @@ export default function NamingView({ data }: NamingViewProps) {
   };
 
   return (
-    <div className="w-full bg-white/[0.01] border border-border-dark p-6 md:p-8 rounded-none">
+    <div className="w-full bg-[#0B1426] border border-border-dark p-6 md:p-8 rounded-2xl">
       {/* Top Header Banner */}
-      <div className="relative mb-8 p-6 border border-neon/20 bg-neon/5 overflow-hidden">
-        <div className="absolute top-0 left-0 w-full h-[2px] bg-neon animate-[scan_3s_ease-in-out_infinite]" />
+      <div className="relative mb-8 p-6 rounded-2xl border border-neon/25 bg-[#070D19] overflow-hidden">
         <div className="relative z-10 flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
           <div>
             <div className="flex items-center gap-2 mb-2">
-              <span className="w-2 h-2 bg-neon rounded-full animate-ping" />
-              <span className="text-[10px] font-mono font-black uppercase tracking-[0.3em] text-neon">Name Generation & Saju Balance</span>
+              <span className="text-[11px] font-bold uppercase tracking-widest text-neon">Name Generation &amp; Saju Balance</span>
             </div>
-            <h2 className="text-2xl font-black tracking-tight text-white uppercase italic">
+            <h2 className="text-2xl font-extrabold tracking-tight text-white">
               AI 명문 성명학 <span className="text-neon">작명 인증서</span>
             </h2>
           </div>
-          <div className="px-4 py-2 bg-black/40 border border-white/10 font-mono text-[10px] font-bold text-text-light/60">
+          <div className="px-4 py-2 bg-[#0B1426] border border-border-dark rounded-xl font-mono text-[11px] font-bold text-text-light/70">
             ENGINE: <span className="text-neon">SAJU_HARMONY_v2.5</span>
           </div>
         </div>
@@ -176,9 +174,8 @@ export default function NamingView({ data }: NamingViewProps) {
 
       {/* Saju Manseoryeok Chart (정밀만세력) */}
       {data.sajuData && (
-        <div className="mb-8 p-6 border border-border-dark bg-white/[0.01] relative">
-          <div className="absolute top-0 right-0 w-12 h-12 pointer-events-none opacity-5 border-t border-r border-neon" />
-          <h3 className="text-xs font-black uppercase tracking-widest text-neon mb-4 flex items-center gap-2">
+        <div className="mb-8 p-6 rounded-2xl border border-border-dark bg-[#070D19] relative">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-neon mb-4 flex items-center gap-2">
             <Compass size={14} />
             선천적 정밀 만세력 분석 (先天 精密萬歲曆 命式)
           </h3>
@@ -187,55 +184,54 @@ export default function NamingView({ data }: NamingViewProps) {
       )}
 
       {/* Saju Balance Block */}
-      <div className="mb-8 p-6 border border-border-dark bg-white/[0.01] relative">
-        <div className="absolute top-0 right-0 w-12 h-12 pointer-events-none opacity-5 border-t border-r border-neon" />
+      <div className="mb-8 p-6 rounded-2xl border border-border-dark bg-[#070D19] relative">
         <div className="flex justify-between items-center mb-4">
-          <h3 className="text-xs font-black uppercase tracking-widest text-neon flex items-center gap-2">
+          <h3 className="text-xs font-bold uppercase tracking-wider text-neon flex items-center gap-2">
             <Layers size={14} />
             선천적 사주 분석 및 오행 보완 전략 (先天八字 補完)
           </h3>
           <button
             onClick={copyAdvice}
-            className="flex items-center gap-1.5 px-2.5 py-1 border border-border-dark bg-black/40 text-[10px] font-black text-text-light/50 hover:text-neon hover:border-neon transition-all cursor-pointer"
+            className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-border-dark bg-[#0B1426] text-xs font-bold text-text-light/70 hover:text-neon hover:border-neon transition-all cursor-pointer"
           >
-            {adviceCopied ? <Check size={10} strokeWidth={3} className="text-neon" /> : <Copy size={10} />}
+            {adviceCopied ? <Check size={11} strokeWidth={3} className="text-neon" /> : <Copy size={11} />}
             {adviceCopied ? '복사됨' : '조언 복사'}
           </button>
         </div>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-4">
-          <div className="p-4 bg-white/5 border border-white/5 space-y-1">
-            <span className="text-[10px] text-text-light/40 font-bold uppercase tracking-wider block">강한 기운 (旺)</span>
+          <div className="p-4 rounded-xl bg-[#0B1426] border border-border-dark space-y-1">
+            <span className="text-[11px] text-text-light/55 font-bold block">강한 기운 (旺)</span>
             <div className="flex flex-wrap gap-1.5">
               {data.sajuSummary.strongElements.map((el, idx) => (
-                <span key={idx} className={`px-2 py-0.5 border text-xs font-bold ${getElementColor(el)}`}>
+                <span key={idx} className={`px-2 py-0.5 border rounded-lg text-xs font-bold ${getElementColor(el)}`}>
                   {el}
                 </span>
               ))}
             </div>
           </div>
-          <div className="p-4 bg-white/5 border border-white/5 space-y-1">
-            <span className="text-[10px] text-text-light/40 font-bold uppercase tracking-wider block">부족/필요한 기운 (缺)</span>
+          <div className="p-4 rounded-xl bg-[#0B1426] border border-border-dark space-y-1">
+            <span className="text-[11px] text-text-light/55 font-bold block">부족/필요한 기운 (缺)</span>
             <div className="flex flex-wrap gap-1.5">
               {data.sajuSummary.weakElements.map((el, idx) => (
-                <span key={idx} className={`px-2 py-0.5 border text-xs font-bold ${getElementColor(el)}`}>
+                <span key={idx} className={`px-2 py-0.5 border rounded-lg text-xs font-bold ${getElementColor(el)}`}>
                   {el}
                 </span>
               ))}
             </div>
           </div>
-          <div className="p-4 bg-neon/5 border border-neon/10 space-y-1">
-            <span className="text-[10px] text-neon/60 font-bold uppercase tracking-wider block">작명 핵심 보완 오행 (用神)</span>
-            <span className="text-sm font-black text-white">{data.sajuSummary.supplementElement}</span>
+          <div className="p-4 rounded-xl bg-neon/5 border border-neon/20 space-y-1">
+            <span className="text-[11px] text-neon/80 font-bold block">작명 핵심 보완 오행 (用神)</span>
+            <span className="text-sm font-extrabold text-white">{data.sajuSummary.supplementElement}</span>
           </div>
         </div>
-        <p className="text-xs text-text-light/50 leading-relaxed font-medium">
+        <p className="text-xs text-text-light/70 leading-relaxed font-medium">
           {data.sajuSummary.advice}
         </p>
       </div>
 
       {/* Recommended Names Navigation Cards */}
       <div className="mb-8">
-        <span className="text-[10px] font-mono font-black uppercase tracking-[0.25em] text-text-light/30 block mb-3">// RECOMMENDED MASTER NAMES</span>
+        <span className="text-[11px] font-bold uppercase tracking-wider text-text-light/50 block mb-3">추천 성명학 이름 선택</span>
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           {data.recommendations.map((rec, idx) => {
             const isSelected = selectedNameIdx === idx;
@@ -243,14 +239,14 @@ export default function NamingView({ data }: NamingViewProps) {
               <button
                 key={idx}
                 onClick={() => setSelectedNameIdx(idx)}
-                className={`p-5 border transition-all text-left relative flex flex-col justify-between overflow-hidden ${
+                className={`p-5 rounded-2xl border transition-all text-left relative flex flex-col justify-between overflow-hidden cursor-pointer ${
                   isSelected 
-                    ? 'border-neon bg-neon/10 text-white shadow-[0_0_20px_rgba(207,255,4,0.05)]' 
-                    : 'border-white/5 bg-white/[0.01] text-text-light/60 hover:border-white/20 hover:bg-white/[0.03]'
+                    ? 'border-neon bg-neon/10 text-white' 
+                    : 'border-border-dark bg-[#070D19] text-text-light/75 hover:border-neon/50 hover:bg-[#101D36]'
                 }`}
               >
                 {isSelected && (
-                  <div className="absolute top-0 right-0 bg-neon text-bg-dark px-2 py-0.5 font-mono text-[8px] font-black tracking-widest uppercase">
+                  <div className="absolute top-0 right-0 bg-neon text-bg-dark px-2.5 py-0.5 rounded-bl-xl text-[10px] font-bold">
                     SELECTED
                   </div>
                 )}
@@ -377,13 +373,13 @@ export default function NamingView({ data }: NamingViewProps) {
                     </div>
                     <button
                       onClick={copyDetails}
-                      className="flex items-center gap-1 px-2 py-0.5 border border-border-dark bg-black/40 text-[9px] font-black text-text-light/50 hover:text-neon hover:border-neon transition-all cursor-pointer"
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg border border-border-dark bg-[#070D19] text-[10px] font-bold text-text-light/65 hover:text-neon hover:border-neon transition-all cursor-pointer"
                     >
-                      {detailsCopied ? <Check size={8} strokeWidth={3} className="text-neon" /> : <Copy size={8} />}
+                      {detailsCopied ? <Check size={9} strokeWidth={3} className="text-neon" /> : <Copy size={9} />}
                       {detailsCopied ? '복사됨' : '설명 복사'}
                     </button>
                   </div>
-                  <p className="text-xs text-text-light/80 leading-relaxed font-medium bg-white/[0.01] p-4 border border-white/5">
+                  <p className="text-xs text-text-light/85 leading-relaxed font-medium bg-[#070D19] p-4 rounded-xl border border-border-dark">
                     {selectedName.overallMeaning}
                   </p>
                 </motion.div>
@@ -410,17 +406,17 @@ export default function NamingView({ data }: NamingViewProps) {
                     ].map((item, i) => {
                       const suri = getSuriOhaeng(item.data.strokes);
                       return (
-                        <div key={i} className="p-4 bg-white/5 border border-white/5 space-y-2">
+                        <div key={i} className="p-4 rounded-xl bg-[#070D19] border border-border-dark space-y-2">
                           <div className="flex justify-between items-center">
-                            <span className="text-[10px] text-text-light/50 font-bold">{item.title}</span>
-                            <span className={`px-1.5 py-0.5 border text-[9px] font-black font-mono tracking-wider ${getGradeBgColor(item.data.grade)}`}>
+                            <span className="text-[11px] text-text-light/60 font-bold">{item.title}</span>
+                            <span className={`px-2 py-0.5 rounded-md border text-[10px] font-bold font-mono tracking-wider ${getGradeBgColor(item.data.grade)}`}>
                               {item.data.strokes}획 [{item.data.grade}]
                             </span>
                           </div>
-                          <div className="flex items-center justify-between text-[9px] font-mono text-text-light/50 bg-black/40 px-2 py-1 border border-white/5">
+                          <div className="flex items-center justify-between text-[10px] font-mono text-text-light/60 bg-[#091121] px-2.5 py-1 rounded-lg border border-border-dark">
                             <span>수리오행(數理五行):</span>
                             <span className="text-neon font-bold">
-                              {suri.ohaeng} <span className="text-text-light/40 font-normal">(끝자리 {suri.digit})</span>
+                              {suri.ohaeng} <span className="text-text-light/45 font-normal">(끝자리 {suri.digit})</span>
                             </span>
                           </div>
                           <p className="text-[11px] text-text-light/75 leading-relaxed font-medium">
@@ -448,13 +444,13 @@ export default function NamingView({ data }: NamingViewProps) {
                     </div>
                     <button
                       onClick={copyHarmony}
-                      className="flex items-center gap-1 px-2 py-0.5 border border-border-dark bg-black/40 text-[9px] font-black text-text-light/50 hover:text-neon hover:border-neon transition-all cursor-pointer"
+                      className="flex items-center gap-1 px-2.5 py-1 rounded-lg border border-border-dark bg-[#070D19] text-[10px] font-bold text-text-light/65 hover:text-neon hover:border-neon transition-all cursor-pointer"
                     >
-                      {harmonyCopied ? <Check size={8} strokeWidth={3} className="text-neon" /> : <Copy size={8} />}
+                      {harmonyCopied ? <Check size={9} strokeWidth={3} className="text-neon" /> : <Copy size={9} />}
                       {harmonyCopied ? '복사됨' : '설명 복사'}
                     </button>
                   </div>
-                  <p className="text-xs text-text-light/80 leading-relaxed font-medium bg-white/[0.01] p-4 border border-white/5">
+                  <p className="text-xs text-text-light/85 leading-relaxed font-medium bg-[#070D19] p-4 rounded-xl border border-border-dark">
                     {selectedName.soundHarmony}
                   </p>
                 </motion.div>
