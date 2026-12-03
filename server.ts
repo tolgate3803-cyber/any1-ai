@@ -86,12 +86,38 @@ async function startServer() {
     next(err);
   });
 
+  const APP_ROOT_DIR = process.cwd();
+  const RAW_DATA_DIR = (process.env.DATA_DIR || "").trim();
+  const DATA_DIR = RAW_DATA_DIR ? path.resolve(RAW_DATA_DIR) : APP_ROOT_DIR;
+  if (DATA_DIR !== APP_ROOT_DIR) {
+    try {
+      fs.mkdirSync(DATA_DIR, { recursive: true });
+    } catch (err) {
+      console.error("Failed to create DATA_DIR:", DATA_DIR, err);
+    }
+  }
+
+  const resolveDataFilePath = (filename: string): string => {
+    const targetPath = path.join(DATA_DIR, filename);
+    if (DATA_DIR !== APP_ROOT_DIR && !fs.existsSync(targetPath)) {
+      const seedPath = path.join(APP_ROOT_DIR, filename);
+      if (fs.existsSync(seedPath)) {
+        try {
+          fs.copyFileSync(seedPath, targetPath);
+        } catch (err) {
+          console.warn(`Failed to seed ${filename} into DATA_DIR:`, err);
+        }
+      }
+    }
+    return targetPath;
+  };
+
   // Gemini API client initialization (uses Admin-configured server key or env GEMINI_API_KEY)
   let ai: GoogleGenAI | null = null;
   let aiKeyInUse = "";
   const getStoredAdminGeminiKey = (): string => {
     try {
-      const cfgPath = path.join(process.cwd(), "admin_config.json");
+      const cfgPath = resolveDataFilePath("admin_config.json");
       if (fs.existsSync(cfgPath)) {
         const raw = JSON.parse(fs.readFileSync(cfgPath, "utf-8"));
         const k = typeof raw?.adminGeminiApiKey === "string" ? raw.adminGeminiApiKey.trim() : "";
@@ -548,9 +574,9 @@ async function startServer() {
     }
   };
 
-  const VISITS_FILE_PATH = path.join(process.cwd(), "visits.json");
-  const VISITOR_STATS_FILE_PATH = path.join(process.cwd(), "visitor_stats.json");
-  const ADMIN_CONFIG_PATH = path.join(process.cwd(), "admin_config.json");
+  const VISITS_FILE_PATH = resolveDataFilePath("visits.json");
+  const VISITOR_STATS_FILE_PATH = resolveDataFilePath("visitor_stats.json");
+  const ADMIN_CONFIG_PATH = resolveDataFilePath("admin_config.json");
 
   const hashPasswordScrypt = (plain: string): string => {
     const salt = crypto.randomBytes(16).toString("hex");
@@ -642,7 +668,7 @@ async function startServer() {
   };
 
   // Persistent admin session tokens (7-day TTL) & brute-force rate limiter
-  const ADMIN_SESSIONS_FILE_PATH = path.join(process.cwd(), "admin_sessions.json");
+  const ADMIN_SESSIONS_FILE_PATH = resolveDataFilePath("admin_sessions.json");
   const ADMIN_SESSION_TTL_MS = 7 * 24 * 60 * 60 * 1000;
   const loadAdminSessions = (): Map<string, number> => {
     const map = new Map<string, number>();
@@ -848,6 +874,35 @@ async function startServer() {
       fs.writeFileSync(VISITS_FILE_PATH, JSON.stringify(visits, null, 2), "utf-8");
     } catch (e) {
       console.error("Error saving visit:", e);
+    }
+  };
+
+  const extractClientIp = (req: express.Request): string => {
+    const raw = req.headers["x-forwarded-for"] || req.socket.remoteAddress || req.ip || "Unknown";
+    const first = Array.isArray(raw) ? raw[0] : String(raw).split(",")[0].trim();
+    return String(first || "Unknown").slice(0, 80);
+  };
+
+  const trackAnalysisVisit = (
+    req: express.Request,
+    featureAccess: string,
+    cityLabel = "AI Query",
+    referrerLabel = "API Server Router"
+  ) => {
+    try {
+      saveVisit({
+        id: Math.random().toString(36).substring(2, 11),
+        timestamp: new Date().toISOString(),
+        ip: extractClientIp(req),
+        country: "API Node",
+        regionName: "Engine Core",
+        city: cityLabel,
+        userAgent: String(req.headers["user-agent"] || "Unknown").slice(0, 300),
+        referrer: referrerLabel,
+        featureAccess: featureAccess.slice(0, 140)
+      });
+    } catch (e) {
+      console.error("Failed to auto-track analysis visit:", e);
     }
   };
 
@@ -1058,7 +1113,7 @@ async function startServer() {
   // =========================================================================
   // PAYMENT & ORDER PERSISTENCE HELPERS
   // =========================================================================
-  const ORDERS_FILE_PATH = path.join(process.cwd(), "orders.json");
+  const ORDERS_FILE_PATH = resolveDataFilePath("orders.json");
 
   interface PaymentConfig {
     bankName: string;
@@ -1259,7 +1314,7 @@ async function startServer() {
   };
   const LIGHT_FREE_DAILY_IP_LIMIT = 5;
 
-  const DAILY_QUOTA_FILE_PATH = path.join(process.cwd(), "daily_quota_usage.json");
+  const DAILY_QUOTA_FILE_PATH = resolveDataFilePath("daily_quota_usage.json");
 
   interface DailyQuotaState {
     dateKey: string;
@@ -1384,7 +1439,7 @@ async function startServer() {
   // FREEMIUM TRIAL QUOTA & PAID MEMBERSHIP VERIFICATION
   // =========================================================================
   const FREE_TRIAL_LIMIT = 2;
-  const TRIAL_USAGE_FILE_PATH = path.join(process.cwd(), "trial_usage.json");
+  const TRIAL_USAGE_FILE_PATH = resolveDataFilePath("trial_usage.json");
   const PLAN_DURATION_DAYS: Record<string, number> = {
     saju_single_pdf: 7,
     any1_1month: 30,
@@ -1866,8 +1921,8 @@ async function startServer() {
   // =========================================================================
   // AD BILLBOARD PERSISTENCE & MEDIA UPLOAD HELPERS
   // =========================================================================
-  const ADS_FILE_PATH = path.join(process.cwd(), "ads.json");
-  const AD_UPLOADS_DIR = path.join(process.cwd(), "uploads", "ads");
+  const ADS_FILE_PATH = resolveDataFilePath("ads.json");
+  const AD_UPLOADS_DIR = path.join(DATA_DIR, "uploads", "ads");
 
   if (!fs.existsSync(AD_UPLOADS_DIR)) {
     fs.mkdirSync(AD_UPLOADS_DIR, { recursive: true });
@@ -1919,7 +1974,7 @@ async function startServer() {
     return [...DEFAULT_PROMO_ADS];
   };
 
-  const HERO_VIDEO_PATH = path.join(process.cwd(), "hero_video.json");
+  const HERO_VIDEO_PATH = resolveDataFilePath("hero_video.json");
 
   interface HeroVideoConfig {
     mediaType: "image" | "video" | "youtube" | "none";
@@ -3590,24 +3645,7 @@ async function startServer() {
     }
 
     // Track AI request interaction
-    try {
-      const requestIp = req.headers['x-forwarded-for'] || req.socket.remoteAddress || req.ip;
-      const finalIp = Array.isArray(requestIp) ? requestIp[0] : requestIp;
-      
-      saveVisit({
-        id: Math.random().toString(36).substring(2, 11),
-        timestamp: new Date().toISOString(),
-        ip: finalIp,
-        country: 'API Node',
-        regionName: 'Engine Core',
-        city: 'AI Query',
-        userAgent: req.headers['user-agent'] || 'Unknown',
-        referrer: 'API Server Router',
-        featureAccess: `${feature || 'General AI'} (분석 요청 수행)`
-      });
-    } catch (e) {
-      console.error("Failed to auto-track AI query:", e);
-    }
+    trackAnalysisVisit(req, `${feature || "General AI"} (분석 요청 수행)`, "AI Query");
     
     let client: GoogleGenAI | null = null;
     const validCustomKey =
@@ -4141,6 +4179,7 @@ async function startServer() {
       const lucky = ELEMENT_LUCKY[missingEl] || ELEMENT_LUCKY.wood;
       const goldenHour = hasBranchChung ? '오후 2시 ~ 4시 (신중 소통)' : '오전 10시 ~ 낮 12시';
 
+      trackAnalysisVisit(req, "오늘의 운세 (무료 조회 · 분석 요청 수행)", "Daily Fortune");
       res.json({
         success: true,
         today: {
@@ -4237,6 +4276,13 @@ async function startServer() {
 
       const dayKorean = `${person.dayStem}${person.dayBranch}(${STEM_KOREAN[person.dayStem] || ''}${BRANCH_KOREAN[person.dayBranch] || ''})`;
       const nextTrial = recordSuccessfulAiConsumption(access);
+      const previewProductLabelMap: Record<string, string> = {
+        comprehensive: "종합정밀사주",
+        wealth: "재물·사업운",
+        love: "연애·인연운"
+      };
+      const previewProductLabel = previewProductLabelMap[String(productId)] || "사주";
+      trackAnalysisVisit(req, `AI 사주 자동 리포트 (${previewProductLabel} 무료 맛보기 · 분석 요청 수행)`, "Saju Preview");
 
       res.json({
         success: true,
@@ -4327,6 +4373,7 @@ async function startServer() {
         ? `두 분의 일지(${a.dayBranch}·${b.dayBranch})가 서로 부딪히는 기운이 있어 의견이 다를 때 말투가 직설적으로 나가기 쉽습니다. 다툼이 생겼을 땐 10분만 숨 고르고 문자로 정리해서 말하면 갈등이 절반 이하로 줄어듭니다.`
         : `큰 충돌은 없으나 익숙해질수록 고마움을 표현하는 빈도가 줄기 쉽습니다. 일주일에 한 번은 짧은 산책이나 식사 자리에서 서로의 하루를 먼저 물어봐 주세요.`;
 
+      trackAnalysisVisit(req, "정밀 궁합 분석 (무료 조회 · 분석 요청 수행)", "Compatibility");
       res.json({
         success: true,
         score: finalScore,
