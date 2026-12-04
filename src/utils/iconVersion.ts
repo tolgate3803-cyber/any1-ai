@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 
 const ICON_VERSION_KEY = 'any1_app_icon_version';
 const ICON_UPDATED_EVENT = 'any1:app-icon-updated';
-export const DEFAULT_ICON_VERSION = '7';
+export const DEFAULT_ICON_VERSION = '8';
 
 export function getStoredIconVersion(): string {
   if (typeof window === 'undefined') return DEFAULT_ICON_VERSION;

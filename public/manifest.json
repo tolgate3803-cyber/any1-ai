@@ -12,19 +12,19 @@
   "categories": ["lifestyle", "productivity", "utilities"],
   "icons": [
     {
-      "src": "/pwa-192x192.png?v=7",
+      "src": "/pwa-192x192.png?v=8",
       "type": "image/png",
       "sizes": "192x192",
       "purpose": "any"
     },
     {
-      "src": "/pwa-512x512.png?v=7",
+      "src": "/pwa-512x512.png?v=8",
       "type": "image/png",
       "sizes": "512x512",
       "purpose": "any"
     },
     {
-      "src": "/pwa-maskable-512x512.png?v=7",
+      "src": "/pwa-maskable-512x512.png?v=8",
       "type": "image/png",
       "sizes": "512x512",
       "purpose": "maskable"

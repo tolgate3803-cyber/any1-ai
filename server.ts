@@ -2372,7 +2372,7 @@ async function startServer() {
     } catch {
       // ignore parse fallback
     }
-    return "7";
+    return "8";
   };
 
   const applyAppIconBuffer = async (sourceBuffer: Buffer, version: string) => {
