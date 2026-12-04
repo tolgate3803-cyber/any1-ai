@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Send, Loader2, Trash2, Lightbulb, Camera, Upload, X, Map as MapIcon, File as FileIcon, Image as ImageIcon, Play, Square, Volume2, Settings, Info, Sparkles, Mic2, Download, Save, Search, FileUp, Plus, Check, Copy, Video, AlertCircle, Key, Shield, CheckCircle, HelpCircle, Cpu, RefreshCw, Crown, Code2, Globe } from 'lucide-react';
+import { Send, Loader2, Trash2, Lightbulb, Camera, Upload, X, Map as MapIcon, File as FileIcon, Image as ImageIcon, Play, Square, Volume2, Settings, Info, Sparkles, Mic2, Download, Save, Search, FileUp, Plus, Check, Copy, Video, AlertCircle, Key, Shield, CheckCircle, HelpCircle, Cpu, RefreshCw, Crown, Code2, Globe, Share2 } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import {
   fetchMembershipStatus,
@@ -9,6 +9,7 @@ import {
   openUpgradeCheckout,
   TrialStatus
 } from '../utils/membershipClient';
+import { buildFeatureShareUrl, shareContentToKakaoOrClipboard } from '../utils/shareClient';
 import SajuChart from './SajuChart';
 import MapViewer from './MapViewer';
 import FaceAnalysisView from './FaceAnalysisView';
@@ -134,6 +135,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
   const [glowIntensity, setGlowIntensity] = useState(18);
   const [copied, setCopied] = useState(false);
   const [textCopied, setTextCopied] = useState(false);
+  const [textShared, setTextShared] = useState(false);
   const [youtubeUrl, setYoutubeUrl] = useState('');
   const [webReferenceUrl, setWebReferenceUrl] = useState('');
   const [webTargetStack, setWebTargetStack] = useState('즉시 실행 웹앱 (HTML 올인원 + 인터랙티브 UI)');
@@ -5824,7 +5826,37 @@ export default function App() {
                   )}
 
                   {featureId !== 'web-gen' && (
-                    <div className="absolute top-4 right-4 z-20">
+                    <div className="flex flex-wrap justify-end items-center gap-1.5 mb-3">
+                      <button
+                        type="button"
+                        onClick={async () => {
+                          const shareUrl = buildFeatureShareUrl(featureId);
+                          const plainSnippet = response
+                            .replace(/```[\s\S]*?```/g, '')
+                            .replace(/[#>*_`]/g, '')
+                            .replace(/\s+/g, ' ')
+                            .trim()
+                            .slice(0, 140);
+                          const text = [
+                            `✨ [Any1 AI · ${title}]`,
+                            plainSnippet ? `${plainSnippet}...` : description,
+                            `나도 직접 확인해 보기 👉 ${shareUrl}`
+                          ].join('\n');
+                          const outcome = await shareContentToKakaoOrClipboard({
+                            title: `${title} | Any1 AI`,
+                            text,
+                            url: shareUrl
+                          });
+                          if (outcome === 'shared' || outcome === 'copied') {
+                            setTextShared(true);
+                            setTimeout(() => setTextShared(false), 2500);
+                          }
+                        }}
+                        className="px-3 py-1.5 bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-[11px] font-bold text-amber-200 transition-all flex items-center gap-1.5 cursor-pointer rounded-lg"
+                      >
+                        {textShared ? <Check size={11} /> : <Share2 size={11} />}
+                        {textShared ? '공유 준비 완료!' : '카톡 공유'}
+                      </button>
                       <button
                         type="button"
                         onClick={async () => {
@@ -5856,7 +5888,7 @@ export default function App() {
                       />
                     </div>
                   ) : (
-                    <div className="text-text-light leading-relaxed font-medium prose prose-invert max-w-none pt-4 pr-12">
+                    <div className="text-text-light leading-relaxed font-medium prose prose-invert max-w-none pt-1">
                       <ReactMarkdown>{response}</ReactMarkdown>
                     </div>
                   )}

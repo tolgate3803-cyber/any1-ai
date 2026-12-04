@@ -14,6 +14,7 @@ import {
   RefreshCw,
   RotateCcw,
   Search,
+  Share2,
   Sparkles,
   Wand2
 } from 'lucide-react';
@@ -35,6 +36,7 @@ import {
   notifyTrialUpdated,
   openUpgradeCheckout
 } from '../utils/membershipClient';
+import { buildFeatureShareUrl, shareContentToKakaoOrClipboard } from '../utils/shareClient';
 
 interface TarotViewProps {
   onBackToDashboard?: () => void;
@@ -109,6 +111,7 @@ export default function TarotView({ onBackToDashboard, customApiKey = '' }: Taro
   const [aiError, setAiError] = useState<string>('');
   const [copiedReading, setCopiedReading] = useState<boolean>(false);
   const [followUpInput, setFollowUpInput] = useState<string>('');
+  const [shareFeedback, setShareFeedback] = useState<string>('');
 
   // Guide / Encyclopedia State
   const [guideSuitFilter, setGuideSuitFilter] = useState<'all' | TarotSuit>('all');
@@ -313,6 +316,44 @@ ${cardSummaryLines}
       setTimeout(() => setCopiedReading(false), 2000);
     } catch {
       // ignore clipboard errors
+    }
+  };
+
+  const handleShareTarot = async () => {
+    if (drawnCards.length === 0) return;
+    const shareUrl = buildFeatureShareUrl('tarot');
+    const cleanQ = (question || '').trim() || selectedTopic.examples[0];
+    const cardsLine = drawnCards
+      .map((d) => `${d.positionTitle}: ${d.card.nameKo}${d.isReversed ? '(역)' : '(정)'}`)
+      .join(' / ');
+    const leadOneLiner = activeDrawnCard
+      ? activeDrawnCard.isReversed
+        ? activeDrawnCard.card.easyOneLinerReversed
+        : activeDrawnCard.card.easyOneLinerUpright
+      : '';
+    const text = [
+      `🃏 [Any1 AI 쉬운 타로 결과]`,
+      `질문: ${cleanQ}`,
+      `뽑힌 카드: ${cardsLine}`,
+      leadOneLiner ? `핵심 한줄: ${leadOneLiner}` : '',
+      `나도 타로 카드 뽑아보기 👉 ${shareUrl}`
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const result = await shareContentToKakaoOrClipboard({
+      title: `Any1 AI 타로 결과 | ${selectedTopic.label}`,
+      text,
+      url: shareUrl
+    });
+
+    if (result === 'shared') {
+      setShareFeedback('공유 창이 열렸습니다. 카카오톡·지인에게 보내보세요!');
+    } else if (result === 'copied') {
+      setShareFeedback('타로 결과 공유 문구가 복사되었습니다! 카카오톡에 붙여넣기 하세요.');
+    }
+    if (result === 'shared' || result === 'copied') {
+      setTimeout(() => setShareFeedback(''), 3500);
     }
   };
 
@@ -719,25 +760,41 @@ ${cardSummaryLines}
                     </p>
                   </div>
 
-                  {drawnCards.length > 1 && (
-                    <div className="flex flex-wrap gap-1.5">
-                      {drawnCards.map((item, idx) => (
-                        <button
-                          key={idx}
-                          type="button"
-                          onClick={() => setActiveCardIdx(idx)}
-                          className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
-                            activeCardIdx === idx
-                              ? 'bg-neon text-bg-dark border-neon'
-                              : 'bg-bg-dark text-text-light/75 border-border-dark hover:text-white'
-                          }`}
-                        >
-                          {item.positionTitle}
-                        </button>
-                      ))}
-                    </div>
-                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleShareTarot}
+                      className="min-h-[38px] px-3 py-1.5 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-xs font-black text-amber-200 transition-colors cursor-pointer flex items-center gap-1.5"
+                    >
+                      <Share2 size={13} />
+                      <span>카톡·친구 공유</span>
+                    </button>
+                    {drawnCards.length > 1 && (
+                      <div className="flex flex-wrap gap-1.5">
+                        {drawnCards.map((item, idx) => (
+                          <button
+                            key={idx}
+                            type="button"
+                            onClick={() => setActiveCardIdx(idx)}
+                            className={`min-h-[38px] px-3 py-1.5 rounded-lg text-xs font-bold border transition-colors cursor-pointer ${
+                              activeCardIdx === idx
+                                ? 'bg-neon text-bg-dark border-neon'
+                                : 'bg-bg-dark text-text-light/75 border-border-dark hover:text-white'
+                            }`}
+                          >
+                            {item.positionTitle}
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 </div>
+
+                {shareFeedback && (
+                  <div className="rounded-xl border border-neon/35 bg-neon/10 px-3.5 py-2.5 text-xs font-bold text-neon">
+                    {shareFeedback}
+                  </div>
+                )}
 
                 {activeDrawnCard && (
                   <div className="grid grid-cols-1 md:grid-cols-[200px_1fr] gap-5 items-start">
@@ -894,7 +951,15 @@ ${cardSummaryLines}
                       <span className="text-xs font-bold text-neon">
                         질문: {(question || '').trim() || selectedTopic.examples[0]}
                       </span>
-                      <div className="flex items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={handleShareTarot}
+                          className="min-h-[34px] px-3 py-1 rounded-lg bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-[11px] font-black text-amber-200 transition-colors cursor-pointer flex items-center gap-1"
+                        >
+                          <Share2 size={12} />
+                          <span>카톡 공유</span>
+                        </button>
                         <button
                           type="button"
                           onClick={handleCopyReading}

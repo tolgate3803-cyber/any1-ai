@@ -4836,6 +4836,89 @@ async function startServer() {
     res.status(404).send("Privacy policy not found");
   });
 
+  const resolvePublicSiteUrl = (req: express.Request): string => {
+    const envPublic = (process.env.PUBLIC_SITE_URL || "").trim();
+    if (envPublic && /^https?:\/\//i.test(envPublic)) {
+      return envPublic.replace(/\/+$/, "");
+    }
+    const rawHost = String(req.headers["x-forwarded-host"] || req.headers.host || "")
+      .split(",")[0]
+      .trim();
+    const cleanHost = rawHost.toLowerCase();
+    if (
+      cleanHost &&
+      !cleanHost.startsWith("localhost") &&
+      !cleanHost.startsWith("127.0.0.1") &&
+      !cleanHost.startsWith("ais-dev-") &&
+      !cleanHost.startsWith("ais-pre-")
+    ) {
+      return `https://${rawHost}`;
+    }
+    return "https://ojust.kr";
+  };
+
+  const escapeHtmlAttr = (val: string): string =>
+    val
+      .replace(/&/g, "&amp;")
+      .replace(/"/g, "&quot;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;");
+
+  const injectSeoHeadMetadata = (html: string, req: express.Request): string => {
+    const siteUrl = resolvePublicSiteUrl(req);
+    const naverCode = (process.env.NAVER_SITE_VERIFICATION || "").trim();
+    const googleCode = (process.env.GOOGLE_SITE_VERIFICATION || "").trim();
+    const metaTags: string[] = [];
+    if (naverCode) {
+      metaTags.push(`<meta name="naver-site-verification" content="${escapeHtmlAttr(naverCode)}" />`);
+    }
+    if (googleCode) {
+      metaTags.push(`<meta name="google-site-verification" content="${escapeHtmlAttr(googleCode)}" />`);
+    }
+
+    let updated = html.replace("<!--__SEO_VERIFICATION_META__-->", metaTags.join("\n    "));
+    if (siteUrl !== "https://ojust.kr") {
+      updated = updated.replace(/https:\/\/ojust\.kr/g, siteUrl);
+    }
+    return updated;
+  };
+
+  app.get("/robots.txt", (req, res) => {
+    const siteUrl = resolvePublicSiteUrl(req);
+    res.setHeader("Content-Type", "text/plain; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    res.send(
+      `User-agent: *\nAllow: /\nDisallow: /api/\nDisallow: /admin\n\nSitemap: ${siteUrl}/sitemap.xml\n`
+    );
+  });
+
+  app.get("/sitemap.xml", (req, res) => {
+    const siteUrl = resolvePublicSiteUrl(req);
+    const today = new Date().toISOString().slice(0, 10);
+    const entries = [
+      { loc: `${siteUrl}/`, changefreq: "daily", priority: "1.0" },
+      { loc: `${siteUrl}/?feature=daily-fortune`, changefreq: "daily", priority: "0.9" },
+      { loc: `${siteUrl}/?feature=saju`, changefreq: "weekly", priority: "0.9" },
+      { loc: `${siteUrl}/?feature=saju-auto-report`, changefreq: "weekly", priority: "0.9" },
+      { loc: `${siteUrl}/?feature=tarot`, changefreq: "weekly", priority: "0.85" },
+      { loc: `${siteUrl}/?feature=naming`, changefreq: "weekly", priority: "0.8" },
+      { loc: `${siteUrl}/?feature=face-analysis`, changefreq: "weekly", priority: "0.8" },
+      { loc: `${siteUrl}/?feature=pungsu`, changefreq: "weekly", priority: "0.75" },
+      { loc: `${siteUrl}/privacy`, changefreq: "monthly", priority: "0.4" }
+    ];
+    const urlNodes = entries
+      .map(
+        (u) =>
+          `  <url>\n    <loc>${u.loc}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`
+      )
+      .join("\n");
+    res.setHeader("Content-Type", "application/xml; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=3600");
+    res.send(
+      `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlNodes}\n</urlset>\n`
+    );
+  });
+
   app.get("/privacy.html", (req, res) => {
     res.setHeader("Content-Type", "text/html; charset=utf-8");
     const privacyPath = path.join(process.cwd(), "public", "privacy.html");
@@ -5007,9 +5090,15 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");
-    app.use(express.static(distPath));
+    app.use(express.static(distPath, { index: false }));
     app.get("*", (req, res) => {
-      res.sendFile(path.join(distPath, "index.html"));
+      const indexPath = path.join(distPath, "index.html");
+      try {
+        const rawHtml = fs.readFileSync(indexPath, "utf-8");
+        res.type("html").send(injectSeoHeadMetadata(rawHtml, req));
+      } catch {
+        res.sendFile(indexPath);
+      }
     });
   }
 

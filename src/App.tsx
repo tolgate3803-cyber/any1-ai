@@ -84,6 +84,10 @@ function getInitialViewId(): string {
     if (params.get('admin') === 'true' || params.get('admin') === '1') {
       return 'admin-dashboard';
     }
+    const queryFeature = (params.get('feature') || params.get('view') || '').trim();
+    if (queryFeature && VALID_VIEW_IDS.has(queryFeature)) {
+      return queryFeature;
+    }
     const hashId = window.location.hash.replace(/^#/, '').trim();
     if (hashId && VALID_VIEW_IDS.has(hashId)) {
       return hashId;

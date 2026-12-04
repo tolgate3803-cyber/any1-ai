@@ -14,6 +14,7 @@ import {
   Megaphone,
   Printer,
   RotateCcw,
+  Share2,
   Sparkles,
   Trash2,
   Unlock
@@ -23,6 +24,7 @@ import {
   notifyTrialUpdated,
   openUpgradeCheckout
 } from '../utils/membershipClient';
+import { buildFeatureShareUrl, shareContentToKakaoOrClipboard } from '../utils/shareClient';
 
 interface SajuAutoReportViewProps {
   onBackToDashboard?: () => void;
@@ -195,6 +197,7 @@ export default function SajuAutoReportView({
   const [fullError, setFullError] = useState<string>('');
   const [fullReportMarkdown, setFullReportMarkdown] = useState<string>('');
   const [copiedReport, setCopiedReport] = useState<boolean>(false);
+  const [shareFeedback, setShareFeedback] = useState<string>('');
 
   // Saved Archive
   const [savedReports, setSavedReports] = useState<SavedReportRecord[]>(() => {
@@ -463,6 +466,37 @@ export default function SajuAutoReportView({
       setTimeout(() => setCopiedMarketing(false), 2000);
     } catch {
       // ignore
+    }
+  };
+
+  const handleShareSajuResult = async () => {
+    const shareUrl = buildFeatureShareUrl('saju-auto-report');
+    const nameLabel = (previewData?.customerName || customerName || '나').trim();
+    const summaryLine = previewData
+      ? `${nameLabel} 님의 ${previewData.dayPillarKorean} 일주 — ${previewData.freePreview.headline}`
+      : `${nameLabel} 님의 ${selectedProduct.title}`;
+    const text = [
+      `🔮 [Any1 AI 정밀 사주 리포트]`,
+      summaryLine,
+      previewData?.freePreview?.personalitySummary || '',
+      `나도 생년월일로 무료 사주 확인하기 👉 ${shareUrl}`
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const result = await shareContentToKakaoOrClipboard({
+      title: `${nameLabel} 님의 AI 사주 풀이 | Any1 AI`,
+      text,
+      url: shareUrl
+    });
+
+    if (result === 'shared') {
+      setShareFeedback('공유 창이 열렸습니다. 카카오톡·지인에게 바로 보내보세요!');
+    } else if (result === 'copied') {
+      setShareFeedback('카톡 공유 문구와 링크가 복사되었습니다! 채팅창에 붙여넣기 하세요.');
+    }
+    if (result === 'shared' || result === 'copied') {
+      setTimeout(() => setShareFeedback(''), 3500);
     }
   };
 
@@ -781,10 +815,26 @@ export default function SajuAutoReportView({
                     {previewData.customerName} 님의 {selectedProduct.title} (1부 공개)
                   </h2>
                 </div>
-                <span className="text-xs text-text-light/55 tabular-nums">
-                  {previewData.sajuChart.profile?.solarDate}
-                </span>
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="text-xs text-text-light/55 tabular-nums">
+                    {previewData.sajuChart.profile?.solarDate}
+                  </span>
+                  <button
+                    type="button"
+                    onClick={handleShareSajuResult}
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-[11px] font-black text-amber-200 transition-colors cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Share2 size={13} />
+                    <span>카톡·친구 공유</span>
+                  </button>
+                </div>
               </div>
+
+              {shareFeedback && (
+                <div className="rounded-xl border border-neon/35 bg-neon/10 px-3.5 py-2.5 text-xs font-bold text-neon">
+                  {shareFeedback}
+                </div>
+              )}
 
               {/* 4 Pillars Grid + 5 Elements */}
               <div className="grid grid-cols-1 lg:grid-cols-[1.2fr_1fr] gap-4">
@@ -950,6 +1000,14 @@ export default function SajuAutoReportView({
                 <div className="flex flex-wrap gap-2 print:hidden">
                   <button
                     type="button"
+                    onClick={handleShareSajuResult}
+                    className="min-h-[42px] px-4 py-2 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-amber-200 text-xs font-black transition-colors cursor-pointer flex items-center gap-1.5"
+                  >
+                    <Share2 size={14} />
+                    <span>카톡·친구 공유</span>
+                  </button>
+                  <button
+                    type="button"
                     onClick={() => window.print()}
                     className="min-h-[42px] px-4 py-2 rounded-xl bg-neon hover:bg-[#f2d488] text-bg-dark text-xs font-extrabold transition-colors cursor-pointer flex items-center gap-1.5"
                   >
@@ -974,6 +1032,12 @@ export default function SajuAutoReportView({
                   </button>
                 </div>
               </div>
+
+              {shareFeedback && (
+                <div className="rounded-xl border border-neon/35 bg-neon/10 px-3.5 py-2.5 text-xs font-bold text-neon print:hidden">
+                  {shareFeedback}
+                </div>
+              )}
 
               {previewData && (
                 <div className="grid grid-cols-4 gap-2">
