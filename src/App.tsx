@@ -56,7 +56,10 @@ import {
   ChevronRight,
   MessageCircle,
   Mic2,
-  Gift
+  Gift,
+  Landmark,
+  Copy,
+  Check
 } from 'lucide-react';
 
 const CATEGORY_TABS = [
@@ -172,6 +175,13 @@ export default function App() {
   const [showLockPassword, setShowLockPassword] = useState(false);
   const [isSiteCheckoutOpen, setIsSiteCheckoutOpen] = useState(false);
   const [siteCheckoutInitialMode, setSiteCheckoutInitialMode] = useState<'checkout' | 'lookup' | 'admin'>('checkout');
+  const [depositInfo, setDepositInfo] = useState({
+    bankName: '농협',
+    accountHolder: '김상술',
+    accountNumber: '356-0508-3482-03',
+    contactInfo: '010-2459-9811 / tolgate3803@gmail.com'
+  });
+  const [accountCopied, setAccountCopied] = useState(false);
   const [upgradeReason, setUpgradeReason] = useState<'exhausted' | 'voluntary' | null>(null);
   const [upgradeFeatureTitle, setUpgradeFeatureTitle] = useState<string | undefined>(undefined);
   const [trialStatus, setTrialStatus] = useState<TrialStatus>({
@@ -675,6 +685,51 @@ export default function App() {
       }
     }
   }, [activeId]);
+
+  // Public deposit account shown in the footer bar (falls back to the defaults above)
+  useEffect(() => {
+    fetch('/api/payment-config')
+      .then((r) => (r.ok ? r.json() : null))
+      .then((data) => {
+        const config = data?.paymentConfig;
+        if (!config) return;
+        setDepositInfo((prev) => ({
+          bankName: config.bankName || prev.bankName,
+          accountHolder: config.accountHolder || prev.accountHolder,
+          accountNumber: config.accountNumber || prev.accountNumber,
+          contactInfo: config.contactInfo || prev.contactInfo
+        }));
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleCopyAccount = async () => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(depositInfo.accountNumber);
+      } else {
+        const textarea = document.createElement('textarea');
+        textarea.value = depositInfo.accountNumber;
+        textarea.style.position = 'fixed';
+        textarea.style.opacity = '0';
+        document.body.appendChild(textarea);
+        textarea.select();
+        document.execCommand('copy');
+        document.body.removeChild(textarea);
+      }
+      setAccountCopied(true);
+      window.setTimeout(() => setAccountCopied(false), 2000);
+    } catch {
+      setAccountCopied(false);
+    }
+  };
+
+  const openDepositCheckout = (mode: 'checkout' | 'lookup') => {
+    setSiteCheckoutInitialMode(mode);
+    setUpgradeReason(null);
+    setUpgradeFeatureTitle(undefined);
+    setIsSiteCheckoutOpen(true);
+  };
 
   const activeFeature = FEATURES.find(f => f.id === activeId);
 
@@ -1642,8 +1697,45 @@ export default function App() {
                   );
                 })()}
 
+                {/* Deposit Account Bar */}
+                <div className="mt-auto border-t border-border-dark bg-[#0B1426] px-6 sm:px-10 py-5">
+                  <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center gap-4 lg:gap-10">
+                    <div className="min-w-0 lg:flex-1">
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                        <span className="flex items-center gap-1.5 text-[11px] sm:text-xs font-bold text-neon whitespace-nowrap">
+                          <Landmark size={13} /> 무통장 입금 계좌
+                        </span>
+                        <span className="text-xs sm:text-sm font-extrabold text-neon tabular-nums break-all">
+                          {depositInfo.bankName} (예금주: {depositInfo.accountHolder}) {depositInfo.accountNumber}
+                        </span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleCopyAccount}
+                        className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border-dark bg-[#070D19] hover:border-neon/50 hover:text-neon text-[11px] font-bold text-text-light/75 transition-colors cursor-pointer"
+                        aria-label="입금 계좌번호 복사"
+                      >
+                        {accountCopied ? <Check size={12} className="text-neon" /> : <Copy size={12} />}
+                        <span>{accountCopied ? '복사됨' : '계좌 복사'}</span>
+                      </button>
+                    </div>
+                    <div className="min-w-0 lg:flex-1 flex flex-col sm:flex-row sm:items-center lg:justify-end gap-3">
+                      <span className="text-[11px] sm:text-xs text-text-light/60">
+                        입금 문의: <span className="text-text-light/85 font-semibold break-all">{depositInfo.contactInfo}</span>
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => openDepositCheckout('checkout')}
+                        className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl bg-neon hover:bg-[#f2d488] text-bg-dark text-xs font-extrabold transition-colors cursor-pointer whitespace-nowrap shrink-0"
+                      >
+                        이용권 신청 · 입금 확인 <ArrowRight size={12} />
+                      </button>
+                    </div>
+                  </div>
+                </div>
+
                 {/* Quiet Footer */}
-                <footer className="mt-auto py-6 border-t border-border-dark flex flex-col sm:flex-row items-center justify-between gap-4 px-6 sm:px-10 text-xs text-text-light/45 bg-[#060B16]">
+                <footer className="py-6 border-t border-border-dark flex flex-col sm:flex-row items-center justify-between gap-4 px-6 sm:px-10 text-xs text-text-light/45 bg-[#060B16]">
                   <div className="flex items-center gap-3">
                     <span className="font-bold text-text-light/70">ANY1 AI</span>
                     <span>&copy; 2026 All rights reserved.</span>

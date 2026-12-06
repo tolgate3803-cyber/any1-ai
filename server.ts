@@ -3861,6 +3861,26 @@ async function startServer() {
     }
   });
 
+  // Public settlement info (bank account / contact) shown in the site footer
+  app.get("/api/payment-config", (_req, res) => {
+    try {
+      const cfg = getPaymentConfig();
+      res.json({
+        success: true,
+        paymentConfig: {
+          bankName: cfg.bankName,
+          accountNumber: cfg.accountNumber,
+          accountHolder: cfg.accountHolder,
+          contactInfo: cfg.contactInfo,
+          paymentNotice: cfg.paymentNotice
+        }
+      });
+    } catch (err: any) {
+      console.error("Failed to read public payment config:", err);
+      res.status(500).json({ error: err.message });
+    }
+  });
+
   // Admin: save settlement / payment configuration
   app.post("/api/admin/payment-config", (req, res) => {
     try {
