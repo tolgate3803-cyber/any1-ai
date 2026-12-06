@@ -1760,14 +1760,6 @@ export default function App() {
                     </a>
                     <span className="text-text-light/20">|</span>
                     <span>문의: tolgate3803@gmail.com</span>
-                    <span className="text-text-light/20">|</span>
-                    <button
-                      type="button"
-                      onClick={() => navigateTo('admin-dashboard')}
-                      className="text-neon/85 hover:text-neon underline underline-offset-4 transition-colors cursor-pointer"
-                    >
-                      관리자 콘솔
-                    </button>
                   </div>
                 </footer>
               </motion.div>
