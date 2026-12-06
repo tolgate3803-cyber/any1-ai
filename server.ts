@@ -4893,7 +4893,84 @@ async function startServer() {
     if (siteUrl !== "https://ojust.kr") {
       updated = updated.replace(/https:\/\/ojust\.kr/g, siteUrl);
     }
-    return updated;
+    return applyFeatureShareMetadata(updated, req);
+  };
+
+  // 공유 링크(?feature=...)로 들어온 페이지는 카톡·SNS 미리보기 제목/설명도 그 기능에 맞게 바꿉니다.
+  const FEATURE_SHARE_SEO: Record<string, { title: string; description: string }> = {
+    "daily-fortune": {
+      title: "오늘의 운세 무료로 보기 | Any1 AI",
+      description:
+        "생년월일만 넣으면 로그인 없이 오늘의 운세 점수와 개운 포인트를 바로 확인할 수 있어요. 무료로 보러 가기 👉 ojust.kr",
+    },
+    "daily-fortune-compat": {
+      title: "우리 궁합 몇 점일까? 무료 사주 궁합 | Any1 AI",
+      description:
+        "두 사람 생년월일만 넣으면 로그인 없이 궁합 점수와 잘 지내는 법까지 바로 무료로 볼 수 있어요.",
+    },
+    tarot: {
+      title: "오늘의 타로 카드 뽑기 | Any1 AI",
+      description:
+        "78장 타로에서 카드를 뽑고 오늘의 연애·금전·직장운을 쉬운 말로 바로 확인해 보세요. 무료로 보기 👉 ojust.kr",
+    },
+    saju: {
+      title: "정밀 만세력 사주팔자 무료로 보기 | Any1 AI",
+      description:
+        "한국 천문 표준시 기반 정밀 만세력으로 내 사주 4주와 오늘의 흐름을 무료로 확인해 보세요.",
+    },
+    "saju-auto-report": {
+      title: "내 사주 풀이 리포트 | Any1 AI",
+      description:
+        "생년월일로 내 사주 성향과 올해 흐름을 정리한 AI 사주 리포트를 무료 체험으로 먼저 확인해 보세요.",
+    },
+    naming: {
+      title: "AI 작명 · 이름 짓기 | Any1 AI",
+      description: "사주 오행에 맞춘 이름 후보와 뜻풀이를 무료로 확인해 보세요.",
+    },
+    face: {
+      title: "AI 관상 보기 | Any1 AI",
+      description: "사진 한 장으로 보는 관상 풀이, 지금 무료로 확인해 보세요.",
+    },
+    pungsu: {
+      title: "AI 풍수지리 | Any1 AI",
+      description: "집·사무실 자리의 흐름을 풍수지리로 풀어 보세요.",
+    },
+  };
+
+  const applyFeatureShareMetadata = (html: string, req: express.Request): string => {
+    const rawFeature = String((req.query?.feature as string) || "").trim().toLowerCase();
+    const rawTab = String((req.query?.tab as string) || "").trim().toLowerCase();
+    if (!rawFeature) return html;
+
+    const key =
+      rawFeature === "daily-fortune" && (rawTab === "compat" || rawTab === "compatibility")
+        ? "daily-fortune-compat"
+        : rawFeature;
+    const seo = FEATURE_SHARE_SEO[key];
+    if (!seo) return html;
+
+    const title = escapeHtmlAttr(seo.title);
+    const description = escapeHtmlAttr(seo.description);
+    const replaceContent = (source: string, property: string, value: string): string => {
+      const pattern = new RegExp(
+        `<meta\\s+(?:property|name)="${property}"\\s+content="[^"]*"\\s*/?>`,
+        "i"
+      );
+      if (pattern.test(source)) {
+        return source.replace(pattern, `<meta property="${property}" content="${value}" />`);
+      }
+      const multiline = new RegExp(
+        `<meta\\s+(?:property|name)="${property}"[\\s\\S]*?content="[^"]*"[\\s\\S]*?/>`,
+        "i"
+      );
+      return source.replace(multiline, `<meta property="${property}" content="${value}" />`);
+    };
+
+    let result = replaceContent(html, "og:title", title);
+    result = replaceContent(result, "og:description", description);
+    result = replaceContent(result, "twitter:title", title);
+    result = replaceContent(result, "twitter:description", description);
+    return result;
   };
 
   app.get("/robots.txt", (req, res) => {
@@ -4915,7 +4992,7 @@ async function startServer() {
       { loc: `${siteUrl}/?feature=saju-auto-report`, changefreq: "weekly", priority: "0.9" },
       { loc: `${siteUrl}/?feature=tarot`, changefreq: "weekly", priority: "0.85" },
       { loc: `${siteUrl}/?feature=naming`, changefreq: "weekly", priority: "0.8" },
-      { loc: `${siteUrl}/?feature=face-analysis`, changefreq: "weekly", priority: "0.8" },
+      { loc: `${siteUrl}/?feature=face`, changefreq: "weekly", priority: "0.8" },
       { loc: `${siteUrl}/?feature=pungsu`, changefreq: "weekly", priority: "0.75" },
       { loc: `${siteUrl}/privacy`, changefreq: "monthly", priority: "0.4" },
       { loc: `${siteUrl}/terms.html`, changefreq: "monthly", priority: "0.4" }

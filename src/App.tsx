@@ -55,7 +55,8 @@ import {
   ChevronLeft,
   ChevronRight,
   MessageCircle,
-  Mic2
+  Mic2,
+  Gift
 } from 'lucide-react';
 
 const CATEGORY_TABS = [
@@ -92,6 +93,9 @@ function getInitialViewId(): string {
     if (hashId === 'admin') {
       return 'admin-dashboard';
     }
+    if (hashId === 'daily-fortune-compat' || hashId === 'compat') {
+      return 'daily-fortune';
+    }
     if (hashId && VALID_VIEW_IDS.has(hashId)) {
       return hashId;
     }
@@ -99,6 +103,42 @@ function getInitialViewId(): string {
     // ignore URL read errors
   }
   return 'dashboard';
+}
+
+/** 공유 링크(?feature=daily-fortune&tab=compat)로 들어오면 궁합 탭을 바로 엽니다. */
+function getInitialDailyTab(): 'daily' | 'compat' {
+  if (typeof window === 'undefined') return 'daily';
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const tab = (params.get('tab') || '').trim().toLowerCase();
+    if (tab === 'compat' || tab === 'compatibility' || tab === '궁합') {
+      return 'compat';
+    }
+    const hashId = window.location.hash.replace(/^#/, '').trim();
+    if (hashId === 'daily-fortune-compat' || hashId === 'compat') {
+      return 'compat';
+    }
+  } catch {
+    // ignore URL read errors
+  }
+  return 'daily';
+}
+
+/** 지인 공유 링크로 들어온 방문인지 확인합니다(?ref=share). */
+function getShareEntryRef(): string {
+  if (typeof window === 'undefined') return '';
+  try {
+    const params = new URLSearchParams(window.location.search);
+    const candidate = ((params.get('ref') || params.get('utm_source') || '') as string)
+      .trim()
+      .toLowerCase();
+    if (['share', 'kakao', 'kakaotalk', 'friend', '지인'].includes(candidate)) {
+      return candidate;
+    }
+  } catch {
+    // ignore URL read errors
+  }
+  return '';
 }
 
 export default function App() {
@@ -150,7 +190,9 @@ export default function App() {
   const [heroVideoMuted, setHeroVideoMuted] = useState(true);
   const [heroVideoError, setHeroVideoError] = useState(false);
   const [activePromoScene, setActivePromoScene] = useState<0 | 1 | 2>(0);
-  const [dailyFortuneTab, setDailyFortuneTab] = useState<'daily' | 'compat'>('daily');
+  const [dailyFortuneTab, setDailyFortuneTab] = useState<'daily' | 'compat'>(() => getInitialDailyTab());
+  const [shareEntryRef] = useState<string>(() => getShareEntryRef());
+  const [isShareWelcomeClosed, setIsShareWelcomeClosed] = useState(false);
   const [isMobileMenuOpen, setIsMobileMenuOpen] = useState(false);
 
   const anyModalOpen = Boolean(
@@ -1030,6 +1072,44 @@ export default function App() {
             >
               <X size={14} />
             </button>
+          </div>
+        )}
+
+        {/* 지인 공유 링크(?ref=share)로 들어온 방문자 환영 안내 */}
+        {shareEntryRef && !isShareWelcomeClosed && (
+          <div className="mx-4 sm:mx-6 mt-4 rounded-xl border border-neon/35 bg-gradient-to-r from-neon/15 via-amber-400/[0.08] to-transparent px-3.5 py-3 flex items-start sm:items-center justify-between gap-3">
+            <div className="flex items-start sm:items-center gap-2.5 min-w-0">
+              <span className="w-8 h-8 rounded-lg bg-neon/15 border border-neon/40 flex items-center justify-center text-neon shrink-0">
+                <Gift size={15} />
+              </span>
+              <div className="space-y-0.5 min-w-0">
+                <p className="text-xs sm:text-[13px] font-black text-white">지인이 보낸 링크로 오셨어요!</p>
+                <p className="text-[11px] sm:text-xs text-text-light/75 leading-relaxed">
+                  회원가입·결제 없이 생년월일만 넣으면 <strong className="text-neon">오늘의 운세</strong>와{' '}
+                  <strong className="text-neon">2인 궁합</strong>을 바로 무료로 볼 수 있어요.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {activeId !== 'daily-fortune' && (
+                <button
+                  type="button"
+                  onClick={() => navigateTo('daily-fortune')}
+                  className="min-h-[34px] px-3 rounded-lg bg-neon hover:bg-[#f2d488] text-bg-dark text-[11px] font-extrabold transition-colors flex items-center gap-1 cursor-pointer"
+                >
+                  무료로 보기
+                  <ArrowRight size={12} />
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => setIsShareWelcomeClosed(true)}
+                className="p-1.5 text-text-light/50 hover:text-white cursor-pointer"
+                aria-label="공유 안내 닫기"
+              >
+                <X size={14} />
+              </button>
+            </div>
           </div>
         )}
 

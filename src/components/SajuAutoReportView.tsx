@@ -24,7 +24,7 @@ import {
   notifyTrialUpdated,
   openUpgradeCheckout
 } from '../utils/membershipClient';
-import { buildFeatureShareUrl, shareContentToKakaoOrClipboard } from '../utils/shareClient';
+import { buildFeatureShareUrl, copyTextToClipboard, shareContentToKakaoOrClipboard } from '../utils/shareClient';
 
 interface SajuAutoReportViewProps {
   onBackToDashboard?: () => void;
@@ -198,6 +198,7 @@ export default function SajuAutoReportView({
   const [fullReportMarkdown, setFullReportMarkdown] = useState<string>('');
   const [copiedReport, setCopiedReport] = useState<boolean>(false);
   const [shareFeedback, setShareFeedback] = useState<string>('');
+  const [copiedShareLink, setCopiedShareLink] = useState<boolean>(false);
 
   // Saved Archive
   const [savedReports, setSavedReports] = useState<SavedReportRecord[]>(() => {
@@ -494,10 +495,25 @@ export default function SajuAutoReportView({
       setShareFeedback('공유 창이 열렸습니다. 카카오톡·지인에게 바로 보내보세요!');
     } else if (result === 'copied') {
       setShareFeedback('카톡 공유 문구와 링크가 복사되었습니다! 채팅창에 붙여넣기 하세요.');
+    } else if (result === 'failed') {
+      setShareFeedback(`자동 복사가 안 됐어요. 아래 링크를 길게 눌러 복사해 주세요 → ${shareUrl}`);
     }
     if (result === 'shared' || result === 'copied') {
       setTimeout(() => setShareFeedback(''), 3500);
     }
+  };
+
+  const handleCopySajuShareLink = async () => {
+    const shareUrl = buildFeatureShareUrl('saju-auto-report');
+    const copied = await copyTextToClipboard(shareUrl);
+    if (copied) {
+      setCopiedShareLink(true);
+      setTimeout(() => setCopiedShareLink(false), 2500);
+      setShareFeedback('링크가 복사됐어요. 카톡에 붙여넣으면 친구가 바로 열 수 있어요.');
+      setTimeout(() => setShareFeedback(''), 3500);
+      return;
+    }
+    setShareFeedback(`자동 복사가 안 됐어요. 아래 링크를 길게 눌러 복사해 주세요 → ${shareUrl}`);
   };
 
   const elementBars = previewData
@@ -826,6 +842,14 @@ export default function SajuAutoReportView({
                   >
                     <Share2 size={13} />
                     <span>카톡·친구 공유</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCopySajuShareLink}
+                    className="min-h-[36px] px-3 py-1.5 rounded-xl bg-[#0B1426] hover:bg-[#13213D] border border-border-dark hover:border-white/30 text-[11px] font-bold text-text-light/80 hover:text-white transition-colors cursor-pointer flex items-center gap-1.5"
+                  >
+                    {copiedShareLink ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
+                    <span>{copiedShareLink ? '링크 복사됨' : '링크 복사'}</span>
                   </button>
                 </div>
               </div>

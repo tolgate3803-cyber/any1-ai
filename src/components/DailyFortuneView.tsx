@@ -17,6 +17,7 @@ import {
   MessageCircle
 } from 'lucide-react';
 import { openUpgradeCheckout } from '../utils/membershipClient';
+import { buildFeatureShareUrl, copyTextToClipboard, shareContentToKakaoOrClipboard } from '../utils/shareClient';
 
 interface BirthInput {
   year: number;
@@ -113,6 +114,19 @@ function loadSyncedBirth(): BirthInput {
     if (saved) return { ...DEFAULT_BIRTH, ...JSON.parse(saved) };
   } catch {}
   return DEFAULT_BIRTH;
+}
+
+function hasSavedBirthProfile(): boolean {
+  try {
+    if (localStorage.getItem(STORAGE_KEY)) return true;
+    return Boolean(
+      localStorage.getItem('any1_saju_year') &&
+        localStorage.getItem('any1_saju_month') &&
+        localStorage.getItem('any1_saju_day')
+    );
+  } catch {
+    return false;
+  }
 }
 
 function syncBirthToStorage(b: BirthInput) {
@@ -283,6 +297,8 @@ export default function DailyFortuneView({
   const [activeTab, setActiveTab] = useState<'daily' | 'compat'>(initialTab);
   const [birth, setBirth] = useState<BirthInput>(() => loadSyncedBirth());
   const [partner, setPartner] = useState<BirthInput>(DEFAULT_PARTNER);
+  // 생년월일을 저장한 적 없는 방문자(처음 온 지인 등)에게는 예시 기준임을 알려줍니다.
+  const [isSampleProfile, setIsSampleProfile] = useState<boolean>(() => !hasSavedBirthProfile());
 
   const [dailyData, setDailyData] = useState<any>(null);
   const [compatData, setCompatData] = useState<any>(null);
@@ -291,6 +307,7 @@ export default function DailyFortuneView({
   const [savedNotice, setSavedNotice] = useState(false);
   const [shareNotice, setShareNotice] = useState('');
   const [copiedText, setCopiedText] = useState(false);
+  const [copiedLink, setCopiedLink] = useState('');
   const [sharingCard, setSharingCard] = useState(false);
 
   const fetchDailyFortune = async (target: BirthInput, saveProfile = true) => {
@@ -299,6 +316,7 @@ export default function DailyFortuneView({
     try {
       if (saveProfile) {
         syncBirthToStorage(target);
+        setIsSampleProfile(false);
         setSavedNotice(true);
         setTimeout(() => setSavedNotice(false), 2500);
       }
@@ -360,23 +378,44 @@ export default function DailyFortuneView({
     setTimeout(() => setShareNotice(''), 4000);
   };
 
+  // 공유 링크는 앱이 바로 열 수 있는 기능 링크(?feature=...)를 쓰고, ref=share 로 지인 유입을 구분합니다.
+  const dailyShareUrl = buildFeatureShareUrl('daily-fortune');
+  const compatShareUrl = buildFeatureShareUrl('daily-fortune', { tab: 'compat' });
+
+  const shortenText = (raw: string, maxLength = 90) => {
+    const clean = String(raw || '').replace(/\s+/g, ' ').trim();
+    if (clean.length <= maxLength) return clean;
+    const cut = clean.slice(0, maxLength);
+    const sentenceEnd = Math.max(cut.lastIndexOf('. '), cut.lastIndexOf('! '), cut.lastIndexOf('? '));
+    if (sentenceEnd > 30) return cut.slice(0, sentenceEnd + 1).trim();
+    return `${cut.trim()}…`;
+  };
+
   const buildCompatShareText = (data: any) => {
     const tags = Array.isArray(data.chemistryTags)
       ? data.chemistryTags.slice(0, 3).map((t: string) => `#${t.replace(/\s+/g, '')}`).join(' ')
       : '';
-    const appUrl = 'https://ojust.kr';
+    const summary = shortenText(data.summary, 110);
     return [
-      `💛 [ANY1 AI 사주 궁합 결과 카드]`,
-      `우리 궁합 점수: ${data.score}점 (${data.tierTitle})`,
-      `• 첫 번째 분 일주: ${data.personA.dayPillar}`,
-      `• 두 번째 분 일주: ${data.personB.dayPillar}`,
-      tags ? `${tags}` : '',
-      ``,
-      `${data.summary}`,
-      appUrl ? `\n나도 무료 궁합 확인하기 👉 ${appUrl}` : ''
+      `💛 [Any1 AI 사주 궁합] 우리 궁합 ${data.score}점 (${data.tierTitle})`,
+      `• ${data.personA.dayPillar} ♥ ${data.personB.dayPillar}`,
+      tags,
+      summary,
+      `👉 로그인 없이 무료로 우리 궁합 보기: ${compatShareUrl}`
     ]
       .filter(Boolean)
       .join('\n');
+  };
+
+  const handleCopyShareLink = async (url: string) => {
+    const copied = await copyTextToClipboard(url);
+    if (copied) {
+      setCopiedLink(url);
+      setTimeout(() => setCopiedLink(''), 2500);
+      showShareFeedback('링크가 복사됐어요. 카톡 채팅창에 붙여넣으면 친구가 바로 열 수 있어요.');
+      return;
+    }
+    showShareFeedback(`자동 복사가 안 됐어요. 아래 주소를 길게 눌러 복사해 주세요 → ${url}`);
   };
 
   const renderCompatCardBlob = async (data: any): Promise<Blob | null> => {
@@ -520,14 +559,14 @@ export default function DailyFortuneView({
   const handleCopyCompatText = async () => {
     if (!compatData) return;
     const text = buildCompatShareText(compatData);
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopiedText(true);
-      setTimeout(() => setCopiedText(false), 2500);
-      showShareFeedback('카톡 공유용 궁합 결과 문구가 복사되었습니다! 카카오톡 채팅방에 붙여넣기 하세요.');
-    } catch {
-      showShareFeedback('클립보드 복사를 지원하지 않는 브라우저입니다.');
+    const copied = await copyTextToClipboard(text);
+    if (!copied) {
+      showShareFeedback('자동 복사가 안 됐어요. 아래 링크를 길게 눌러 복사해 주세요 → ' + compatShareUrl);
+      return;
     }
+    setCopiedText(true);
+    setTimeout(() => setCopiedText(false), 2500);
+    showShareFeedback('궁합 결과 문구와 링크가 복사됐어요! 카톡 채팅창에 붙여넣기 하세요.');
   };
 
   const handleKakaoShareCompat = async () => {
@@ -557,16 +596,14 @@ export default function DailyFortuneView({
         await navigator.share({
           title: `우리 궁합 ${compatData.score}점 · ${compatData.tierTitle}`,
           text: shareText,
-          url: 'https://ojust.kr'
+          url: compatShareUrl
         });
         showShareFeedback('공유 창이 열렸습니다. 카카오톡을 선택해 결과를 보내보세요!');
         return;
       }
 
       // Desktop / iframe fallback: copy text + download PNG card
-      try {
-        await navigator.clipboard.writeText(shareText);
-      } catch {}
+      await copyTextToClipboard(shareText);
       if (blob) {
         const url = URL.createObjectURL(blob);
         const a = document.createElement('a');
@@ -578,14 +615,16 @@ export default function DailyFortuneView({
         URL.revokeObjectURL(url);
       }
       showShareFeedback(
-        '카톡 공유 문구 복사 + 결과 카드 이미지(PNG) 저장 완료! 카카오톡 채팅창에 바로 올려 공유하세요.'
+        '공유 문구 복사 + 결과 카드 이미지(PNG) 저장 완료! 카카오톡 채팅창에 바로 올려 공유하세요.'
       );
     } catch (err: any) {
       if (err?.name !== 'AbortError') {
-        try {
-          await navigator.clipboard.writeText(shareText);
-          showShareFeedback('카톡 공유 문구가 복사되었습니다! 카카오톡에 붙여넣기 하세요.');
-        } catch {}
+        const copied = await copyTextToClipboard(shareText);
+        showShareFeedback(
+          copied
+            ? '카톡 공유 문구가 복사되었습니다! 카카오톡에 붙여넣기 하세요.'
+            : `자동 복사가 안 됐어요. 아래 링크를 길게 눌러 복사해 주세요 → ${compatShareUrl}`
+        );
       }
     } finally {
       setSharingCard(false);
@@ -594,24 +633,29 @@ export default function DailyFortuneView({
 
   const handleShareDailyFortune = async () => {
     if (!dailyData) return;
+    const total = dailyData.fortune?.scores?.total;
     const text = [
-      `✨ [ANY1 AI 오늘의 운세] ${dailyData.today.dateLabel}`,
-      `종합 운세: ${dailyData.fortune.scores.total}점 — ${dailyData.fortune.headline}`,
-      dailyData.fortune.summary,
-      `나도 오늘의 운세 보기 👉 https://ojust.kr`
-    ].join('\n');
-    try {
-      if (typeof navigator !== 'undefined' && typeof navigator.share === 'function') {
-        await navigator.share({
-          title: `오늘의 운세 ${dailyData.fortune.scores.total}점`,
-          text,
-          url: 'https://ojust.kr'
-        });
-        return;
-      }
-      await navigator.clipboard.writeText(text);
-      showShareFeedback('오늘의 운세 공유 문구가 복사되었습니다! 카카오톡에 붙여넣기 하세요.');
-    } catch {}
+      `✨ [Any1 AI 오늘의 운세] ${dailyData.today.dateLabel}`,
+      `종합 ${total}점 · ${dailyData.fortune.headline}`,
+      shortenText(dailyData.fortune.summary, 100),
+      `👉 로그인 없이 무료로 내 오늘의 운세 보기: ${dailyShareUrl}`
+    ]
+      .filter(Boolean)
+      .join('\n');
+
+    const outcome = await shareContentToKakaoOrClipboard({
+      title: `오늘의 운세 ${total}점 | Any1 AI`,
+      text,
+      url: dailyShareUrl
+    });
+
+    if (outcome === 'shared') {
+      showShareFeedback('공유 창이 열렸어요. 카카오톡에서 보낼 친구를 고르면 끝!');
+    } else if (outcome === 'copied') {
+      showShareFeedback('운세 문구와 링크가 복사됐어요! 카톡 채팅창에 붙여넣기 하세요.');
+    } else if (outcome === 'failed') {
+      showShareFeedback(`자동 복사가 안 됐어요. 아래 링크를 길게 눌러 복사해 주세요 → ${dailyShareUrl}`);
+    }
   };
 
   const handleJumpToFullSaju = () => {
@@ -710,6 +754,12 @@ export default function DailyFortuneView({
           {/* Daily Result */}
           {dailyData && (
             <div className="space-y-5">
+              {isSampleProfile && (
+                <div className="rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-[11px] sm:text-xs font-bold text-amber-200 leading-relaxed">
+                  지금은 예시 생년월일({birth.year}년 {birth.month}월 {birth.day}일) 기준으로 보여드리고 있어요.
+                  위에서 <span className="text-white">내 생년월일</span>을 넣고 ‘내 정보 저장 &amp; 오늘 운세 보기’를 누르면 바로 내 운세로 바뀝니다.
+                </div>
+              )}
               {/* My Exact 4 Pillars Verification Bar (Matches Full Saju 100%) */}
               <div className="bg-[#0B1426] border border-border-dark rounded-2xl p-4 sm:p-5">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-3">
@@ -844,10 +894,18 @@ export default function DailyFortuneView({
                 <button
                   type="button"
                   onClick={handleShareDailyFortune}
-                  className="px-4 py-2.5 rounded-xl bg-[#FEE500] hover:bg-[#f5dc00] text-[#191919] text-xs font-extrabold transition-all flex items-center gap-2 cursor-pointer shadow-sm"
+                  className="px-4 py-2.5 rounded-xl bg-[#FEE500] hover:bg-[#f5dc00] text-[#191919] text-xs font-extrabold transition-all flex items-center gap-2 cursor-pointer shadow-sm min-h-[44px]"
                 >
                   <MessageCircle size={14} />
                   <span>오늘의 운세 카톡 공유</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => handleCopyShareLink(dailyShareUrl)}
+                  className="px-4 py-2.5 rounded-xl bg-[#0B1426] border border-border-dark hover:border-white/30 text-white text-xs font-bold transition-all flex items-center gap-2 cursor-pointer min-h-[44px]"
+                >
+                  {copiedLink === dailyShareUrl ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                  <span>{copiedLink === dailyShareUrl ? '링크 복사됨' : '링크 복사'}</span>
                 </button>
                 {onOpenFullSaju && (
                   <button
@@ -991,6 +1049,14 @@ export default function DailyFortuneView({
                   >
                     <Download size={14} />
                     <span>결과 카드 이미지 저장</span>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleCopyShareLink(compatShareUrl)}
+                    className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#0B1426] hover:bg-[#13213D] border border-border-dark hover:border-white/30 text-white text-xs font-bold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                  >
+                    {copiedLink === compatShareUrl ? <Check size={14} className="text-emerald-400" /> : <Copy size={14} />}
+                    <span>{copiedLink === compatShareUrl ? '링크 복사됨' : '링크 복사'}</span>
                   </button>
                   <button
                     type="button"

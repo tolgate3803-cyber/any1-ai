@@ -36,7 +36,7 @@ import {
   notifyTrialUpdated,
   openUpgradeCheckout
 } from '../utils/membershipClient';
-import { buildFeatureShareUrl, shareContentToKakaoOrClipboard } from '../utils/shareClient';
+import { buildFeatureShareUrl, copyTextToClipboard, shareContentToKakaoOrClipboard } from '../utils/shareClient';
 
 interface TarotViewProps {
   onBackToDashboard?: () => void;
@@ -110,6 +110,7 @@ export default function TarotView({ onBackToDashboard, customApiKey = '' }: Taro
   const [isAiLoading, setIsAiLoading] = useState<boolean>(false);
   const [aiError, setAiError] = useState<string>('');
   const [copiedReading, setCopiedReading] = useState<boolean>(false);
+  const [copiedLink, setCopiedLink] = useState<boolean>(false);
   const [followUpInput, setFollowUpInput] = useState<string>('');
   const [shareFeedback, setShareFeedback] = useState<string>('');
 
@@ -350,11 +351,26 @@ ${cardSummaryLines}
     if (result === 'shared') {
       setShareFeedback('공유 창이 열렸습니다. 카카오톡·지인에게 보내보세요!');
     } else if (result === 'copied') {
-      setShareFeedback('타로 결과 공유 문구가 복사되었습니다! 카카오톡에 붙여넣기 하세요.');
+      setShareFeedback('타로 결과 문구와 링크가 복사됐어요! 카카오톡에 붙여넣기 하세요.');
+    } else if (result === 'failed') {
+      setShareFeedback(`자동 복사가 안 됐어요. 아래 링크를 길게 눌러 복사해 주세요 → ${shareUrl}`);
     }
     if (result === 'shared' || result === 'copied') {
       setTimeout(() => setShareFeedback(''), 3500);
     }
+  };
+
+  const handleCopyTarotLink = async () => {
+    const shareUrl = buildFeatureShareUrl('tarot');
+    const copied = await copyTextToClipboard(shareUrl);
+    if (copied) {
+      setCopiedLink(true);
+      setTimeout(() => setCopiedLink(false), 2500);
+      setShareFeedback('타로 링크가 복사됐어요. 카톡에 붙여넣으면 친구가 바로 열 수 있어요.');
+      setTimeout(() => setShareFeedback(''), 3500);
+      return;
+    }
+    setShareFeedback(`자동 복사가 안 됐어요. 아래 링크를 길게 눌러 복사해 주세요 → ${shareUrl}`);
   };
 
   const filteredGuideCards = useMemo(() => {
@@ -768,6 +784,14 @@ ${cardSummaryLines}
                     >
                       <Share2 size={13} />
                       <span>카톡·친구 공유</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCopyTarotLink}
+                      className="min-h-[38px] px-3 py-1.5 rounded-lg bg-bg-dark border border-border-dark hover:border-white/30 text-xs font-bold text-text-light/80 hover:text-white transition-colors cursor-pointer flex items-center gap-1.5"
+                    >
+                      {copiedLink ? <Check size={13} className="text-emerald-400" /> : <Copy size={13} />}
+                      <span>{copiedLink ? '링크 복사됨' : '링크 복사'}</span>
                     </button>
                     {drawnCards.length > 1 && (
                       <div className="flex flex-wrap gap-1.5">
