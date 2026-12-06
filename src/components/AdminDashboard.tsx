@@ -653,6 +653,20 @@ export default function AdminDashboard({
     }
   };
 
+  // "대한민국 (서울특별시)" — city is appended only when it adds detail
+  const formatVisitPlace = (log: VisitLog) => {
+    const country = log.country && log.country !== 'Unknown' ? log.country : '';
+    if (!country) return '지오 분리 중...';
+    const region = log.regionName && log.regionName !== 'Unknown' ? log.regionName : '';
+    const city = log.city && log.city !== 'Unknown' ? log.city : '';
+    const parts: string[] = [];
+    if (region) parts.push(region);
+    if (city && city !== region && !region.startsWith(city) && !city.startsWith(region)) {
+      parts.push(city);
+    }
+    return parts.length > 0 ? `${country} (${parts.join(' · ')})` : country;
+  };
+
   if (!isAuthorized) {
     return (
       <div className="max-w-md mx-auto py-20 font-sans">
@@ -2058,7 +2072,7 @@ export default function AdminDashboard({
                       ) : (
                         <span className="flex items-center gap-1 text-[11px] text-text-light/75">
                           <MapPin size={11} className="text-blue-400" />
-                          {log.country !== 'Unknown' ? `${log.country} (${log.regionName})` : '지오 분리 중...'}
+                          {formatVisitPlace(log)}
                         </span>
                       )}
                     </td>

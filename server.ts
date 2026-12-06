@@ -2,6 +2,7 @@ import express from "express";
 import path from "path";
 import fs from "fs";
 import https from "https";
+import net from "net";
 import crypto from "crypto";
 import { spawn } from "child_process";
 import { createServer as createViteServer } from "vite";
@@ -887,6 +888,334 @@ async function startServer() {
       fs.writeFileSync(VISITS_FILE_PATH, JSON.stringify(visits, null, 2), "utf-8");
     } catch (e) {
       console.error("Error saving visit:", e);
+    }
+  };
+
+  // ---------------------------------------------------------------------------
+  // Visitor geolocation (country / province / city)
+  // The browser never sends its location, so the server resolves it from the
+  // client IP. Lookups run in the background and never delay the tracking API:
+  // the record is saved first, then filled in when the lookup comes back.
+  // ---------------------------------------------------------------------------
+  interface GeoLocation {
+    country: string;
+    regionName: string;
+    city: string;
+  }
+
+  const GEO_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
+  const GEO_FAILURE_TTL_MS = 30 * 60 * 1000;
+  const GEO_CACHE_MAX_ENTRIES = 2000;
+  const GEO_MAX_INFLIGHT = 12;
+  const geoCache = new Map<string, { country: string; regionName: string; city: string; ts: number }>();
+  let geoInflight = 0;
+
+  const normalizeIpAddress = (value: unknown): string => {
+    let ip = String(value || "").trim();
+    if (!ip) return "";
+    ip = ip.replace(/%.*$/, "").replace(/^\[|\]$/g, "");
+    if (ip.toLowerCase().startsWith("::ffff:")) ip = ip.slice(7);
+    return ip.slice(0, 64);
+  };
+
+  const isPublicIpAddress = (ip: string): boolean => {
+    const version = net.isIP(ip);
+    if (version === 4) {
+      const parts = ip.split(".").map((n) => Number(n));
+      if (parts.length !== 4 || parts.some((n) => !Number.isInteger(n) || n < 0 || n > 255)) return false;
+      const [a, b] = parts;
+      if (a === 0 || a === 10 || a === 127) return false;
+      if (a === 169 && b === 254) return false; // link-local
+      if (a === 172 && b >= 16 && b <= 31) return false; // private
+      if (a === 192 && b === 168) return false; // private
+      if (a === 192 && b === 0 && (parts[2] === 0 || parts[2] === 2)) return false; // IETF / TEST-NET-1
+      if (a === 198 && b === 51 && parts[2] === 100) return false; // TEST-NET-2
+      if (a === 203 && b === 0 && parts[2] === 113) return false; // TEST-NET-3
+      if (a === 198 && (b === 18 || b === 19)) return false; // benchmarking
+      if (a === 100 && b >= 64 && b <= 127) return false; // carrier-grade NAT
+      if (a >= 224) return false; // multicast / reserved
+      return true;
+    }
+    if (version === 6) {
+      const lower = ip.toLowerCase();
+      if (lower === "::" || lower === "::1") return false;
+      if (/^fe[89ab]/.test(lower)) return false; // link-local
+      if (/^f[cd]/.test(lower)) return false; // unique local
+      if (/^ff/.test(lower)) return false; // multicast
+      if (lower.startsWith("2001:db8")) return false; // documentation
+      return true;
+    }
+    return false;
+  };
+
+  const pickVisitorIp = (values: string[]): string => {
+    const normalized = values.map(normalizeIpAddress).filter(Boolean);
+    return normalized.find(isPublicIpAddress) || normalized[0] || "";
+  };
+
+  // Priority: cf-connecting-ip → first public x-forwarded-for → socket.remoteAddress → req.ip
+  const resolveVisitorIp = (req: express.Request): string => {
+    const candidates: string[] = [];
+    const cfIp = req.headers["cf-connecting-ip"];
+    if (typeof cfIp === "string") candidates.push(cfIp);
+    const forwarded = req.headers["x-forwarded-for"];
+    if (Array.isArray(forwarded)) forwarded.forEach((entry) => candidates.push(...String(entry).split(",")));
+    else if (typeof forwarded === "string") candidates.push(...forwarded.split(","));
+    candidates.push(String(req.socket?.remoteAddress || ""), String(req.ip || ""));
+    return pickVisitorIp(candidates);
+  };
+
+  // Old records stored the whole x-forwarded-for chain in `ip`; keep them usable.
+  const resolveStoredVisitIp = (value: unknown): string => {
+    return pickVisitorIp(String(value || "").split(","));
+  };
+
+  const cleanGeoField = (value: unknown, maxLength = 60): string => {
+    const text = String(value ?? "").trim();
+    if (!text) return "";
+    const lowered = text.toLowerCase();
+    if (lowered === "unknown" || lowered === "null" || lowered === "undefined" || lowered === "-") return "";
+    return text.slice(0, maxLength);
+  };
+
+  // Minimal last-resort country name from Cloudflare's cf-ipcountry header (e.g. "KR" → "대한민국")
+  const geoCountryNameFromCode = (code: unknown): string => {
+    const cc = String(code || "").trim().toUpperCase();
+    if (!/^[A-Z]{2}$/.test(cc) || cc === "XX" || cc === "T1") return "";
+    try {
+      const display = new Intl.DisplayNames(["ko"], { type: "region" });
+      const name = display.of(cc);
+      return name && name !== cc ? name.slice(0, 60) : "";
+    } catch {
+      return "";
+    }
+  };
+
+  const fetchJsonWithTimeout = async (url: string, timeoutMs: number): Promise<any | null> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    try {
+      const response = await fetch(url, {
+        signal: controller.signal,
+        headers: { Accept: "application/json" }
+      });
+      if (!response.ok) return null;
+      return await response.json();
+    } catch {
+      return null;
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
+  // ip-api.com / ipwho.is have no Korean locale, so the country is translated from its
+  // ISO code and Korean regions/cities are mapped from their standard romanized names.
+  const KO_REGION_NAMES: Record<string, string> = {
+    seoul: "서울", busan: "부산", daegu: "대구", incheon: "인천", gwangju: "광주", daejeon: "대전",
+    ulsan: "울산", sejong: "세종",
+    "gyeonggi-do": "경기도", gyeonggi: "경기도",
+    "gangwon-do": "강원도", gangwon: "강원도",
+    "chungcheongbuk-do": "충청북도", chungbuk: "충청북도",
+    "chungcheongnam-do": "충청남도", chungnam: "충청남도",
+    "jeollabuk-do": "전라북도", jeonbuk: "전라북도", "jeonrabuk-do": "전라북도",
+    "jeollanam-do": "전라남도", jeonnam: "전라남도", "jeonranam-do": "전라남도",
+    "gyeongsangbuk-do": "경상북도", gyeongbuk: "경상북도",
+    "gyeongsangnam-do": "경상남도", gyeongnam: "경상남도",
+    "jeju-do": "제주도", jeju: "제주도"
+  };
+
+  const KO_CITY_NAMES: Record<string, string> = {
+    seoul: "서울", busan: "부산", daegu: "대구", incheon: "인천", gwangju: "광주", daejeon: "대전",
+    ulsan: "울산", sejong: "세종",
+    suwon: "수원시", seongnam: "성남시", goyang: "고양시", yongin: "용인시", bucheon: "부천시",
+    ansan: "안산시", anyang: "안양시", hwaseong: "화성시", pyeongtaek: "평택시", siheung: "시흥시",
+    gimpo: "김포시", paju: "파주시", uijeongbu: "의정부시", gwangmyeong: "광명시", gunpo: "군포시",
+    hanam: "하남시", osan: "오산시", icheon: "이천시", anseong: "안성시", guri: "구리시",
+    pocheon: "포천시", uiwang: "의왕시", yangju: "양주시", namyangju: "남양주시", dongducheon: "동두천시",
+    gwacheon: "과천시", yeoju: "여주시", cheongju: "청주시", cheonan: "천안시", asan: "아산시",
+    seosan: "서산시", dangjin: "당진시", jeonju: "전주시", iksan: "익산시", gunsan: "군산시",
+    jeongeup: "정읍시", namwon: "남원시", gimje: "김제시", changwon: "창원시", gimhae: "김해시",
+    jinju: "진주시", yangsan: "양산시", geoje: "거제시", tongyeong: "통영시", sacheon: "사천시",
+    miryang: "밀양시", pohang: "포항시", gyeongju: "경주시", gumi: "구미시", andong: "안동시",
+    gyeongsan: "경산시", chuncheon: "춘천시", wonju: "원주시", gangneung: "강릉시", sokcho: "속초시",
+    samcheok: "삼척시", donghae: "동해시", jeju: "제주시", seogwipo: "서귀포시", mokpo: "목포시",
+    yeosu: "여수시", suncheon: "순천시", gwangyang: "광양시"
+  };
+
+  const lookupKoreanPlaceName = (value: string, table: Record<string, string>): string => {
+    const raw = String(value || "").trim();
+    if (!raw) return "";
+    const lower = raw.toLowerCase().replace(/\s+/g, "");
+    const base = lower.replace(/-(si|gun|gu)$/, "");
+    return table[lower] || table[base] || raw;
+  };
+
+  const localizeGeoLocation = (data: {
+    country?: unknown;
+    countryCode?: unknown;
+    regionName?: unknown;
+    city?: unknown;
+  }): GeoLocation | null => {
+    const countryCode = String(data.countryCode || "").trim().toUpperCase();
+    const country = geoCountryNameFromCode(countryCode) || cleanGeoField(data.country);
+    if (!country) return null;
+    let region = cleanGeoField(data.regionName);
+    let city = cleanGeoField(data.city);
+    if (countryCode === "KR") {
+      region = lookupKoreanPlaceName(region, KO_REGION_NAMES);
+      city = lookupKoreanPlaceName(city, KO_CITY_NAMES);
+    }
+    return { country, regionName: region || city || country, city: city || region || country };
+  };
+
+  const lookupGeoFromProviders = async (ip: string): Promise<GeoLocation | null> => {
+    const safeIp = ip.replace(/[^0-9a-fA-F:.]/g, "");
+    if (!safeIp) return null;
+
+    // 1st: ip-api.com (free tier is http-only)
+    const primary = await fetchJsonWithTimeout(
+      `http://ip-api.com/json/${safeIp}?fields=status,country,countryCode,regionName,city&lang=ko`,
+      1800
+    );
+    if (primary && primary.status === "success") {
+      const localized = localizeGeoLocation({
+        country: primary.country,
+        countryCode: primary.countryCode,
+        regionName: primary.regionName,
+        city: primary.city
+      });
+      if (localized) return localized;
+    }
+
+    // 2nd: ipwho.is
+    const secondary = await fetchJsonWithTimeout(`https://ipwho.is/${safeIp}`, 1500);
+    if (secondary && secondary.success !== false) {
+      const localized = localizeGeoLocation({
+        country: secondary.country,
+        countryCode: secondary.country_code,
+        regionName: secondary.region,
+        city: secondary.city
+      });
+      if (localized) return localized;
+    }
+
+    return null;
+  };
+
+  const getGeoLocationForIp = async (ip: string): Promise<GeoLocation | null> => {
+    if (!ip || !isPublicIpAddress(ip)) return null;
+
+    const cached = geoCache.get(ip);
+    if (cached) {
+      const age = Date.now() - cached.ts;
+      if (cached.country ? age < GEO_CACHE_TTL_MS : age < GEO_FAILURE_TTL_MS) {
+        return cached.country
+          ? { country: cached.country, regionName: cached.regionName, city: cached.city }
+          : null;
+      }
+      geoCache.delete(ip);
+    }
+
+    if (geoInflight >= GEO_MAX_INFLIGHT) return null;
+    geoInflight += 1;
+    try {
+      const found = await lookupGeoFromProviders(ip);
+      if (geoCache.size >= GEO_CACHE_MAX_ENTRIES) {
+        const oldestKey = geoCache.keys().next().value;
+        if (oldestKey) geoCache.delete(oldestKey);
+      }
+      geoCache.set(
+        ip,
+        found
+          ? { ...found, ts: Date.now() }
+          : { country: "", regionName: "", city: "", ts: Date.now() }
+      );
+      return found;
+    } catch {
+      return null;
+    } finally {
+      geoInflight -= 1;
+    }
+  };
+
+  const updateVisitGeoFields = (visitId: string, geo: GeoLocation): boolean => {
+    if (!visitId) return false;
+    try {
+      const visits = loadVisits();
+      const target = visits.find((item) => item && item.id === visitId);
+      if (!target) return false;
+      target.country = geo.country || target.country;
+      target.regionName = geo.regionName || target.regionName;
+      target.city = geo.city || target.city;
+      fs.writeFileSync(VISITS_FILE_PATH, JSON.stringify(visits, null, 2), "utf-8");
+      return true;
+    } catch (e) {
+      console.error("Failed to update visit geo:", e);
+      return false;
+    }
+  };
+
+  const enrichVisitGeoInBackground = (visitId: string, ip: string) => {
+    if (!visitId || !ip) return;
+    void (async () => {
+      const geo = await getGeoLocationForIp(ip);
+      if (geo) updateVisitGeoFields(visitId, geo);
+    })().catch(() => {});
+  };
+
+  // One-time (per process) pass over recent "Unknown" records whose IP is still usable.
+  let geoBackfillRunning = false;
+  const backfillUnknownVisitLocations = async (maxIps = 40) => {
+    if (geoBackfillRunning) return;
+    geoBackfillRunning = true;
+    try {
+      const visits = loadVisits();
+      const groups = new Map<string, string[]>();
+      for (const item of visits) {
+        if (!item || cleanGeoField(item.country)) continue;
+        const ip = resolveStoredVisitIp(item.ip);
+        if (!ip || !isPublicIpAddress(ip)) continue;
+        if (!groups.has(ip)) {
+          if (groups.size >= maxIps) continue;
+          groups.set(ip, []);
+        }
+        groups.get(ip)!.push(String(item.id || ""));
+      }
+      if (groups.size === 0) return;
+
+      let updated = 0;
+      for (const [ip, visitIds] of groups) {
+        const geo = await getGeoLocationForIp(ip);
+        if (geo) {
+          const current = loadVisits();
+          let touched = false;
+          for (const item of current) {
+            if (!item || !visitIds.includes(String(item.id || ""))) continue;
+            if (cleanGeoField(item.country)) continue;
+            item.country = geo.country;
+            item.regionName = geo.regionName;
+            item.city = geo.city;
+            // Older records kept the whole x-forwarded-for chain in `ip`; keep the original aside.
+            const previousIp = String(item.ip || "");
+            if (previousIp && previousIp !== ip) {
+              if (!item.ipOriginal) item.ipOriginal = previousIp.slice(0, 200);
+              item.ip = ip;
+            }
+            updated += 1;
+            touched = true;
+          }
+          if (touched) {
+            fs.writeFileSync(VISITS_FILE_PATH, JSON.stringify(current, null, 2), "utf-8");
+          }
+        }
+        // Stay well inside ip-api.com's free rate limit (45 requests/minute).
+        await new Promise((resolve) => setTimeout(resolve, 1200));
+      }
+      console.log(`[geo] backfilled ${updated} visit record(s) across ${groups.size} IP(s)`);
+    } catch (e) {
+      console.error("Geo backfill failed:", e);
+    } finally {
+      geoBackfillRunning = false;
     }
   };
 
@@ -2993,13 +3322,10 @@ async function startServer() {
       const { country, regionName, city, userAgent, referrer, featureAccess, visitorId, isSiteEntry } =
         req.body || {};
 
-      const forwardedHeader = req.headers["x-forwarded-for"];
-      const forwardedIp = Array.isArray(forwardedHeader)
-        ? forwardedHeader[0]
-        : typeof forwardedHeader === "string"
-          ? forwardedHeader.split(",")[0].trim()
-          : "";
-      const finalIp = String(forwardedIp || req.socket.remoteAddress || req.ip || "Unknown").slice(0, 80);
+      const clientIp = resolveVisitorIp(req);
+      const finalIp = String(
+        clientIp || req.headers["x-forwarded-for"] || req.socket.remoteAddress || req.ip || "Unknown"
+      ).slice(0, 80);
       const safeUa = String(userAgent || req.headers["user-agent"] || "Unknown").slice(0, 300);
       const safeFeature = String(featureAccess || "Dashboard Home").slice(0, 140);
       const safeReferrer = String(referrer || "Direct").slice(0, 200);
@@ -3008,13 +3334,20 @@ async function startServer() {
         safeFeature.includes("최초 방문") ||
         safeFeature === "Dashboard Home";
 
+      // The browser does not send a location, so resolve whatever is missing from the IP.
+      const providedCountry = cleanGeoField(country);
+      const providedRegion = cleanGeoField(regionName);
+      const providedCity = cleanGeoField(city);
+      // Last-resort country from Cloudflare before the geolocation lookup returns.
+      const headerCountry = geoCountryNameFromCode(req.headers["cf-ipcountry"]);
+
       const newVisit = {
         id: Math.random().toString(36).substring(2, 11),
         timestamp: new Date().toISOString(),
         ip: finalIp,
-        country: String(country || "Unknown").slice(0, 60),
-        regionName: String(regionName || "Unknown").slice(0, 60),
-        city: String(city || "Unknown").slice(0, 60),
+        country: providedCountry || headerCountry || "Unknown",
+        regionName: providedRegion || "Unknown",
+        city: providedCity || "Unknown",
         userAgent: safeUa,
         referrer: safeReferrer,
         featureAccess: safeFeature
@@ -3028,6 +3361,10 @@ async function startServer() {
         isSiteEntry: siteEntryFlag
       });
       res.json({ success: true });
+
+      if ((!providedCountry || !providedRegion || !providedCity) && clientIp) {
+        enrichVisitGeoInBackground(newVisit.id, clientIp);
+      }
     } catch (err: any) {
       console.error("Failed to track visit:", err);
       res.status(500).json({ error: err.message });
@@ -5208,6 +5545,10 @@ async function startServer() {
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on http://localhost:${PORT}`);
     void generatePngIcons();
+    // Fill in locations for earlier visits that were stored as "Unknown" without blocking traffic.
+    setTimeout(() => {
+      void backfillUnknownVisitLocations();
+    }, 6000);
   });
 }
 
