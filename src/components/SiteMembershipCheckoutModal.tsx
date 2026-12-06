@@ -1439,6 +1439,20 @@ export default function SiteMembershipCheckoutModal({
                     </div>
                   )}
 
+                  <p className="text-[11px] text-text-light/45 leading-relaxed">
+                    결제를 신청하면{' '}
+                    <a
+                      href="/terms.html"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-neon/85 hover:text-neon underline underline-offset-2"
+                    >
+                      이용약관 및 환불 규정
+                    </a>
+                    에 동의한 것으로 보며, 미사용 이용권은 결제일로부터 7일 이내 전액 환불, 사용 개시 후에는 디지털 콘텐츠
+                    특성상 환불이 제한됩니다. 결제·환불 문의: tolgate3803@gmail.com
+                  </p>
+
                   {/* Footer Submit */}
                   <div className="pt-2 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                     <div>

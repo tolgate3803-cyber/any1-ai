@@ -57,7 +57,7 @@ export default function Sidebar({ activeId, onSelect }: SidebarProps) {
       </div>
 
       <div className="mt-auto p-6 border-t border-border-dark flex flex-col gap-2 text-[11px]">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <a
             href="/privacy.html"
             target="_blank"
@@ -66,14 +66,15 @@ export default function Sidebar({ activeId, onSelect }: SidebarProps) {
           >
             개인정보처리방침
           </a>
-          <button
-            type="button"
-            onClick={() => onSelect('admin-dashboard')}
-            className="text-text-light/40 hover:text-neon transition-colors cursor-pointer"
-            title="관리자 콘솔"
+          <span className="text-text-light/20">|</span>
+          <a
+            href="/terms.html"
+            target="_blank"
+            rel="noopener noreferrer"
+            className="text-text-light/55 hover:text-neon underline underline-offset-2 transition-colors"
           >
-            관리자 콘솔
-          </button>
+            이용약관 · 환불안내
+          </a>
         </div>
         <span className="text-text-light/35 text-[10px]">문의: tolgate3803@gmail.com</span>
       </div>

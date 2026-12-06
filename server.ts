@@ -72,6 +72,19 @@ async function startServer() {
   const app = express();
   const PORT = Number(process.env.PORT) || 3000;
 
+  // Health check endpoints (used by Render and uptime monitors)
+  const healthHandler = (_req: express.Request, res: express.Response) => {
+    res.status(200).json({
+      ok: true,
+      service: "any1-ai",
+      status: "healthy",
+      uptimeSeconds: Math.round(process.uptime()),
+      timestamp: new Date().toISOString()
+    });
+  };
+  app.get("/health", healthHandler);
+  app.get("/api/health", healthHandler);
+
   app.use(express.json({ limit: '25mb' }));
   app.use((err: any, req: express.Request, res: express.Response, next: express.NextFunction) => {
     if (err && req.path.startsWith('/api')) {
@@ -4904,7 +4917,8 @@ async function startServer() {
       { loc: `${siteUrl}/?feature=naming`, changefreq: "weekly", priority: "0.8" },
       { loc: `${siteUrl}/?feature=face-analysis`, changefreq: "weekly", priority: "0.8" },
       { loc: `${siteUrl}/?feature=pungsu`, changefreq: "weekly", priority: "0.75" },
-      { loc: `${siteUrl}/privacy`, changefreq: "monthly", priority: "0.4" }
+      { loc: `${siteUrl}/privacy`, changefreq: "monthly", priority: "0.4" },
+      { loc: `${siteUrl}/terms.html`, changefreq: "monthly", priority: "0.4" }
     ];
     const urlNodes = entries
       .map(
@@ -4927,6 +4941,18 @@ async function startServer() {
     }
     res.status(404).send("Privacy policy not found");
   });
+
+  const sendTermsPage = (res: express.Response) => {
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    const termsPath = path.join(process.cwd(), "public", "terms.html");
+    if (fs.existsSync(termsPath)) {
+      return res.sendFile(termsPath);
+    }
+    res.status(404).send("Terms of service not found");
+  };
+  app.get("/terms", (req, res) => sendTermsPage(res));
+  app.get("/terms.html", (req, res) => sendTermsPage(res));
+  app.get("/refund", (req, res) => sendTermsPage(res));
 
   app.get("/developer-header.jpg", (req, res) => {
     const headerPath = path.join(process.cwd(), "public", "developer-header.jpg");

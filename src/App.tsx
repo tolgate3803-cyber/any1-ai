@@ -89,6 +89,9 @@ function getInitialViewId(): string {
       return queryFeature;
     }
     const hashId = window.location.hash.replace(/^#/, '').trim();
+    if (hashId === 'admin') {
+      return 'admin-dashboard';
+    }
     if (hashId && VALID_VIEW_IDS.has(hashId)) {
       return hashId;
     }
@@ -836,25 +839,27 @@ export default function App() {
                   );
                 })}
               </nav>
-              <div className="pt-4 mt-4 border-t border-border-dark flex items-center justify-between gap-3 text-[11px]">
-                <a
-                  href="/privacy.html"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="text-text-light/55 hover:text-neon underline"
-                >
-                  개인정보처리방침
-                </a>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setIsMobileMenuOpen(false);
-                    navigateTo('admin-dashboard');
-                  }}
-                  className="text-text-light/40 hover:text-neon transition-colors cursor-pointer"
-                >
-                  관리자 콘솔
-                </button>
+              <div className="pt-4 mt-4 border-t border-border-dark flex flex-col gap-2 text-[11px]">
+                <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
+                  <a
+                    href="/privacy.html"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-text-light/55 hover:text-neon underline"
+                  >
+                    개인정보처리방침
+                  </a>
+                  <span className="text-text-light/20">|</span>
+                  <a
+                    href="/terms.html"
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="text-text-light/55 hover:text-neon underline"
+                  >
+                    이용약관 · 환불안내
+                  </a>
+                </div>
+                <span className="text-text-light/35 text-[10px]">문의: tolgate3803@gmail.com</span>
               </div>
             </motion.aside>
           </div>
@@ -1573,15 +1578,16 @@ export default function App() {
                       개인정보처리방침
                     </a>
                     <span className="text-text-light/20">|</span>
-                    <span>문의: tolgate3803@gmail.com</span>
-                    <span className="text-text-light/20">|</span>
-                    <button
-                      type="button"
-                      onClick={() => navigateTo('admin-dashboard')}
-                      className="text-text-light/55 hover:text-neon transition-colors cursor-pointer"
+                    <a
+                      href="/terms.html"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-neon/85 hover:text-neon underline underline-offset-4 transition-colors"
                     >
-                      관리자 콘솔
-                    </button>
+                      이용약관 · 환불안내
+                    </a>
+                    <span className="text-text-light/20">|</span>
+                    <span>문의: tolgate3803@gmail.com</span>
                   </div>
                 </footer>
               </motion.div>

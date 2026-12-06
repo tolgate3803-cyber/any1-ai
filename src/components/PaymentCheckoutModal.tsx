@@ -586,6 +586,20 @@ export default function PaymentCheckoutModal({
                     </div>
                   )}
 
+                  <p className="text-[11px] text-text-light/45 leading-relaxed">
+                    신청 시{' '}
+                    <a
+                      href="/terms.html"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-neon/85 hover:text-neon underline underline-offset-2"
+                    >
+                      이용약관 및 환불 규정
+                    </a>
+                    에 동의한 것으로 보며, 미사용 상품은 결제일로부터 7일 이내 전액 환불, 사용 개시 후에는 환불이
+                    제한됩니다. 문의: {config.contactInfo || 'tolgate3803@gmail.com'}
+                  </p>
+
                   <div className="flex flex-wrap gap-2.5 justify-end pt-2">
                     <button
                       type="button"
@@ -830,6 +844,28 @@ export default function PaymentCheckoutModal({
                       <span>{formError}</span>
                     </div>
                   )}
+
+                  <p className="text-[11px] text-text-light/45 leading-relaxed">
+                    신청 시{' '}
+                    <a
+                      href="/terms.html"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-neon/85 hover:text-neon underline underline-offset-2"
+                    >
+                      이용약관 및 환불 규정
+                    </a>
+                    에 동의한 것으로 보며, 미사용 상품은 결제일로부터 7일 이내 전액 환불, 사용 개시 후에는 환불이
+                    제한됩니다.{' '}
+                    <a
+                      href="/privacy.html"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="text-neon/85 hover:text-neon underline underline-offset-2"
+                    >
+                      개인정보처리방침
+                    </a>
+                  </p>
 
                   {/* Footer CTA */}
                   <div className="pt-2 border-t border-white/10 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
