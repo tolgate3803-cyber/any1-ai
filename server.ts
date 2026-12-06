@@ -5541,6 +5541,25 @@ async function startServer() {
     res.status(404).json({ error: "요청하신 API 경로를 찾을 수 없습니다." });
   });
 
+  // Never expose server bundles or source maps from the public web root.
+  // dist/server.cjs and dist/server.cjs.map sit next to the built frontend, so
+  // express.static would otherwise hand the whole server source (with any
+  // embedded keys and logic) to anyone who asks for /server.cjs.
+  app.use((req, res, next) => {
+    let requestPath = req.path || "/";
+    try {
+      requestPath = decodeURIComponent(requestPath);
+    } catch {
+      return res.status(404).type("text/plain; charset=utf-8").send("Not Found");
+    }
+    const normalized = requestPath.replace(/\\/g, "/").replace(/\/{2,}/g, "/").toLowerCase();
+    const isServerBundle = /(^|\/)server(\.cjs|\.js|\.mjs|\.ts|\.jsx|\.tsx)?(\.map)?$/.test(normalized);
+    if (isServerBundle || normalized.endsWith(".map")) {
+      return res.status(404).type("text/plain; charset=utf-8").send("Not Found");
+    }
+    next();
+  });
+
   // Vite middleware for development
   if (process.env.NODE_ENV !== "production") {
     const vite = await createViteServer({
