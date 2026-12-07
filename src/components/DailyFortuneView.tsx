@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { openUpgradeCheckout } from '../utils/membershipClient';
 import { buildFeatureShareUrl, copyTextToClipboard, shareContentToKakaoOrClipboard } from '../utils/shareClient';
+import { drawShareCardQr, SHARE_CARD_SITE_LABEL } from '../utils/shareCardQr';
 
 interface BirthInput {
   year: number;
@@ -337,7 +338,8 @@ export default function DailyFortuneView({
     }
   };
 
-  const fetchCompatibility = useCallback(async () => {
+  const fetchCompatibility = useCallback(async (fromUser = false) => {
+    if (fromUser) setIsSampleProfile(false);
     syncBirthToStorage(birth);
     setLoading(true);
     setError('');
@@ -446,15 +448,15 @@ export default function DailyFortuneView({
       ctx.fillStyle = '#E6C26D';
       ctx.font = 'bold 24px sans-serif';
       ctx.textAlign = 'center';
-      ctx.fillText('ANY1 AI · 천문 만세력 2인 사주 궁합', 450, 118);
+      ctx.fillText('ANY1 AI · 천문 만세력 2인 사주 궁합', 450, 106);
 
       ctx.fillStyle = '#F9A8D4';
       ctx.font = 'bold 34px sans-serif';
-      ctx.fillText('우리 궁합, 몇 점일까?', 450, 174);
+      ctx.fillText('우리 궁합, 몇 점일까?', 450, 160);
 
       // Score circle glow
       ctx.beginPath();
-      ctx.arc(450, 350, 128, 0, Math.PI * 2);
+      ctx.arc(450, 320, 120, 0, Math.PI * 2);
       ctx.fillStyle = 'rgba(244, 114, 182, 0.12)';
       ctx.fill();
       ctx.lineWidth = 3;
@@ -462,48 +464,56 @@ export default function DailyFortuneView({
       ctx.stroke();
 
       ctx.fillStyle = '#E6C26D';
-      ctx.font = '900 108px sans-serif';
-      ctx.fillText(`${data.score}점`, 450, 378);
+      ctx.font = '900 104px sans-serif';
+      ctx.fillText(`${data.score}점`, 450, 346);
 
       ctx.fillStyle = '#FFFFFF';
-      ctx.font = 'bold 34px sans-serif';
-      ctx.fillText(String(data.tierTitle || ''), 450, 535);
+      let tierFontSize = 32;
+      ctx.font = `bold ${tierFontSize}px sans-serif`;
+      const tierText = String(data.tierTitle || '');
+      while (tierFontSize > 18 && ctx.measureText(tierText).width > 740) {
+        tierFontSize -= 2;
+        ctx.font = `bold ${tierFontSize}px sans-serif`;
+      }
+      ctx.fillText(tierText, 450, 494);
 
       // Two pillar boxes
       const drawPillarBox = (x: number, title: string, pillar: string, sub: string) => {
         ctx.fillStyle = 'rgba(11, 20, 38, 0.9)';
-        ctx.fillRect(x, 585, 360, 130);
+        ctx.fillRect(x, 528, 360, 122);
         ctx.strokeStyle = 'rgba(230, 194, 109, 0.35)';
         ctx.lineWidth = 1.5;
-        ctx.strokeRect(x, 585, 360, 130);
+        ctx.strokeRect(x, 528, 360, 122);
 
         ctx.fillStyle = '#E6C26D';
-        ctx.font = 'bold 20px sans-serif';
-        ctx.fillText(title, x + 180, 625);
+        ctx.font = 'bold 19px sans-serif';
+        ctx.fillText(title, x + 180, 565);
 
         ctx.fillStyle = '#FFFFFF';
-        ctx.font = 'bold 30px sans-serif';
-        ctx.fillText(pillar, x + 180, 668);
+        ctx.font = 'bold 29px sans-serif';
+        ctx.fillText(pillar, x + 180, 606);
 
         ctx.fillStyle = 'rgba(226, 232, 240, 0.7)';
-        ctx.font = '17px sans-serif';
-        ctx.fillText(sub, x + 180, 698);
+        ctx.font = '16px sans-serif';
+        ctx.fillText(sub, x + 180, 636);
       };
 
       drawPillarBox(72, '첫 번째 분 일주', data.personA.dayPillar, data.personA.solarDate);
       drawPillarBox(468, '두 번째 분 일주', data.personB.dayPillar, data.personB.solarDate);
 
-      // Chemistry tags
-      const tagsText = Array.isArray(data.chemistryTags)
-        ? data.chemistryTags.slice(0, 3).map((t: string) => `♥ ${t}`).join('   ')
-        : '';
+      // Chemistry tags (첫 번째 태그 한 줄만, 넘치면 말줄임 대신 잘라서 표시)
+      const tagSource = Array.isArray(data.chemistryTags) ? data.chemistryTags : [];
+      let tagsText = tagSource.length ? `♥ ${tagSource[0]}` : '';
+      ctx.font = 'bold 22px sans-serif';
+      while (tagsText && ctx.measureText(tagsText).width > 740) {
+        tagsText = `${tagsText.slice(0, -2)}…`;
+      }
       ctx.fillStyle = '#F9A8D4';
-      ctx.font = 'bold 24px sans-serif';
-      ctx.fillText(tagsText, 450, 778);
+      ctx.fillText(tagsText, 450, 682);
 
       // Wrapped summary
       ctx.fillStyle = 'rgba(241, 245, 249, 0.92)';
-      ctx.font = '24px sans-serif';
+      ctx.font = '23px sans-serif';
       const summary = String(data.summary || '');
       const maxWidth = 740;
       const lines: string[] = [];
@@ -518,15 +528,39 @@ export default function DailyFortuneView({
         }
       }
       if (currentLine) lines.push(currentLine);
-      lines.slice(0, 5).forEach((line, idx) => {
-        ctx.fillText(line, 450, 840 + idx * 38);
+      lines.slice(0, 4).forEach((line, idx) => {
+        ctx.fillText(line, 450, 730 + idx * 34);
       });
 
-      // Footer
-      ctx.fillStyle = 'rgba(230, 194, 109, 0.8)';
-      ctx.font = 'bold 20px sans-serif';
-      ctx.fillText('카카오톡 공유 결과 카드 · ANY1 AI', 450, 1058);
+      // Divider above the traffic bar
+      ctx.strokeStyle = 'rgba(230, 194, 109, 0.25)';
+      ctx.lineWidth = 1.5;
+      ctx.beginPath();
+      ctx.moveTo(84, 878);
+      ctx.lineTo(816, 878);
+      ctx.stroke();
 
+      // Address + QR bar: image forward에 대비한 유입 장치
+      drawShareCardQr(ctx, 84, 902, 152);
+
+      ctx.textAlign = 'left';
+      ctx.fillStyle = 'rgba(226, 232, 240, 0.72)';
+      ctx.font = 'bold 19px sans-serif';
+      ctx.fillText('휴대폰 카메라로 QR을 비추면 바로 열려요', 262, 932);
+
+      ctx.fillStyle = '#E6C26D';
+      ctx.font = '900 46px sans-serif';
+      ctx.fillText(SHARE_CARD_SITE_LABEL, 262, 984);
+
+      ctx.fillStyle = '#FFFFFF';
+      ctx.font = 'bold 21px sans-serif';
+      ctx.fillText('로그인 없이 무료로 우리 궁합 다시 보기', 262, 1018);
+
+      ctx.fillStyle = 'rgba(230, 194, 109, 0.65)';
+      ctx.font = 'bold 17px sans-serif';
+      ctx.fillText('카카오톡 공유 결과 카드 · ANY1 AI', 262, 1058);
+
+      ctx.textAlign = 'center';
       return await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
     } catch {
       return null;
@@ -928,6 +962,16 @@ export default function DailyFortuneView({
         </div>
       ) : (
         <div className="space-y-6">
+          {isSampleProfile && (
+            <div className="rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-[11px] sm:text-xs font-bold text-amber-200 leading-relaxed">
+              지금 보이는 궁합은 <span className="text-white">예시 생년월일</span>(
+              {birth.year}년 {birth.month}월 {birth.day}일 · {partner.year}년 {partner.month}월{' '}
+              {partner.day}일)로 계산한 결과예요. 아래에 두 사람 생년월일을 넣고{' '}
+              <span className="text-white">두 사람 사주 궁합 분석하기</span>를 누르면 우리 궁합으로
+              바로 바뀝니다.{' '}
+              <span className="text-amber-100/80">지인이 보낸 링크로 들어오셨다면 특히 확인해 주세요.</span>
+            </div>
+          )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <BirthSelectCard
               label="첫 번째 사람 (나)"
@@ -947,7 +991,7 @@ export default function DailyFortuneView({
           <div className="flex justify-end">
             <button
               type="button"
-              onClick={fetchCompatibility}
+              onClick={() => fetchCompatibility(true)}
               disabled={loading}
               className="px-6 py-3 bg-neon hover:bg-[#f2d488] text-bg-dark font-extrabold text-xs rounded-xl transition-all flex items-center gap-2 cursor-pointer disabled:opacity-50"
             >

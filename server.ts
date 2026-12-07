@@ -20,6 +20,14 @@ import {
   NAPEUM_OHANG
 } from "./manseryeokEngine";
 import { EdgeTTS } from "node-edge-tts";
+import {
+  LANDING_PAGES,
+  getLandingPage,
+  renderLandingPageHtml,
+  renderNotFoundHtml,
+  renderSitemap,
+  FEATURE_CANONICAL_PATHS
+} from "./landingPages";
 
 dotenv.config();
 
@@ -5250,7 +5258,7 @@ async function startServer() {
     if (siteUrl !== "https://ojust.kr") {
       updated = updated.replace(/https:\/\/ojust\.kr/g, siteUrl);
     }
-    return applyFeatureShareMetadata(updated, req);
+    return applyFeatureShareMetadata(updated, req, siteUrl);
   };
 
   // 공유 링크(?feature=...)로 들어온 페이지는 카톡·SNS 미리보기 제목/설명도 그 기능에 맞게 바꿉니다.
@@ -5294,7 +5302,11 @@ async function startServer() {
     },
   };
 
-  const applyFeatureShareMetadata = (html: string, req: express.Request): string => {
+  const applyFeatureShareMetadata = (
+    html: string,
+    req: express.Request,
+    siteUrl: string
+  ): string => {
     const rawFeature = String((req.query?.feature as string) || "").trim().toLowerCase();
     const rawTab = String((req.query?.tab as string) || "").trim().toLowerCase();
     if (!rawFeature) return html;
@@ -5327,6 +5339,20 @@ async function startServer() {
     result = replaceContent(result, "og:description", description);
     result = replaceContent(result, "twitter:title", title);
     result = replaceContent(result, "twitter:description", description);
+
+    // 브라우저 탭 제목도 기능에 맞게 바꿉니다(기존에는 홈 제목이 그대로 남았습니다).
+    result = result.replace(/<title>[\s\S]*?<\/title>/i, `<title>${title}</title>`);
+
+    // 검색엔진에는 '홈의 중복'이 아니라 기능별 대표 페이지를 정규 주소로 알립니다.
+    const canonicalPath = FEATURE_CANONICAL_PATHS[key];
+    if (canonicalPath) {
+      const canonicalUrl = escapeHtmlAttr(`${siteUrl}${canonicalPath}`);
+      result = result.replace(
+        /<link\s+rel="canonical"\s+href="[^"]*"\s*\/?>/i,
+        `<link rel="canonical" href="${canonicalUrl}" />`
+      );
+      result = replaceContent(result, "og:url", canonicalUrl);
+    }
     return result;
   };
 
@@ -5341,30 +5367,10 @@ async function startServer() {
 
   app.get("/sitemap.xml", (req, res) => {
     const siteUrl = resolvePublicSiteUrl(req);
-    const today = new Date().toISOString().slice(0, 10);
-    const entries = [
-      { loc: `${siteUrl}/`, changefreq: "daily", priority: "1.0" },
-      { loc: `${siteUrl}/?feature=daily-fortune`, changefreq: "daily", priority: "0.9" },
-      { loc: `${siteUrl}/?feature=saju`, changefreq: "weekly", priority: "0.9" },
-      { loc: `${siteUrl}/?feature=saju-auto-report`, changefreq: "weekly", priority: "0.9" },
-      { loc: `${siteUrl}/?feature=tarot`, changefreq: "weekly", priority: "0.85" },
-      { loc: `${siteUrl}/?feature=naming`, changefreq: "weekly", priority: "0.8" },
-      { loc: `${siteUrl}/?feature=face`, changefreq: "weekly", priority: "0.8" },
-      { loc: `${siteUrl}/?feature=pungsu`, changefreq: "weekly", priority: "0.75" },
-      { loc: `${siteUrl}/privacy`, changefreq: "monthly", priority: "0.4" },
-      { loc: `${siteUrl}/terms.html`, changefreq: "monthly", priority: "0.4" }
-    ];
-    const urlNodes = entries
-      .map(
-        (u) =>
-          `  <url>\n    <loc>${u.loc}</loc>\n    <lastmod>${today}</lastmod>\n    <changefreq>${u.changefreq}</changefreq>\n    <priority>${u.priority}</priority>\n  </url>`
-      )
-      .join("\n");
     res.setHeader("Content-Type", "application/xml; charset=utf-8");
     res.setHeader("Cache-Control", "public, max-age=3600");
-    res.send(
-      `<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">\n${urlNodes}\n</urlset>\n`
-    );
+    // 쿼리 주소(?feature=…) 대신 자기 canonical을 가진 경로만 싣습니다.
+    res.send(renderSitemap(siteUrl));
   });
 
   app.get("/privacy.html", (req, res) => {
@@ -5387,6 +5393,26 @@ async function startServer() {
   app.get("/terms", (req, res) => sendTermsPage(res));
   app.get("/terms.html", (req, res) => sendTermsPage(res));
   app.get("/refund", (req, res) => sendTermsPage(res));
+
+  // 검색 유입용 정적 랜딩 페이지(/saju, /today, /compat, /tarot, /2027).
+  // SPA 껍데기(본문 0자) 대신 제목·본문·자기 canonical·FAQ 구조화 데이터가 있는 HTML을 보냅니다.
+  const sendLandingPage = (req: express.Request, res: express.Response) => {
+    const page = getLandingPage(req.path);
+    const siteUrl = resolvePublicSiteUrl(req);
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=600");
+    if (!page) {
+      res.status(404);
+      res.setHeader("X-Robots-Tag", "noindex");
+      return res.send(renderNotFoundHtml(siteUrl, req.path));
+    }
+    res.setHeader("X-Robots-Tag", "index, follow");
+    return res.send(renderLandingPageHtml(page, siteUrl));
+  };
+  app.get(
+    LANDING_PAGES.map((page) => page.path),
+    sendLandingPage
+  );
 
   app.get("/developer-header.jpg", (req, res) => {
     const headerPath = path.join(process.cwd(), "public", "developer-header.jpg");
@@ -5570,7 +5596,8 @@ async function startServer() {
   } else {
     const distPath = path.join(process.cwd(), "dist");
     app.use(express.static(distPath, { index: false }));
-    app.get("*", (req, res) => {
+
+    const sendAppShell = (req: express.Request, res: express.Response) => {
       const indexPath = path.join(distPath, "index.html");
       try {
         const rawHtml = fs.readFileSync(indexPath, "utf-8");
@@ -5578,6 +5605,22 @@ async function startServer() {
       } catch {
         res.sendFile(indexPath);
       }
+    };
+
+    // 앱 화면(SPA)은 첫 화면에서만 엽니다.
+    app.get("/", sendAppShell);
+
+    // 그 밖의 없는 주소는 200 껍데기 대신 404로 응답합니다(soft 404 정리).
+    app.use((req, res) => {
+      if (req.method !== "GET" && req.method !== "HEAD") {
+        return res.status(404).type("text/plain; charset=utf-8").send("Not Found");
+      }
+      const siteUrl = resolvePublicSiteUrl(req);
+      res.status(404);
+      res.setHeader("Content-Type", "text/html; charset=utf-8");
+      res.setHeader("X-Robots-Tag", "noindex");
+      res.setHeader("Cache-Control", "public, max-age=600");
+      res.send(renderNotFoundHtml(siteUrl, req.path));
     });
   }
 

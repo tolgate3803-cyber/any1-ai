@@ -199,6 +199,10 @@ export default function App() {
   const [isHeroVideoModalOpen, setIsHeroVideoModalOpen] = useState(false);
   const [heroVideoMuted, setHeroVideoMuted] = useState(true);
   const [heroVideoError, setHeroVideoError] = useState(false);
+  // 첫 화면 대표 영상(약 4.5MB)은 글자·버튼이 먼저 뜬 뒤에 재생해 첫 로딩을 가볍게 합니다.
+  const [isHeroMediaAllowed, setIsHeroMediaAllowed] = useState(false);
+  const [isTarotPreviewActive, setIsTarotPreviewActive] = useState(false);
+  const heroVideoRef = useRef<HTMLVideoElement | null>(null);
   const [activePromoScene, setActivePromoScene] = useState<0 | 1 | 2>(0);
   const [dailyFortuneTab, setDailyFortuneTab] = useState<'daily' | 'compat'>(() => getInitialDailyTab());
   const [shareEntryRef] = useState<string>(() => getShareEntryRef());
@@ -230,6 +234,33 @@ export default function App() {
     setUpgradeFeatureTitle(undefined);
     setIsHeroVideoModalOpen(false);
   }, []);
+
+  // 대표 영상 자동 재생 지연: 네트워크 절약 모드·모션 최소화 설정이면 재생하지 않고 포스터만 보여줍니다.
+  useEffect(() => {
+    try {
+      const nav: any = navigator;
+      if (nav?.connection?.saveData) return;
+      if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+        return;
+      }
+    } catch {
+      // 설정을 읽지 못하면 기본 동작(지연 재생)으로 진행
+    }
+    const timer = window.setTimeout(() => setIsHeroMediaAllowed(true), 1200);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!isHeroMediaAllowed) return;
+    const el = heroVideoRef.current;
+    if (!el) return;
+    const played = el.play?.();
+    if (played && typeof played.catch === 'function') {
+      played.catch(() => {
+        // 자동 재생이 막히면 포스터가 그대로 남습니다.
+      });
+    }
+  }, [isHeroMediaAllowed, heroVideo.mediaUrl]);
 
   const scrollMainToTop = useCallback(() => {
     try {
@@ -1382,15 +1413,22 @@ export default function App() {
                                 />
                               );
                             }
+                            // 첫 프레임을 포스터로 먼저 보여 주고, 영상 데이터는 뒤에 받습니다.
                             return (
                               <video
                                 key={heroVideo.mediaUrl}
+                                ref={heroVideoRef}
                                 src={heroVideo.mediaUrl}
-                                autoPlay
+                                poster={
+                                  heroVideo.mediaUrl === '/promo-any1-16x9.mp4'
+                                    ? '/promo-any1-16x9-poster.jpg'
+                                    : undefined
+                                }
+                                autoPlay={isHeroMediaAllowed}
                                 loop
                                 muted={heroVideoMuted}
                                 playsInline
-                                preload="auto"
+                                preload="none"
                                 onLoadedData={() => setHeroVideoError(false)}
                                 onError={() => setHeroVideoError(true)}
                                 onTimeUpdate={(e) => {
@@ -1559,17 +1597,20 @@ export default function App() {
                       <button
                         type="button"
                         onClick={() => navigateTo('tarot')}
+                        onMouseEnter={() => setIsTarotPreviewActive(true)}
+                        onFocus={() => setIsTarotPreviewActive(true)}
                         className="w-full bg-[#0B1426] hover:bg-[#101C35] border border-border-dark hover:border-neon/65 rounded-2xl p-3.5 sm:p-4 flex items-center gap-4 text-left transition-all group cursor-pointer"
                       >
                         <div className="w-32 sm:w-40 aspect-video rounded-xl overflow-hidden border border-neon/25 bg-[#070D19] shrink-0">
+                          {/* 약 5.7MB 영상: 첫 화면에서는 포스터만 보여 주고, 마우스를 올리거나 포커스할 때만 받아 옵니다. */}
                           <video
-                            src="/tarot-showcase.mp4"
+                            src={isTarotPreviewActive ? '/tarot-showcase.mp4' : undefined}
                             poster={tarotEditorialImg}
-                            autoPlay
+                            autoPlay={isTarotPreviewActive}
                             loop
                             muted
                             playsInline
-                            preload="metadata"
+                            preload="none"
                             className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
                           />
                         </div>
