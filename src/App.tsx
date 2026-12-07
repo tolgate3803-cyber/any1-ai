@@ -81,6 +81,33 @@ const VALID_VIEW_IDS = new Set([
   ...FEATURES.map((f) => f.id)
 ]);
 
+/**
+ * 검색·공유로 들어오는 경로형 주소(/saju, /today …)를 앱 화면으로 잇습니다.
+ * 서버는 이 경로에 정적 랜딩 페이지를 보내지만, 이미 설치된 앱(PWA)이나
+ * 이전 방문의 서비스워커 캐시가 앱 껍데기를 먼저 보여 주는 경우에도
+ * 해당 기능 화면이 바로 열리게 합니다.
+ */
+const LANDING_PATH_TARGETS: Record<
+  string,
+  { viewId: string; tab?: 'compat'; query: string }
+> = {
+  '/saju': { viewId: 'saju', query: '/?feature=saju' },
+  '/today': { viewId: 'daily-fortune', query: '/?feature=daily-fortune' },
+  '/compat': {
+    viewId: 'daily-fortune',
+    tab: 'compat',
+    query: '/?feature=daily-fortune&tab=compat'
+  },
+  '/tarot': { viewId: 'tarot', query: '/?feature=tarot' },
+  '/2027': { viewId: 'saju', query: '/?feature=saju' }
+};
+
+function getLandingPathTarget(): { viewId: string; tab?: 'compat'; query: string } | null {
+  if (typeof window === 'undefined') return null;
+  const normalized = (window.location.pathname || '/').replace(/\/+$/, '').toLowerCase();
+  return LANDING_PATH_TARGETS[normalized] || null;
+}
+
 function getInitialViewId(): string {
   if (typeof window === 'undefined') return 'dashboard';
   try {
@@ -91,6 +118,10 @@ function getInitialViewId(): string {
     const queryFeature = (params.get('feature') || params.get('view') || '').trim();
     if (queryFeature && VALID_VIEW_IDS.has(queryFeature)) {
       return queryFeature;
+    }
+    const landingTarget = getLandingPathTarget();
+    if (landingTarget && VALID_VIEW_IDS.has(landingTarget.viewId)) {
+      return landingTarget.viewId;
     }
     const hashId = window.location.hash.replace(/^#/, '').trim();
     if (hashId === 'admin') {
@@ -115,6 +146,9 @@ function getInitialDailyTab(): 'daily' | 'compat' {
     const params = new URLSearchParams(window.location.search);
     const tab = (params.get('tab') || '').trim().toLowerCase();
     if (tab === 'compat' || tab === 'compatibility' || tab === '궁합') {
+      return 'compat';
+    }
+    if (getLandingPathTarget()?.tab === 'compat') {
       return 'compat';
     }
     const hashId = window.location.hash.replace(/^#/, '').trim();
@@ -233,6 +267,22 @@ export default function App() {
     setUpgradeReason(null);
     setUpgradeFeatureTitle(undefined);
     setIsHeroVideoModalOpen(false);
+  }, []);
+
+  // 경로형 주소(/saju 등)로 앱이 열린 경우, 새로고침·재방문에도 같은 화면이 유지되도록
+  // 주소를 앱이 이해하는 ?feature= 형식으로 바꿔 둡니다.
+  useEffect(() => {
+    const target = getLandingPathTarget();
+    if (!target) return;
+    try {
+      window.history.replaceState(
+        window.history.state,
+        '',
+        `${target.query}${window.location.hash || ''}`
+      );
+    } catch {
+      // 주소를 바꾸지 못해도 화면은 그대로 동작합니다.
+    }
   }, []);
 
   // 대표 영상 자동 재생 지연: 네트워크 절약 모드·모션 최소화 설정이면 재생하지 않고 포스터만 보여줍니다.

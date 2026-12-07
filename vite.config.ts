@@ -26,6 +26,9 @@ export default defineConfig(() => {
         workbox: {
           globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
           globIgnores: ['**/*.mp4', '**/assets/aistudio/**'],
+          // 검색·공유로 들어오는 /saju, /today 같은 주소는 서비스워커가 가로채 앱 껍데기를
+          // 돌려주지 않고, 서버가 보내는 실제 페이지를 그대로 받도록 합니다.
+          navigateFallbackDenylist: [/^\/.+/],
           runtimeCaching: [
             {
               urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
