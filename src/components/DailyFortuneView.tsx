@@ -311,6 +311,15 @@ export default function DailyFortuneView({
   const [copiedLink, setCopiedLink] = useState('');
   const [sharingCard, setSharingCard] = useState(false);
 
+  // 상대방 생년월일이 아직 예시값 그대로인지 확인합니다(지인이 공유 링크로 들어온 경우 혼동 방지).
+  const isExamplePartner =
+    partner.year === DEFAULT_PARTNER.year &&
+    partner.month === DEFAULT_PARTNER.month &&
+    partner.day === DEFAULT_PARTNER.day &&
+    partner.hour === DEFAULT_PARTNER.hour &&
+    partner.minute === DEFAULT_PARTNER.minute &&
+    partner.unknownHour === DEFAULT_PARTNER.unknownHour;
+
   const fetchDailyFortune = async (target: BirthInput, saveProfile = true) => {
     setLoading(true);
     setError('');
@@ -962,14 +971,14 @@ export default function DailyFortuneView({
         </div>
       ) : (
         <div className="space-y-6">
-          {isSampleProfile && (
+          {(isSampleProfile || isExamplePartner) && (
             <div className="rounded-xl border border-amber-400/40 bg-amber-400/10 px-4 py-3 text-[11px] sm:text-xs font-bold text-amber-200 leading-relaxed">
-              지금 보이는 궁합은 <span className="text-white">예시 생년월일</span>(
-              {birth.year}년 {birth.month}월 {birth.day}일 · {partner.year}년 {partner.month}월{' '}
-              {partner.day}일)로 계산한 결과예요. 아래에 두 사람 생년월일을 넣고{' '}
-              <span className="text-white">두 사람 사주 궁합 분석하기</span>를 누르면 우리 궁합으로
-              바로 바뀝니다.{' '}
-              <span className="text-amber-100/80">지인이 보낸 링크로 들어오셨다면 특히 확인해 주세요.</span>
+              {isExamplePartner
+                ? '두 번째 사람(상대방) 생년월일이 예시(1992년 8월 20일)로 채워져 있어요. 아래에 상대방 생년월일을 넣고 다시 분석하면 우리 궁합으로 바뀝니다.'
+                : '지금 보이는 궁합은 예시 생년월일로 계산한 결과예요. 아래에 두 사람 생년월일을 넣고 분석하면 우리 궁합으로 바뀝니다.'}{' '}
+              <span className="text-amber-100/80">
+                지인이 보낸 링크로 들어오셨다면 특히 확인해 주세요.
+              </span>
             </div>
           )}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
