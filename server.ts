@@ -20,6 +20,7 @@ import {
   NAPEUM_OHANG
 } from "./manseryeokEngine";
 import { EdgeTTS } from "node-edge-tts";
+import { startStatsSync, type StatsSyncStatus } from "./stats-sync";
 import {
   LANDING_PAGES,
   getLandingPage,
@@ -1295,6 +1296,8 @@ async function startServer() {
   };
 
   let visitorStatsCache: VisitorStatsStore | null = null;
+  // 외부 저장소(Firestore) 동기화기 — 아래에서 만듭니다.
+  let visitorStatsSyncRef: { markDirty: () => void; status: () => StatsSyncStatus } | null = null;
 
   const saveVisitorStats = (store: VisitorStatsStore) => {
     try {
@@ -1302,6 +1305,12 @@ async function startServer() {
       fs.writeFileSync(VISITOR_STATS_FILE_PATH, JSON.stringify(store), "utf-8");
     } catch (e) {
       console.error("Error saving visitor stats:", e);
+    }
+    // 파일과 함께 외부 저장소에도 곷 저장합니다(45초 주기·종료 시 실제 전송).
+    try {
+      visitorStatsSyncRef?.markDirty();
+    } catch {
+      /* 통계 저장 실패가 방문자 요청을 막지 않게 한다 */
     }
   };
 
@@ -1456,9 +1465,110 @@ async function startServer() {
       year: computePeriodVisitorStats(store, 365),
       allTimeVisits: Number(store.allTimeVisits) || 0,
       allTimeHits: Number(store.allTimeHits) || 0,
-      recentDays
+      recentDays,
+      storage: visitorStatsSyncRef ? visitorStatsSyncRef.status() : null
     };
   };
+
+  // =========================================================================
+  // 외부 저장소(영구 누적 저장) — Render 재배포·재시작에도 숫자가 유지됩니다.
+  // =========================================================================
+  /** 외부에 보낼 때는 크기를 줄인 사본을 씁니다(문서 1MB 제한 대비). */
+  const buildVisitorStatsSnapshot = (store: VisitorStatsStore): VisitorStatsStore => {
+    const cutoffKey = toKstDateKey(Date.now() - 400 * 86400000);
+    const daily: Record<string, DailyVisitorStats> = {};
+    for (const [key, bucket] of Object.entries(store.daily || {})) {
+      if (key < cutoffKey) continue;
+      daily[key] = {
+        visitorHashes: Array.isArray(bucket?.visitorHashes) ? bucket.visitorHashes.slice(-5000) : [],
+        entryVisits: Number(bucket?.entryVisits) || 0,
+        pageHits: Number(bucket?.pageHits) || 0
+      };
+    }
+    let snapshot: VisitorStatsStore = {
+      allTimeVisits: Number(store.allTimeVisits) || 0,
+      allTimeHits: Number(store.allTimeHits) || 0,
+      backfilledFromVisitsLog: Boolean(store.backfilledFromVisitsLog),
+      daily
+    };
+    // 너무 커지면 오래된 날짜부터 방문자 해시를 줄입니다(횟수는 유지).
+    while (JSON.stringify(snapshot).length > 800_000) {
+      const keys = Object.keys(snapshot.daily).sort();
+      let trimmed = false;
+      for (const key of keys) {
+        const bucket = snapshot.daily[key];
+        if (bucket.visitorHashes.length > 0) {
+          bucket.visitorHashes = [];
+          trimmed = true;
+          break;
+        }
+      }
+      if (!trimmed) {
+        if (keys.length <= 1) break;
+        delete snapshot.daily[keys[0]];
+      }
+    }
+    return snapshot;
+  };
+
+  /** 외부 저장소 스냅샷을 메모리 통계와 합칩니다(중복 없이 이어지게). */
+  const mergeVisitorStatsStores = (
+    local: VisitorStatsStore,
+    raw: unknown
+  ): VisitorStatsStore | null => {
+    if (!raw || typeof raw !== "object") return null;
+    const remote = raw as any;
+    const remoteDaily = remote.daily;
+    if (!remoteDaily || typeof remoteDaily !== "object") return null;
+    const cutoffKey = toKstDateKey(Date.now() - 400 * 86400000);
+    const daily: Record<string, DailyVisitorStats> = {};
+    const addDay = (key: string, bucket: any) => {
+      if (!key || key < cutoffKey || !bucket || typeof bucket !== "object") return;
+      const hashes = Array.isArray(bucket.visitorHashes)
+        ? bucket.visitorHashes.filter((v: unknown): v is string => typeof v === "string")
+        : [];
+      const prev = daily[key];
+      if (!prev) {
+        daily[key] = {
+          visitorHashes: hashes.slice(-50000),
+          entryVisits: Number(bucket.entryVisits) || 0,
+          pageHits: Number(bucket.pageHits) || 0
+        };
+        return;
+      }
+      const merged = new Set<string>(prev.visitorHashes);
+      for (const hash of hashes) merged.add(hash);
+      prev.visitorHashes = Array.from(merged).slice(-50000);
+      prev.entryVisits = Math.max(prev.entryVisits, Number(bucket.entryVisits) || 0);
+      prev.pageHits = Math.max(prev.pageHits, Number(bucket.pageHits) || 0);
+    };
+    for (const [key, bucket] of Object.entries(local.daily || {})) addDay(key, bucket);
+    for (const [key, bucket] of Object.entries(remoteDaily)) addDay(key, bucket);
+
+    return {
+      allTimeVisits: Math.max(Number(local.allTimeVisits) || 0, Number(remote.allTimeVisits) || 0),
+      allTimeHits: Math.max(Number(local.allTimeHits) || 0, Number(remote.allTimeHits) || 0),
+      backfilledFromVisitsLog: Boolean(local.backfilledFromVisitsLog || remote.backfilledFromVisitsLog),
+      daily
+    };
+  };
+
+  const visitorStatsSync = startStatsSync({
+    site: "ojust",
+    label: "[visitor-stats]",
+    getPayload: () => buildVisitorStatsSnapshot(loadVisitorStats()),
+    onRemote: (payload) => {
+      const merged = mergeVisitorStatsStores(loadVisitorStats(), payload);
+      if (!merged) return;
+      visitorStatsCache = merged;
+      try {
+        fs.writeFileSync(VISITOR_STATS_FILE_PATH, JSON.stringify(merged), "utf-8");
+      } catch (e) {
+        console.error("Error saving merged visitor stats:", e);
+      }
+    }
+  });
+  visitorStatsSyncRef = visitorStatsSync;
 
   // =========================================================================
   // PAYMENT & ORDER PERSISTENCE HELPERS
@@ -5623,6 +5733,12 @@ async function startServer() {
       res.send(renderNotFoundHtml(siteUrl, req.path));
     });
   }
+
+  // 외부 저장소의 누적 통계를 먼저 불러옵니다(최대 6초만 기다림 — 느려도 사이트는 바로 뜽니다).
+  await Promise.race([
+    visitorStatsSync.hydrate(),
+    new Promise((resolve) => setTimeout(resolve, 6000))
+  ]);
 
   app.listen(PORT, "0.0.0.0", () => {
     console.log(`Server running on http://localhost:${PORT}`);
