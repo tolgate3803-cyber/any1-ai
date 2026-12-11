@@ -58,6 +58,7 @@ import {
   Mic2,
   Gift,
   Landmark,
+  BookOpen,
   Copy,
   Check
 } from 'lucide-react';
@@ -1822,6 +1823,23 @@ export default function App() {
                         이용권 신청 · 입금 확인 <ArrowRight size={12} />
                       </button>
                     </div>
+                  </div>
+                </div>
+
+                {/* 사주 공부 추천 링크 (쿠팡 파트너스) */}
+                <div className="border-t border-border-dark bg-[#060B16] px-6 sm:px-10 py-4">
+                  <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center gap-2 lg:gap-5 text-[11px] sm:text-xs">
+                    <span className="flex items-center gap-1.5 font-bold text-text-light/70 whitespace-nowrap">
+                      <BookOpen size={13} className="text-neon" /> 사주 공부에 도움되는 책
+                    </span>
+                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                      <a href="https://link.coupang.com/a/jnLxkAmYCW" target="_blank" rel="noopener noreferrer nofollow sponsored" className="text-neon/85 hover:text-neon underline underline-offset-4 transition-colors">보기 쉬운 사주 만세력</a>
+                      <span className="text-text-light/20">·</span>
+                      <a href="https://link.coupang.com/a/jnLzojv3Qr" target="_blank" rel="noopener noreferrer nofollow sponsored" className="text-neon/85 hover:text-neon underline underline-offset-4 transition-colors">혼자 시작하는 사주명리 공부</a>
+                      <span className="text-text-light/20">·</span>
+                      <a href="https://link.coupang.com/a/jnLBuXdCSW" target="_blank" rel="noopener noreferrer nofollow sponsored" className="text-neon/85 hover:text-neon underline underline-offset-4 transition-colors">2027 위클리 다이어리</a>
+                    </div>
+                    <span className="text-text-light/40 lg:ml-auto">이 링크는 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</span>
                   </div>
                 </div>
 
