@@ -5664,7 +5664,7 @@ export default function App() {
                       <h4 className="text-sm sm:text-base font-black text-white">
                         내 사주 결과, 친구에게도 보여주세요
                       </h4>
-                      <p className="text-[11px] sm:text-xs text-text-light/75 leading-relaxed">
+                      <p className="text-[11px] sm:text-xs text-text-light/85 leading-relaxed">
                         아래 버튼을 누르면 결과 요약과 ojust.kr 링크가 카톡·문자로 바로 전해져요. 공유 창이 없는 기기에서는 문구가 자동으로 복사됩니다.
                       </p>
                     </div>
@@ -5695,7 +5695,7 @@ export default function App() {
                     </p>
                   )}
 
-                  <p className="mt-3 text-[11px] text-text-light/50 leading-relaxed">
+                  <p className="mt-3 text-[11px] text-text-light/65 leading-relaxed">
                     링크로 들어온 친구는 회원가입·결제 없이 자기 생년월일만 넣고 무료로 사주를 볼 수 있어요.
                   </p>
                 </div>
