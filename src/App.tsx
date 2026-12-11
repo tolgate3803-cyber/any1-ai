@@ -63,6 +63,16 @@ import {
   Check
 } from 'lucide-react';
 
+/**
+ * 첫 화면 시즌 후킹 배너(2027 정미년 신년운세)에 표시할 D-day.
+ * 달력상 새해(2027-01-01)까지 남은 날을 보여 주고, 새해가 지나면 다른 문구를 씁니다.
+ */
+function getNewYearDdayLabel(): string {
+  const target = new Date('2027-01-01T00:00:00+09:00').getTime();
+  const days = Math.ceil((target - Date.now()) / (1000 * 60 * 60 * 24));
+  return days > 0 ? `D-${days}` : '신년운세 업데이트';
+}
+
 const CATEGORY_TABS = [
   { id: 'all', label: '전체' },
   { id: 'fortune', label: '사주·운세·궁합' },
@@ -1263,6 +1273,37 @@ export default function App() {
               >
                 {/* Hero Section: Deep Navy & Champagne Gold Editorial Split */}
                 <section className="navy-gold-hero px-6 sm:px-10 py-8 sm:py-12 border-b border-border-dark">
+                  {/* 2027 정미년 신년운세 시즌 후킹 배너 (첫 화면 최상단) */}
+                  <div className="max-w-7xl mx-auto mb-6 sm:mb-8">
+                    <button
+                      type="button"
+                      onClick={() => navigateTo('saju')}
+                      className="group relative w-full overflow-hidden rounded-2xl border border-neon/55 bg-gradient-to-r from-[#2A2109] via-[#162034] to-[#0B1426] px-4 sm:px-6 py-3.5 sm:py-4 text-left transition-all hover:border-neon hover:shadow-[0_10px_30px_rgba(230,194,109,0.18)] cursor-pointer"
+                    >
+                      <span className="pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full bg-neon/20 blur-2xl" />
+                      <span className="relative flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4">
+                        <span className="flex items-center gap-2 flex-wrap">
+                          <span className="inline-flex items-center gap-1 rounded-full bg-neon text-bg-dark px-2.5 py-1 text-[10px] sm:text-[11px] font-black tracking-tight shrink-0">
+                            <Sparkles size={11} /> 2027 정미년
+                          </span>
+                          <span className="text-[13px] sm:text-base font-black text-white leading-snug">
+                            2027년 신년운세, 지금 미리 보기
+                          </span>
+                          <span className="inline-flex items-center rounded-md border border-neon/40 bg-neon/10 px-1.5 py-0.5 text-[10px] sm:text-[11px] font-black text-neon tabular-nums">
+                            {getNewYearDdayLabel()}
+                          </span>
+                        </span>
+                        <span className="text-[11px] sm:text-xs text-text-light/75 leading-relaxed sm:flex-1">
+                          내 사주에 새해 세운이 어떻게 들어오는지, 생년월일만 넣으면 무료로 바로 확인할 수 있어요.
+                        </span>
+                        <span className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-neon group-hover:bg-[#f2d488] text-bg-dark px-4 min-h-[42px] text-xs sm:text-[13px] font-extrabold shrink-0 transition-colors">
+                          무료 사주 바로 보기
+                          <ArrowRight size={14} />
+                        </span>
+                      </span>
+                    </button>
+                  </div>
+
                   <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
                     {/* Left Column: Headline, Value Copy & Action Controls */}
                     <div className="lg:col-span-7 flex flex-col justify-between gap-6">

@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Send, Loader2, Trash2, Lightbulb, Camera, Upload, X, Map as MapIcon, File as FileIcon, Image as ImageIcon, Play, Square, Volume2, Settings, Info, Sparkles, Mic2, Download, Save, Search, FileUp, Plus, Check, Copy, Video, AlertCircle, Key, Shield, CheckCircle, HelpCircle, Cpu, RefreshCw, Crown, Code2, Globe, Share2 } from 'lucide-react';
+import { Send, Loader2, Trash2, Lightbulb, Camera, Upload, X, Map as MapIcon, File as FileIcon, Image as ImageIcon, Play, Square, Volume2, Settings, Info, Sparkles, Mic2, Download, Save, Search, FileUp, Plus, Check, Copy, Video, AlertCircle, Key, Shield, CheckCircle, HelpCircle, Cpu, RefreshCw, Crown, Code2, Globe, Share2, MessageCircle } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import {
   fetchMembershipStatus,
@@ -9,7 +9,7 @@ import {
   openUpgradeCheckout,
   TrialStatus
 } from '../utils/membershipClient';
-import { buildFeatureShareUrl, shareContentToKakaoOrClipboard } from '../utils/shareClient';
+import { buildFeatureShareUrl, copyTextToClipboard, shareContentToKakaoOrClipboard } from '../utils/shareClient';
 import SajuChart from './SajuChart';
 import MapViewer from './MapViewer';
 import FaceAnalysisView from './FaceAnalysisView';
@@ -136,6 +136,8 @@ export default function FeatureDetail({ featureId, title, description, suggestio
   const [copied, setCopied] = useState(false);
   const [textCopied, setTextCopied] = useState(false);
   const [textShared, setTextShared] = useState(false);
+  const [resultLinkCopied, setResultLinkCopied] = useState(false);
+  const [resultShareNotice, setResultShareNotice] = useState<string | null>(null);
   const [youtubeUrl, setYoutubeUrl] = useState('');
   const [webReferenceUrl, setWebReferenceUrl] = useState('');
   const [webTargetStack, setWebTargetStack] = useState('즉시 실행 웹앱 (HTML 올인원 + 인터랙티브 UI)');
@@ -2387,6 +2389,71 @@ export default function FeatureDetail({ featureId, title, description, suggestio
   const handleSuggestionClick = (suggestion: string) => {
     setPrompt(suggestion);
     handleSubmit(undefined, suggestion);
+  };
+
+  /**
+   * 결과 화면 공유 문구: 결과 요약(사주 네 기둥·한 줄 요약) + 무료 체험 링크.
+   * 링크에는 항상 ref=share 가 붙어 지인을 통해 들어온 방문을 구분합니다.
+   */
+  const buildResultShareMessage = () => {
+    const shareUrl = buildFeatureShareUrl(featureId);
+    const plainSnippet = (response || '')
+      .replace(/```[\s\S]*?```/g, '')
+      .replace(/[#>*_`]/g, '')
+      .replace(/\s+/g, ' ')
+      .trim()
+      .slice(0, 130);
+    const pillarLine =
+      Array.isArray(sajuData?.pillars) && sajuData.pillars.length > 0
+        ? `내 사주 네 기둥: ${sajuData.pillars
+            .map((p: any) =>
+              `${String(p?.label || '').replace(/\s*\(.*\)\s*/g, '')} ${p?.heavenlyStem || ''}${p?.earthlyBranch || ''}`.trim()
+            )
+            .join(' · ')}`
+        : '';
+    const headline = featureId === 'saju' ? '방금 내 사주 풀이를 봤어요' : `[Any1 AI · ${title}]`;
+    return [
+      `✨ ${headline}`,
+      pillarLine,
+      plainSnippet ? `${plainSnippet}...` : description,
+      `👉 나도 로그인 없이 무료로 확인하기: ${shareUrl}`
+    ]
+      .filter(Boolean)
+      .join('\n');
+  };
+
+  /** 결과 공유 패널: 카톡·문자 공유(가능하면 OS 공유창, 막히면 문구 복사) */
+  const handleShareResultPanel = async () => {
+    const shareUrl = buildFeatureShareUrl(featureId);
+    const outcome = await shareContentToKakaoOrClipboard({
+      title: `${title} | Any1 AI`,
+      text: buildResultShareMessage(),
+      url: shareUrl
+    });
+    if (outcome === 'shared') {
+      setResultShareNotice('공유 창을 열었어요. 카카오톡에서 보낼 친구를 고르면 끝!');
+    } else if (outcome === 'copied') {
+      setResultShareNotice('공유 문구와 링크를 복사했어요. 카톡 채팅창에 붙여넣기만 하면 됩니다.');
+    } else if (outcome === 'cancelled') {
+      setResultShareNotice(null);
+    } else {
+      setResultShareNotice('자동 복사가 막혀 있어요. 아래 "내 사주 결과 링크 복사" 버튼을 눌러 주세요.');
+    }
+  };
+
+  /** 결과 링크만 복사 (카톡 인앱 브라우저에서도 예전 방식으로 재시도) */
+  const handleCopyResultLink = async () => {
+    const shareUrl = buildFeatureShareUrl(featureId);
+    const copiedOk = await copyTextToClipboard(shareUrl);
+    setResultLinkCopied(copiedOk);
+    setResultShareNotice(
+      copiedOk
+        ? '결과 링크를 복사했어요. 친구가 누르면 자기 생년월일만 넣고 무료로 볼 수 있습니다.'
+        : '자동 복사가 막혀 있어요. 주소창의 링크를 길게 눌러 복사해 주세요.'
+    );
+    if (copiedOk) {
+      setTimeout(() => setResultLinkCopied(false), 2500);
+    }
   };
 
   const renderApiKeyBanner = () => {
@@ -5585,6 +5652,54 @@ export default function App() {
                   <SajuChart data={sajuData} />
                 </motion.div>
               )}
+
+              {/* 사주 결과 공유 강화 패널 (링크 복사 · 친구에게 공유) */}
+              {featureId === 'saju' && (sajuData || response) && (
+                <div className="mb-10 rounded-2xl border border-neon/45 bg-gradient-to-br from-[#16213A] via-[#0D172B] to-[#070D19] p-5 sm:p-6 shadow-[0_12px_32px_rgba(0,0,0,0.35)]">
+                  <div className="flex items-start gap-3">
+                    <span className="w-11 h-11 rounded-2xl bg-neon/15 border border-neon/45 flex items-center justify-center shrink-0">
+                      <Share2 size={20} className="text-neon" />
+                    </span>
+                    <div className="space-y-1 min-w-0">
+                      <h4 className="text-sm sm:text-base font-black text-white">
+                        내 사주 결과, 친구에게도 보여주세요
+                      </h4>
+                      <p className="text-[11px] sm:text-xs text-text-light/75 leading-relaxed">
+                        아래 버튼을 누르면 결과 요약과 함께 ojust.kr 링크가 복사돼요. 카톡 채팅창에 붙여넣기만 하면 끝!
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-4">
+                    <button
+                      type="button"
+                      onClick={handleShareResultPanel}
+                      className="w-full min-h-[52px] px-4 py-3 rounded-xl bg-[#FEE500] hover:bg-[#f5dc00] text-[#191919] text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[0_8px_20px_rgba(254,229,0,0.18)]"
+                    >
+                      <MessageCircle size={17} />
+                      <span>친구에게 공유하기 (카톡·문자)</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={handleCopyResultLink}
+                      className="w-full min-h-[52px] px-4 py-3 rounded-xl bg-neon/10 hover:bg-neon text-neon hover:text-bg-dark border border-neon/60 text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-2 cursor-pointer"
+                    >
+                      {resultLinkCopied ? <Check size={17} /> : <Copy size={17} />}
+                      <span>{resultLinkCopied ? '링크 복사 완료!' : '내 사주 결과 링크 복사'}</span>
+                    </button>
+                  </div>
+
+                  {resultShareNotice && (
+                    <p className="mt-3 rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-3.5 py-2.5 text-[11px] sm:text-xs font-bold text-emerald-300 leading-relaxed">
+                      {resultShareNotice}
+                    </p>
+                  )}
+
+                  <p className="mt-3 text-[11px] text-text-light/50 leading-relaxed">
+                    링크로 들어온 친구는 회원가입·결제 없이 자기 생년월일만 넣고 무료로 사주를 볼 수 있어요.
+                  </p>
+                </div>
+              )}
               {faceData && (
                 <motion.div
                   initial={{ opacity: 0, scale: 0.95 }}
@@ -5852,7 +5967,7 @@ export default function App() {
                             setTimeout(() => setTextShared(false), 2500);
                           }
                         }}
-                        className="px-3 py-1.5 bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-[11px] font-bold text-amber-200 transition-all flex items-center gap-1.5 cursor-pointer rounded-lg"
+                        className="px-3.5 py-2 min-h-[36px] bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/40 text-[11px] font-bold text-amber-200 transition-all flex items-center gap-1.5 cursor-pointer rounded-lg"
                       >
                         {textShared ? <Check size={11} /> : <Share2 size={11} />}
                         {textShared ? '공유 준비 완료!' : '카톡 공유'}
@@ -5868,7 +5983,7 @@ export default function App() {
                             console.error("Failed to copy response text!", err);
                           }
                         }}
-                        className="px-3 py-1.5 bg-[#0B1426] hover:bg-neon border border-[#1D2B46] hover:border-neon text-[11px] font-bold text-text-light hover:text-bg-dark transition-all flex items-center gap-1.5 cursor-pointer rounded-lg"
+                        className="px-3.5 py-2 min-h-[36px] bg-[#0B1426] hover:bg-neon border border-[#1D2B46] hover:border-neon text-[11px] font-bold text-text-light hover:text-bg-dark transition-all flex items-center gap-1.5 cursor-pointer rounded-lg"
                       >
                         {textCopied ? <Check size={11} /> : <Copy size={11} />}
                         {textCopied ? '복사 완료' : '설명 복사'}
