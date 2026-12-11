@@ -2435,7 +2435,7 @@ export default function FeatureDetail({ featureId, title, description, suggestio
     } else if (outcome === 'copied') {
       setResultShareNotice('공유 문구와 링크를 복사했어요. 카톡 채팅창에 붙여넣기만 하면 됩니다.');
     } else if (outcome === 'cancelled') {
-      setResultShareNotice(null);
+      setResultShareNotice('공유 창을 닫으셨어요. 문구를 복사하려면 아래 “내 사주 결과 링크 복사” 버튼을 눌러 주세요.');
     } else {
       setResultShareNotice('자동 복사가 막혀 있어요. 아래 "내 사주 결과 링크 복사" 버튼을 눌러 주세요.');
     }
@@ -5665,7 +5665,7 @@ export default function App() {
                         내 사주 결과, 친구에게도 보여주세요
                       </h4>
                       <p className="text-[11px] sm:text-xs text-text-light/75 leading-relaxed">
-                        아래 버튼을 누르면 결과 요약과 함께 ojust.kr 링크가 복사돼요. 카톡 채팅창에 붙여넣기만 하면 끝!
+                        아래 버튼을 누르면 결과 요약과 ojust.kr 링크가 카톡·문자로 바로 전해져요. 공유 창이 없는 기기에서는 문구가 자동으로 복사됩니다.
                       </p>
                     </div>
                   </div>
