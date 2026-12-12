@@ -31,7 +31,6 @@ import {
   Layers,
   Package,
   Megaphone,
-  Video,
   Users,
   Calendar
 } from 'lucide-react';
@@ -126,7 +125,6 @@ interface AdminDashboardProps {
   onOpenIconGuide?: () => void;
   onOpenBuildSync?: () => void;
   onOpenAssets?: () => void;
-  onOpenHeroVideo?: (adminPass: string) => void;
   onOpenAiKeyModal?: () => void;
   onOpenTesterHub?: () => void;
 }
@@ -136,7 +134,6 @@ export default function AdminDashboard({
   onOpenIconGuide,
   onOpenBuildSync,
   onOpenAssets,
-  onOpenHeroVideo,
   onOpenAiKeyModal,
   onOpenTesterHub
 }: AdminDashboardProps = {}) {
@@ -1028,17 +1025,6 @@ export default function AdminDashboard({
         </div>
 
         <div className="flex flex-wrap gap-2">
-          {onOpenHeroVideo && (
-            <button
-              type="button"
-              onClick={() => onOpenHeroVideo(password)}
-              className="px-3.5 py-2 text-xs font-bold bg-[#0B1426] hover:bg-[#101D36] text-neon border border-border-dark hover:border-neon/50 rounded-xl transition-all flex items-center gap-1.5 cursor-pointer"
-            >
-              <Video size={13} />
-              <span>대표 미디어 교체</span>
-            </button>
-          )}
-
           {onOpenAiKeyModal && (
             <button
               type="button"

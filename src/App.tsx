@@ -13,10 +13,8 @@ import TarotView from './components/TarotView';
 import SajuAutoReportView from './components/SajuAutoReportView';
 import AdBillboard from './components/AdBillboard';
 import SiteMembershipCheckoutModal from './components/SiteMembershipCheckoutModal';
-import HeroVideoModal, { HeroVideoData } from './components/HeroVideoModal';
 import IntroPromoVideoCard from './components/IntroPromoVideoCard';
 import { PWAInstallButton, OfflineIndicator } from './components/PWAInstallButton';
-import sajuHeroShowcaseImg from './assets/images/saju_hero_showcase_1795837135613.jpg';
 import tarotEditorialImg from './assets/images/tarot_editorial_color_1795960594765.jpg';
 import { FEATURES, SIDEBAR_ITEMS } from './types';
 import {
@@ -45,12 +43,8 @@ import {
   Unlock,
   CreditCard,
   Crown,
-  Volume2,
-  VolumeX,
-  Edit3,
   FileCheck2,
   Menu,
-  Image as ImageIcon,
   Layers,
   ArrowRight,
   ChevronLeft,
@@ -75,18 +69,10 @@ function getNewYearDdayLabel(): string {
 }
 
 /**
- * 2026-12-12: 사장님이 직접 편집한 19초 소개 영상을 첫 화면 상단 카드(IntroPromoVideoCard)로 올리면서,
- * 예전 기본 홍보영상(/promo-any1-16x9.mp4)은 같은 화면에서 두 번 재생되지 않도록 대표 영상 칸에서 내렸습니다.
- * 관리자 화면에서 다른 영상·이미지를 올리면 올린 그대로 다시 보입니다.
+ * 2026-12-12: 첫 화면의 큰 쇼케이스 이미지 카드(saju-hero-showcase)를 내렸습니다.
+ * 소개는 상단 19초 소개 영상(IntroPromoVideoCard)이 맡고, 오른쪽 칸에는 4주 예시 카드·
+ * 무료 안내·퀵 액션·타로 카드를 두어 첫 화면이 한 폭으로 정리되게 했습니다.
  */
-const RETIRED_HERO_MEDIA_URLS = new Set(['/promo-any1-16x9.mp4']);
-
-function normalizeHeroVideo(video: HeroVideoData): HeroVideoData {
-  if (video?.mediaUrl && RETIRED_HERO_MEDIA_URLS.has(video.mediaUrl)) {
-    return { mediaType: 'none', mediaUrl: '', title: '' };
-  }
-  return video;
-}
 
 const CATEGORY_TABS = [
   { id: 'all', label: '전체' },
@@ -273,19 +259,7 @@ export default function App() {
     freeRemaining: 2,
     membership: null
   });
-  const [heroVideo, setHeroVideo] = useState<HeroVideoData>({
-    mediaType: 'none',
-    mediaUrl: '',
-    title: ''
-  });
-  const [isHeroVideoModalOpen, setIsHeroVideoModalOpen] = useState(false);
-  const [heroVideoMuted, setHeroVideoMuted] = useState(true);
-  const [heroVideoError, setHeroVideoError] = useState(false);
-  // 첫 화면 대표 영상(약 4.5MB)은 글자·버튼이 먼저 뜬 뒤에 재생해 첫 로딩을 가볍게 합니다.
-  const [isHeroMediaAllowed, setIsHeroMediaAllowed] = useState(false);
   const [isTarotPreviewActive, setIsTarotPreviewActive] = useState(false);
-  const heroVideoRef = useRef<HTMLVideoElement | null>(null);
-  const [activePromoScene, setActivePromoScene] = useState<0 | 1 | 2>(0);
   const [dailyFortuneTab, setDailyFortuneTab] = useState<'daily' | 'compat'>(() => getInitialDailyTab());
   const [shareEntryRef] = useState<string>(() => getShareEntryRef());
   const [isShareWelcomeClosed, setIsShareWelcomeClosed] = useState(false);
@@ -298,8 +272,7 @@ export default function App() {
       isIconGuideOpen ||
       isBuildSyncGuideOpen ||
       pendingLockTarget ||
-      isSiteCheckoutOpen ||
-      isHeroVideoModalOpen
+      isSiteCheckoutOpen
   );
   const anyModalOpenRef = useRef(anyModalOpen);
   anyModalOpenRef.current = anyModalOpen;
@@ -314,7 +287,6 @@ export default function App() {
     setIsSiteCheckoutOpen(false);
     setUpgradeReason(null);
     setUpgradeFeatureTitle(undefined);
-    setIsHeroVideoModalOpen(false);
   }, []);
 
   // 경로형 주소(/saju 등)로 앱이 열린 경우, 새로고침·재방문에도 같은 화면이 유지되도록
@@ -332,33 +304,6 @@ export default function App() {
       // 주소를 바꾸지 못해도 화면은 그대로 동작합니다.
     }
   }, []);
-
-  // 대표 영상 자동 재생 지연: 네트워크 절약 모드·모션 최소화 설정이면 재생하지 않고 포스터만 보여줍니다.
-  useEffect(() => {
-    try {
-      const nav: any = navigator;
-      if (nav?.connection?.saveData) return;
-      if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
-        return;
-      }
-    } catch {
-      // 설정을 읽지 못하면 기본 동작(지연 재생)으로 진행
-    }
-    const timer = window.setTimeout(() => setIsHeroMediaAllowed(true), 1200);
-    return () => window.clearTimeout(timer);
-  }, []);
-
-  useEffect(() => {
-    if (!isHeroMediaAllowed) return;
-    const el = heroVideoRef.current;
-    if (!el) return;
-    const played = el.play?.();
-    if (played && typeof played.catch === 'function') {
-      played.catch(() => {
-        // 자동 재생이 막히면 포스터가 그대로 남습니다.
-      });
-    }
-  }, [isHeroMediaAllowed, heroVideo.mediaUrl]);
 
   const scrollMainToTop = useCallback(() => {
     try {
@@ -555,24 +500,6 @@ export default function App() {
     window.addEventListener('popstate', handlePopState);
     return () => window.removeEventListener('popstate', handlePopState);
   }, [closeAllModals, scrollMainToTop]);
-
-  useEffect(() => {
-    let active = true;
-    fetch('/api/hero-video')
-      .then((res) => res.json())
-      .then((data) => {
-        if (active && data?.success && data.video) {
-          setHeroVideo(normalizeHeroVideo(data.video));
-          setHeroVideoError(false);
-        }
-      })
-      .catch(() => {
-        // Silent fallback
-      });
-    return () => {
-      active = false;
-    };
-  }, []);
 
   // Sync visitor trial quota & active paid membership with server
   useEffect(() => {
@@ -1346,9 +1273,9 @@ export default function App() {
                   {/* 첫 화면 상단: 사장님이 직접 편집한 ojust.kr 소개 영상(19초) */}
                   <IntroPromoVideoCard />
 
-                  <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
+                  <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
                     {/* Left Column: Headline, Value Copy & Action Controls */}
-                    <div className="lg:col-span-7 flex flex-col justify-between gap-6">
+                    <div className="lg:col-span-7 flex flex-col gap-6">
                       <div className="space-y-5">
                         <p className="text-xs sm:text-[13px] font-semibold text-neon tracking-wide">
                           천문 만세력 정밀 사주 · AI 타로 리딩 · 프리미엄 라이프 스튜디오
@@ -1446,9 +1373,12 @@ export default function App() {
                           )}
                         </div>
                       </div>
+                    </div>
 
-                      {/* Bottom Left: Clean 4-Pillar Saju Monitor Strip (Inspired by YouTube Studio Aesthetic) */}
-                      <div className="space-y-3 pt-2">
+                    {/* Right Column: 4주 예시 카드 · 무료 안내 · 퀵 액션 · 타로 카드 */}
+                    <div className="lg:col-span-5 flex flex-col gap-4">
+                      {/* 1. 4주 8자 사주 예시 카드 (정밀 사주팔자 · 4주 8자 실시간 분석 예시) */}
+                      <div className="space-y-3">
                         <div className="bg-[#0B1426] border border-border-dark rounded-xl p-4 sm:p-5">
                           <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                             <span className="text-xs font-bold text-white">
@@ -1511,189 +1441,13 @@ export default function App() {
                           )}
                         </p>
                       </div>
-                    </div>
 
-                    {/* Right Column: Replaceable 16:9 Showcase Image/Video + Tarot Editorial Card */}
-                    <div className="lg:col-span-5 flex flex-col justify-between gap-4">
-                      {/* 1. Replaceable Main Visual Showcase Space */}
-                      <div className="relative w-full aspect-video rounded-2xl border border-neon/35 bg-[#0B1426] overflow-hidden shadow-[0_24px_60px_rgba(0,0,0,0.55)] group">
-                        {heroVideo.mediaUrl && !heroVideoError ? (
-                          (() => {
-                            const ytMatch = heroVideo.mediaUrl.match(
-                              /(?:youtube\.com\/watch\?v=|youtu\.be\/|youtube\.com\/shorts\/|youtube\.com\/embed\/)([A-Za-z0-9_-]{11})/i
-                            );
-                            const ytId = ytMatch?.[1] || null;
-                            if (ytId) {
-                              return (
-                                <iframe
-                                  key={heroVideo.mediaUrl}
-                                  src={`https://www.youtube.com/embed/${ytId}?autoplay=1&mute=1&loop=1&playlist=${ytId}&playsinline=1&rel=0`}
-                                  title={heroVideo.title || 'ANY1 AI 대표 미디어'}
-                                  className="w-full h-full"
-                                  allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
-                                  allowFullScreen
-                                />
-                              );
-                            }
-                            if (heroVideo.mediaType === 'image') {
-                              return (
-                                <img
-                                  key={heroVideo.mediaUrl}
-                                  src={heroVideo.mediaUrl}
-                                  alt={heroVideo.title || 'ANY1 AI 사주 타로 대표 이미지'}
-                                  referrerPolicy="no-referrer"
-                                  onError={() => setHeroVideoError(true)}
-                                  className="w-full h-full object-cover"
-                                />
-                              );
-                            }
-                            // 첫 프레임을 포스터로 먼저 보여 주고, 영상 데이터는 뒤에 받습니다.
-                            return (
-                              <video
-                                key={heroVideo.mediaUrl}
-                                ref={heroVideoRef}
-                                src={heroVideo.mediaUrl}
-                                poster={
-                                  heroVideo.mediaUrl === '/promo-any1-16x9.mp4'
-                                    ? '/promo-any1-16x9-poster.jpg'
-                                    : undefined
-                                }
-                                autoPlay={isHeroMediaAllowed}
-                                loop
-                                muted={heroVideoMuted}
-                                playsInline
-                                preload="none"
-                                onLoadedData={() => setHeroVideoError(false)}
-                                onError={() => setHeroVideoError(true)}
-                                onTimeUpdate={(e) => {
-                                  const v = e.currentTarget;
-                                  if (!v.duration || Number.isNaN(v.duration)) return;
-                                  const ratio = v.currentTime / v.duration;
-                                  const nextScene: 0 | 1 | 2 =
-                                    ratio < 0.333 ? 0 : ratio < 0.667 ? 1 : 2;
-                                  setActivePromoScene((prev) => (prev === nextScene ? prev : nextScene));
-                                }}
-                                className="w-full h-full object-cover"
-                              />
-                            );
-                          })()
-                        ) : (
-                          <img
-                            src={sajuHeroShowcaseImg}
-                            alt="ANY1 AI 정밀 만세력 및 천문 나침반 쇼케이스"
-                            referrerPolicy="no-referrer"
-                            className="w-full h-full object-cover group-hover:scale-[1.02] transition-transform duration-500"
-                          />
-                        )}
-
-                        {/* Interactive Video Click Hotspot matching the visible promo slide */}
-                        {heroVideo.mediaUrl && !heroVideoError && heroVideo.mediaType === 'video' && (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (activePromoScene === 1) {
-                                setDailyFortuneTab('compat');
-                                navigateTo('daily-fortune');
-                              } else if (activePromoScene === 2) {
-                                navigateTo('tts');
-                              } else {
-                                navigateTo('saju');
-                              }
-                            }}
-                            aria-label={
-                              activePromoScene === 1
-                                ? '우리 궁합 카톡 공유 카드 바로가기'
-                                : activePromoScene === 2
-                                  ? 'AI 보이스 스튜디오 바로가기'
-                                  : '무료로 지금 바로 정밀 사주 보기'
-                            }
-                            className="absolute inset-0 z-[5] cursor-pointer bg-transparent focus:outline-none"
-                          />
-                        )}
-
-                        {/* Scrim & Bottom Editorial Caption for Images; dynamic scene CTA for Video */}
-                        {heroVideo.mediaUrl && !heroVideoError && heroVideo.mediaType === 'video' ? (
-                          <button
-                            type="button"
-                            onClick={() => {
-                              if (activePromoScene === 1) {
-                                setDailyFortuneTab('compat');
-                                navigateTo('daily-fortune');
-                              } else if (activePromoScene === 2) {
-                                navigateTo('tts');
-                              } else {
-                                navigateTo('saju');
-                              }
-                            }}
-                            className="absolute bottom-3 right-3 px-3.5 py-2 bg-neon/95 hover:bg-[#f2d488] text-bg-dark text-xs font-extrabold rounded-xl shadow-lg transition-colors cursor-pointer whitespace-nowrap z-10 flex items-center gap-1"
-                          >
-                            <span>
-                              {activePromoScene === 1
-                                ? '카톡 공유 카드'
-                                : activePromoScene === 2
-                                  ? 'AI 보이스 시작'
-                                  : '무료로 지금 바로 보기'}
-                            </span>
-                            <ArrowRight size={12} />
-                          </button>
-                        ) : heroVideo.mediaType !== 'youtube' && (
-                          <div className="absolute inset-x-0 bottom-0 bg-gradient-to-t from-[#050A14]/95 via-[#050A14]/55 to-transparent px-4 sm:px-5 pt-10 pb-4 flex items-end justify-between gap-3 pointer-events-none">
-                            <div className="min-w-0">
-                              <div className="text-[11px] font-semibold text-neon truncate">
-                                {heroVideo.title || '천문 만세력 & AI 사주 분석 스튜디오'}
-                              </div>
-                              <div className="text-xs sm:text-sm font-bold text-white truncate mt-0.5">
-                                생년월일시 입력으로 10초 만에 6부 종합 리포트 확인
-                              </div>
-                            </div>
-                            <button
-                              type="button"
-                              onClick={() => navigateTo('saju')}
-                              className="pointer-events-auto px-3.5 py-2 bg-neon hover:bg-[#f2d488] text-bg-dark text-xs font-extrabold rounded-xl transition-colors cursor-pointer whitespace-nowrap shrink-0"
-                            >
-                              사주 시작
-                            </button>
-                          </div>
-                        )}
-
-                        {/* Mute Toggle when custom video */}
-                        {heroVideo.mediaUrl && !heroVideoError && heroVideo.mediaType === 'video' && (
-                          <button
-                            type="button"
-                            onClick={() => setHeroVideoMuted((prev) => !prev)}
-                            title={heroVideoMuted ? '소리 켜기' : '음소거'}
-                            aria-label={heroVideoMuted ? '소리 켜기' : '음소거'}
-                            className="absolute top-3 left-3 p-2 rounded-lg bg-[#070D19]/80 hover:bg-neon hover:text-bg-dark text-white border border-white/15 backdrop-blur-sm transition-colors cursor-pointer z-10"
-                          >
-                            {heroVideoMuted ? <VolumeX size={14} /> : <Volume2 size={14} />}
-                          </button>
-                        )}
-
-                        {/* Admin 1-Click Image/Video Swap Trigger (only shown when signed in as Admin) */}
-                        {trialStatus.isAdmin && (
-                          <button
-                            type="button"
-                            onClick={() => setIsHeroVideoModalOpen(true)}
-                            title="대표 이미지·영상 교체 (관리자 전용)"
-                            aria-label="대표 이미지·영상 교체"
-                            className="absolute top-3 right-3 px-3 py-1.5 rounded-lg bg-[#070D19]/85 hover:bg-neon hover:text-bg-dark text-white/90 border border-white/15 backdrop-blur-sm text-[11px] font-bold flex items-center gap-1.5 transition-all cursor-pointer z-10"
-                          >
-                            {verifiedAdminPassword ? <Edit3 size={12} /> : <ImageIcon size={12} className="text-neon" />}
-                            <span>이미지·영상 교체</span>
-                          </button>
-                        )}
-                      </div>
-
-                      {/* 1-B. Interactive Promo Quick-Action Strip (Free View / Kakao Share Card / AI Voice) */}
+                      {/* 2. 퀵 액션: 무료 보기 · 카톡 공유 카드 · AI 보이스 */}
                       <div className="grid grid-cols-3 gap-2">
                         <button
                           type="button"
                           onClick={() => navigateTo('saju')}
-                          className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-[11px] sm:text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                            activePromoScene === 0
-                              ? 'bg-neon text-bg-dark border-neon shadow-[0_6px_18px_rgba(230,194,109,0.25)]'
-                              : 'bg-[#0B1426] hover:bg-[#111E38] text-white border-border-dark hover:border-neon/50'
-                          }`}
+                          className="min-h-[42px] px-2.5 py-2 rounded-xl border border-neon bg-neon text-bg-dark text-[11px] sm:text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-[0_6px_18px_rgba(230,194,109,0.25)] hover:bg-[#f2d488]"
                         >
                           <Sparkles size={13} className="shrink-0" />
                           <span className="truncate">무료로 지금 바로 보기</span>
@@ -1704,11 +1458,7 @@ export default function App() {
                             setDailyFortuneTab('compat');
                             navigateTo('daily-fortune');
                           }}
-                          className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-[11px] sm:text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                            activePromoScene === 1
-                              ? 'bg-[#FEE500] text-[#191919] border-[#FEE500] shadow-[0_6px_18px_rgba(254,229,0,0.22)]'
-                              : 'bg-[#0B1426] hover:bg-[#111E38] text-[#FEE500] border-[#FEE500]/35 hover:border-[#FEE500]'
-                          }`}
+                          className="min-h-[42px] px-2.5 py-2 rounded-xl border border-[#FEE500]/35 bg-[#0B1426] hover:bg-[#111E38] hover:border-[#FEE500] text-[#FEE500] text-[11px] sm:text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           <MessageCircle size={13} className="shrink-0" />
                           <span className="truncate">카톡 공유 카드</span>
@@ -1716,18 +1466,14 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => navigateTo('tts')}
-                          className={`min-h-[42px] px-2.5 py-2 rounded-xl border text-[11px] sm:text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
-                            activePromoScene === 2
-                              ? 'bg-neon text-bg-dark border-neon shadow-[0_6px_18px_rgba(230,194,109,0.25)]'
-                              : 'bg-[#0B1426] hover:bg-[#111E38] text-neon border-neon/35 hover:border-neon'
-                          }`}
+                          className="min-h-[42px] px-2.5 py-2 rounded-xl border border-neon/35 bg-[#0B1426] hover:bg-[#111E38] hover:border-neon text-neon text-[11px] sm:text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           <Mic2 size={13} className="shrink-0" />
                           <span className="truncate">AI 보이스</span>
                         </button>
                       </div>
 
-                      {/* 2. Tarot Spotlight Editorial Card (Animated Tarot Showcase Video) */}
+                      {/* 3. Tarot Spotlight Editorial Card (Animated Tarot Showcase Video) */}
                       <button
                         type="button"
                         onClick={() => navigateTo('tarot')}
@@ -2137,10 +1883,6 @@ export default function App() {
                     setIsTesterHubUnlocked(true);
                     navigateTo('tester-hub');
                   }}
-                  onOpenHeroVideo={(verifiedPass) => {
-                    if (verifiedPass) setVerifiedAdminPassword(verifiedPass);
-                    setIsHeroVideoModalOpen(true);
-                  }}
                 />
               </motion.div>
             ) : (
@@ -2513,19 +2255,6 @@ export default function App() {
         initialMode={siteCheckoutInitialMode}
         upgradeReason={upgradeReason}
         upgradeFeatureTitle={upgradeFeatureTitle}
-      />
-
-      {/* Hero Video Showcase Editor Modal */}
-      <HeroVideoModal
-        isOpen={isHeroVideoModalOpen}
-        onClose={() => setIsHeroVideoModalOpen(false)}
-        currentVideo={heroVideo}
-        initialAdminPassword={verifiedAdminPassword}
-        onSaved={(nextVideo, verifiedPass) => {
-          setHeroVideo(nextVideo);
-          setHeroVideoError(false);
-          if (verifiedPass) setVerifiedAdminPassword(verifiedPass);
-        }}
       />
 
       <OfflineIndicator />
