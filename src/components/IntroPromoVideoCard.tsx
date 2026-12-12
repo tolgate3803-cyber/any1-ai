@@ -1,11 +1,12 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { ChevronUp, Play, Video, Volume2 } from 'lucide-react';
+import { ChevronUp, Play, Video, Volume2, VolumeX } from 'lucide-react';
 
 /**
  * 첫 화면 상단 소개 영상 카드.
  * - 사장님이 직접 편집한 19초 홍보 영상(public/intro-promo.mp4)을 무음 자동 재생으로 보여 줍니다.
  * - 영상 파일은 저장·다운로드 메뉴가 뜨지 않도록 막아 두었습니다(우클릭·길게 누르기·PiP·다운로드 버튼).
  *   화면 녹화까지 막을 수는 없으므로, 일반 브라우저에서 저장되지 않는 수준의 보호입니다.
+ * - 아이폰 기본 재생기에는 음소거 해제 버튼이 없어서, 소리 켜기 버튼을 따로 두었습니다.
  */
 const PROMO_SRC = '/intro-promo.mp4';
 const PROMO_POSTER = '/intro-promo-poster.jpg';
@@ -13,6 +14,7 @@ const PROMO_POSTER = '/intro-promo-poster.jpg';
 export const IntroPromoVideoCard: React.FC = () => {
   const [isOpen, setIsOpen] = useState(true);
   const [isPlayAllowed, setIsPlayAllowed] = useState(false);
+  const [isMuted, setIsMuted] = useState(true);
   const videoRef = useRef<HTMLVideoElement | null>(null);
 
   // 휴대폰 절전 모드·모션 최소화 설정이면 자동 재생하지 않고 포스터만 보여 줍니다.
@@ -45,6 +47,17 @@ export const IntroPromoVideoCard: React.FC = () => {
     }
   }, [isOpen, isPlayAllowed]);
 
+  // 소리 켜기/끄기를 실제 재생기에 반영합니다(아이폰·안드로이드 모두 동작).
+  useEffect(() => {
+    const el = videoRef.current;
+    if (!el) return;
+    el.muted = isMuted;
+    if (!isMuted) {
+      const played = el.play?.();
+      if (played && typeof played.catch === 'function') played.catch(() => {});
+    }
+  }, [isMuted, isOpen]);
+
   const blockContextMenu = (event: React.MouseEvent) => {
     event.preventDefault();
   };
@@ -52,7 +65,7 @@ export const IntroPromoVideoCard: React.FC = () => {
   return (
     <section
       aria-label="ojust.kr 소개 영상"
-      className="mx-auto mb-6 sm:mb-8 max-w-7xl select-none rounded-2xl border border-neon/35 bg-[#0B1426] p-4 sm:p-5 shadow-[0_18px_45px_rgba(0,0,0,0.45)]"
+      className="mx-auto mb-6 sm:mb-8 max-w-[820px] select-none rounded-2xl border border-neon/35 bg-[#0B1426] p-4 sm:p-5 shadow-[0_18px_45px_rgba(0,0,0,0.45)]"
       style={{ WebkitTouchCallout: 'none' }}
       onContextMenu={blockContextMenu}
     >
@@ -94,7 +107,7 @@ export const IntroPromoVideoCard: React.FC = () => {
       {isOpen && (
         <div className="mt-3 sm:mt-4">
           <div
-            className="mx-auto w-full max-w-[780px] overflow-hidden rounded-xl border border-neon/20 bg-[#070D19] select-none"
+            className="relative mx-auto w-full overflow-hidden rounded-xl border border-neon/20 bg-[#070D19] select-none"
             style={{ WebkitTouchCallout: 'none' }}
             onContextMenu={blockContextMenu}
           >
@@ -103,7 +116,7 @@ export const IntroPromoVideoCard: React.FC = () => {
               src={PROMO_SRC}
               poster={PROMO_POSTER}
               autoPlay={isPlayAllowed}
-              muted
+              muted={isMuted}
               loop
               playsInline
               controls
@@ -116,11 +129,22 @@ export const IntroPromoVideoCard: React.FC = () => {
             >
               브라우저가 동영상 재생을 지원하지 않습니다. 아래 '무료 사주 바로 보기'로 이용해 주세요.
             </video>
+
+            <button
+              type="button"
+              onClick={() => setIsMuted((prev) => !prev)}
+              aria-label={isMuted ? '소리 켜기' : '음소거'}
+              title={isMuted ? '소리 켜기' : '음소거'}
+              className="absolute top-2.5 right-2.5 z-10 inline-flex items-center gap-1.5 rounded-lg bg-[#070D19]/85 hover:bg-neon hover:text-bg-dark px-2.5 min-h-[32px] text-[11px] font-bold text-white border border-white/20 backdrop-blur-sm transition-colors cursor-pointer select-none"
+            >
+              {isMuted ? <VolumeX size={13} /> : <Volume2 size={13} />}
+              <span>{isMuted ? '소리 켜기' : '음소거'}</span>
+            </button>
           </div>
           <p className="mt-2 flex items-center justify-center gap-1.5 text-center text-[11px] text-text-light/60 leading-relaxed">
             <Volume2 size={12} className="shrink-0 text-neon" />
             <span>
-              소리는 기본 음소거로 재생됩니다. 영상 오른쪽 아래 스피커(🔊) 버튼을 누르면 소리를 켤 수 있어요.
+              소리는 기본 음소거로 재생됩니다. 영상 오른쪽 위 '소리 켜기' 버튼을 누르면 소리를 들을 수 있어요.
             </span>
           </p>
         </div>
