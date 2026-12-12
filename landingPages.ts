@@ -1047,6 +1047,7 @@ export function renderSitemap(siteUrl: string, now: Date = new Date()): string {
     { loc: `${base}/2027`, changefreq: "weekly", priority: "0.9" },
     { loc: `${base}/compat`, changefreq: "weekly", priority: "0.85" },
     { loc: `${base}/tarot`, changefreq: "weekly", priority: "0.85" },
+    { loc: `${base}/shorts`, changefreq: "weekly", priority: "0.8" },
     { loc: `${base}/privacy`, changefreq: "monthly", priority: "0.4" },
     { loc: `${base}/terms.html`, changefreq: "monthly", priority: "0.4" }
   ];

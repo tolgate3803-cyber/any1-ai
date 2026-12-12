@@ -57,6 +57,12 @@ export default function Sidebar({ activeId, onSelect }: SidebarProps) {
       </div>
 
       <div className="mt-auto p-6 border-t border-border-dark flex flex-col gap-2 text-[11px]">
+        <a
+          href="/shorts"
+          className="flex items-center gap-2 px-3 py-2.5 rounded-lg border border-neon/35 text-neon text-xs font-bold hover:bg-white/[0.04] transition-colors mb-1"
+        >
+          <span>🎬 숏폼 기획안 생성기</span>
+        </a>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <a
             href="/privacy.html"

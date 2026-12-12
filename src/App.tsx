@@ -55,7 +55,8 @@ import {
   Landmark,
   BookOpen,
   Copy,
-  Check
+  Check,
+  Clapperboard
 } from 'lucide-react';
 
 /**
@@ -995,6 +996,14 @@ export default function App() {
                 })}
               </nav>
               <div className="pt-4 mt-4 border-t border-border-dark flex flex-col gap-2 text-[11px]">
+                <a
+                  href="/shorts"
+                  onClick={() => setIsMobileMenuOpen(false)}
+                  className="flex items-center gap-2 px-3 py-2.5 rounded-lg border border-neon/35 text-neon text-xs font-bold hover:bg-white/[0.04] transition-colors"
+                >
+                  <Clapperboard size={14} className="shrink-0" />
+                  <span>🎬 숏폼 기획안 생성기</span>
+                </a>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                   <a
                     href="/privacy.html"
@@ -1473,6 +1482,30 @@ export default function App() {
                         </button>
                       </div>
 
+                      {/* 2-1. 숏폼 기획안 생성기 바로가기 (별도 페이지 /shorts) */}
+                      <a
+                        href="/shorts"
+                        className="w-full bg-[#0B1426] hover:bg-[#101C35] border border-neon/35 hover:border-neon rounded-2xl p-3.5 sm:p-4 flex items-center gap-3 text-left transition-all group"
+                      >
+                        <span className="w-10 h-10 rounded-xl border border-neon/40 bg-[#070D19] flex items-center justify-center shrink-0">
+                          <Clapperboard size={18} className="text-neon" />
+                        </span>
+                        <span className="min-w-0 flex-grow">
+                          <span className="flex items-center gap-1.5 text-[11px] font-semibold text-neon">
+                            <span>업종만 고르면 바로</span>
+                            <span className="text-text-light/40">·</span>
+                            <span>무료</span>
+                          </span>
+                          <span className="block text-sm sm:text-base font-bold text-white group-hover:text-neon transition-colors leading-snug">
+                            🎬 숏폼 기획안 생성기
+                          </span>
+                          <span className="block text-xs text-text-light/65 leading-relaxed mt-0.5">
+                            30초 쇼츠 대본·장면 구성·촬영 가이드·편집 요청서를 한 번에
+                          </span>
+                        </span>
+                        <ArrowRight size={16} className="text-neon shrink-0 group-hover:translate-x-0.5 transition-transform" />
+                      </a>
+
                       {/* 3. Tarot Spotlight Editorial Card (Animated Tarot Showcase Video) */}
                       <button
                         type="button"
@@ -1695,6 +1728,13 @@ export default function App() {
                       className="text-neon/85 hover:text-neon underline underline-offset-4 transition-colors"
                     >
                       이용약관 · 환불안내
+                    </a>
+                    <span className="text-text-light/20">|</span>
+                    <a
+                      href="/shorts"
+                      className="text-neon/85 hover:text-neon underline underline-offset-4 transition-colors"
+                    >
+                      🎬 숏폼 기획안 생성기
                     </a>
                     <span className="text-text-light/20">|</span>
                     <span>문의: tolgate3803@gmail.com</span>

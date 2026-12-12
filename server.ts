@@ -5644,6 +5644,25 @@ async function startServer() {
     sendLandingPage
   );
 
+  // 숏폼 기획안 생성기(/shorts): 첫 화면에서 바로 열리는 별도 페이지.
+  // dist/는 빌드 결과(운영), public/은 개발 모드에서 쓰는 원본입니다.
+  const sendShortsPage = (req: express.Request, res: express.Response) => {
+    const candidates = [
+      path.join(process.cwd(), "dist", "shorts.html"),
+      path.join(process.cwd(), "public", "shorts.html")
+    ];
+    const pagePath = candidates.find((candidate) => fs.existsSync(candidate));
+    res.setHeader("Content-Type", "text/html; charset=utf-8");
+    res.setHeader("Cache-Control", "public, max-age=600");
+    res.setHeader("X-Robots-Tag", "index, follow");
+    if (!pagePath) {
+      res.status(404).type("text/plain; charset=utf-8").send("shorts.html not found");
+      return;
+    }
+    res.sendFile(pagePath);
+  };
+  app.get(["/shorts", "/shorts/", "/shorts.html"], sendShortsPage);
+
   app.get("/developer-header.jpg", (req, res) => {
     const headerPath = path.join(process.cwd(), "public", "developer-header.jpg");
     if (fs.existsSync(headerPath)) {
