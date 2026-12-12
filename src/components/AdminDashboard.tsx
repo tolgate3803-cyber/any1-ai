@@ -48,6 +48,8 @@ interface VisitLog {
   userAgent: string;
   referrer: string;
   featureAccess: string;
+  /** 관리자·점검(사장님·사과·#admin 화면·점검 프로그램) 접속인지 */
+  isInternal?: boolean;
 }
 
 interface AdminOrderRecord {
@@ -91,6 +93,10 @@ interface VisitorPeriodStats {
   uniqueVisitors: number;
   visits: number;
   hits: number;
+  /** 순수 외부 고객 (2026-12-12부터) */
+  customer?: { uniqueVisitors: number; visits: number; hits: number };
+  /** 관리자·점검 (2026-12-12부터) */
+  internal?: { uniqueVisitors: number; visits: number; hits: number };
 }
 
 interface VisitorSummary {
@@ -101,11 +107,15 @@ interface VisitorSummary {
   year: VisitorPeriodStats;
   allTimeVisits: number;
   allTimeHits: number;
+  /** 이 시점부터 고객/관리자 분리 집계 */
+  splitStartedAt?: string | null;
   recentDays: Array<{
     dateKey: string;
     label: string;
     uniqueVisitors: number;
     visits: number;
+    customerVisitors?: number;
+    internalVisitors?: number;
   }>;
 }
 
@@ -138,6 +148,8 @@ export default function AdminDashboard({
   const [error, setError] = useState('');
   const [logs, setLogs] = useState<VisitLog[]>([]);
   const [visitorSummary, setVisitorSummary] = useState<VisitorSummary | null>(null);
+  /** 이 브라우저를 관리자·점검으로 셀지 (켜 두면 고객 숫자에서 빠집니다) */
+  const [deviceInternal, setDeviceInternal] = useState(false);
   const [loading, setLoading] = useState(false);
   const [searchTerm, setSearchTerm] = useState('');
   const [autoRefresh, setAutoRefresh] = useState(true);
@@ -192,6 +204,39 @@ export default function AdminDashboard({
   const [newAdminPassword, setNewAdminPassword] = useState('');
   const [isChanging, setIsChanging] = useState(false);
   const [changeStatus, setChangeStatus] = useState<{ success?: boolean; message?: string; error?: string }>({});
+
+  /**
+   * #admin 화면을 연 브라우저는 기본으로 '관리자·점검'으로 표시해 고객 숫자에서 뻐니다.
+   * (화면에서 직접 끄면 '0'으로 남겨 다시 켜기 전까지 손님으로 집계됩니다.)
+   */
+  useEffect(() => {
+    let stored: string | null = null;
+    try {
+      stored = window.localStorage.getItem('any1_admin_device');
+    } catch {
+      stored = null;
+    }
+    if (stored === '0') {
+      setDeviceInternal(false);
+      return;
+    }
+    try {
+      window.localStorage.setItem('any1_admin_device', '1');
+    } catch {
+      /* ignore */
+    }
+    setDeviceInternal(true);
+  }, []);
+
+  const toggleDeviceInternal = () => {
+    const next = !deviceInternal;
+    try {
+      window.localStorage.setItem('any1_admin_device', next ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+    setDeviceInternal(next);
+  };
 
   const buildAuthHeaders = (tokenOverride?: string): Record<string, string> => {
     const activeToken = tokenOverride ?? adminToken;
@@ -1661,10 +1706,11 @@ export default function AdminDashboard({
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 border-b border-white/5 pb-3.5">
           <div>
             <span className="text-[11px] font-bold text-neon tracking-wider uppercase flex items-center gap-1.5">
-              <Users size={13} /> 관리자 전용 기간별 방문자 카운터 (고객 비공개)
+              <Users size={13} /> 순수 외부 고객 방문 카운터 (관리자·점검 제외)
             </span>
             <p className="text-xs text-text-light/55 mt-1">
-              한국 표준시(KST) 기준 순 방문자 수(명)와 총 방문 횟수입니다. 일반 고객 화면에는 표시되지 않습니다.
+              사장님·사과·#admin 화면·자동 점검 접속을 뺀, 실제로 찾아온 손님 숫자입니다.
+              {visitorSummary?.splitStartedAt ? ' (분리 이전 날짜는 합산으로 남겨 둡니다)' : ''}
             </p>
           </div>
           {visitorSummary && (
@@ -1679,87 +1725,133 @@ export default function AdminDashboard({
 
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
           <div className="bg-[#070D19] border border-neon/35 p-4 sm:p-5 rounded-xl">
-            <span className="text-[11px] text-neon font-bold block mb-1">오늘 방문자</span>
+            <span className="text-[11px] text-neon font-bold block mb-1">오늘 고객</span>
             <div className="flex items-baseline gap-1">
               <span className="text-2xl sm:text-3xl font-black text-white font-mono tabular-nums">
-                {(visitorSummary?.today.uniqueVisitors ?? 0).toLocaleString()}
+                {(visitorSummary?.today.customer?.uniqueVisitors ?? 0).toLocaleString()}
               </span>
               <span className="text-xs text-text-light/60 font-semibold">명</span>
             </div>
             <p className="text-[11px] text-text-light/45 mt-1.5 font-mono tabular-nums">
-              방문 {(visitorSummary?.today.visits ?? 0).toLocaleString()}회 ({visitorSummary?.dateKey || 'KST'})
+              접속 {(visitorSummary?.today.customer?.visits ?? 0).toLocaleString()}회 ({visitorSummary?.dateKey || 'KST'})
             </p>
           </div>
 
           <div className="bg-[#070D19] border border-emerald-500/30 p-4 sm:p-5 rounded-xl">
-            <span className="text-[11px] text-emerald-300 font-bold block mb-1">1주일 (최근 7일)</span>
+            <span className="text-[11px] text-emerald-300 font-bold block mb-1">고객 최근 7일</span>
             <div className="flex items-baseline gap-1">
               <span className="text-2xl sm:text-3xl font-black text-white font-mono tabular-nums">
-                {(visitorSummary?.week.uniqueVisitors ?? 0).toLocaleString()}
+                {(visitorSummary?.week.customer?.uniqueVisitors ?? 0).toLocaleString()}
               </span>
               <span className="text-xs text-text-light/60 font-semibold">명</span>
             </div>
             <p className="text-[11px] text-text-light/45 mt-1.5 font-mono tabular-nums">
-              방문 {(visitorSummary?.week.visits ?? 0).toLocaleString()}회
+              접속 {(visitorSummary?.week.customer?.visits ?? 0).toLocaleString()}회
             </p>
           </div>
 
           <div className="bg-[#070D19] border border-blue-400/30 p-4 sm:p-5 rounded-xl">
-            <span className="text-[11px] text-blue-300 font-bold block mb-1">1개월 (최근 30일)</span>
+            <span className="text-[11px] text-blue-300 font-bold block mb-1">고객 최근 30일</span>
             <div className="flex items-baseline gap-1">
               <span className="text-2xl sm:text-3xl font-black text-white font-mono tabular-nums">
-                {(visitorSummary?.month.uniqueVisitors ?? 0).toLocaleString()}
+                {(visitorSummary?.month.customer?.uniqueVisitors ?? 0).toLocaleString()}
               </span>
               <span className="text-xs text-text-light/60 font-semibold">명</span>
             </div>
             <p className="text-[11px] text-text-light/45 mt-1.5 font-mono tabular-nums">
-              방문 {(visitorSummary?.month.visits ?? 0).toLocaleString()}회
+              접속 {(visitorSummary?.month.customer?.visits ?? 0).toLocaleString()}회
             </p>
           </div>
 
           <div className="bg-[#070D19] border border-purple-400/30 p-4 sm:p-5 rounded-xl">
-            <span className="text-[11px] text-purple-300 font-bold block mb-1">1년 (최근 365일)</span>
+            <span className="text-[11px] text-purple-300 font-bold block mb-1">고객 최근 365일</span>
             <div className="flex items-baseline gap-1">
               <span className="text-2xl sm:text-3xl font-black text-white font-mono tabular-nums">
-                {(visitorSummary?.year.uniqueVisitors ?? 0).toLocaleString()}
+                {(visitorSummary?.year.customer?.uniqueVisitors ?? 0).toLocaleString()}
               </span>
               <span className="text-xs text-text-light/60 font-semibold">명</span>
             </div>
             <p className="text-[11px] text-text-light/45 mt-1.5 font-mono tabular-nums">
-              방문 {(visitorSummary?.year.visits ?? 0).toLocaleString()}회
+              접속 {(visitorSummary?.year.customer?.visits ?? 0).toLocaleString()}회
             </p>
           </div>
+        </div>
+
+        {/* 관리자·점검 접속 — 고객 숫자에서 뺀 값 */}
+        <div className="rounded-xl border border-white/10 bg-[#070D19]/70 p-3.5 sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <span className="text-[11.5px] font-bold text-text-light/70">
+              🛠 관리자·점검 접속 <span className="text-text-light/40">(사장님·사과·자동 점검 — 위 고객 숫자에서 뺀 값)</span>
+            </span>
+            <button
+              type="button"
+              onClick={toggleDeviceInternal}
+              className={`px-2.5 py-1 rounded-lg border text-[11px] font-bold transition-colors ${
+                deviceInternal
+                  ? 'border-neon/50 bg-neon/15 text-neon'
+                  : 'border-border-dark bg-transparent text-text-light/50'
+              }`}
+            >
+              {deviceInternal ? '✓ 이 브라우저 = 관리자 기기' : '이 브라우저 = 손님으로 셈'}
+            </button>
+          </div>
+          <div className="mt-2 grid grid-cols-4 gap-2 text-center">
+            {([
+              { label: '오늘', value: visitorSummary?.today.internal },
+              { label: '7일', value: visitorSummary?.week.internal },
+              { label: '30일', value: visitorSummary?.month.internal },
+              { label: '365일', value: visitorSummary?.year.internal },
+            ]).map((item) => (
+              <div key={item.label} className="rounded-lg border border-white/5 bg-[#0B1426] px-2 py-2">
+                <p className="text-[10.5px] text-text-light/45 font-semibold">{item.label}</p>
+                <p className="text-sm font-bold text-white/85 font-mono tabular-nums">
+                  {(item.value?.uniqueVisitors ?? 0).toLocaleString()}명
+                </p>
+                <p className="text-[10px] text-text-light/35 font-mono tabular-nums">
+                  {(item.value?.visits ?? 0).toLocaleString()}회
+                </p>
+              </div>
+            ))}
+          </div>
+          <p className="mt-2 text-[10.5px] leading-relaxed text-text-light/35">
+            #admin에 로그인한 브라우저와 점검용 프로그램은 여기로 셉니다. 관리자 화면에서 한 번 켜 두면 이 브라우저는
+            계속 관리자·점검으로 계산되어 고객 숫자를 부풀리지 않습니다.
+          </p>
         </div>
 
         {visitorSummary?.recentDays && visitorSummary.recentDays.length > 0 && (
           <div className="pt-2 border-t border-white/5">
             <div className="text-[11px] text-text-light/55 font-semibold mb-2.5">
-              최근 7일 일별 방문자 추이 (명)
+              최근 7일 일별 방문자 추이 (순수 고객, 명)
             </div>
             <div className="grid grid-cols-7 gap-2 items-end h-20">
               {(() => {
+                const customerOf = (d: { customerVisitors?: number; uniqueVisitors: number }) =>
+                  typeof d.customerVisitors === 'number' ? d.customerVisitors : d.uniqueVisitors;
                 const maxVal = Math.max(
                   1,
-                  ...visitorSummary.recentDays.map((d) => d.uniqueVisitors)
+                  ...visitorSummary.recentDays.map((d) => customerOf(d))
                 );
                 return visitorSummary.recentDays.map((day, idx) => {
-                  const pct = Math.max(8, Math.round((day.uniqueVisitors / maxVal) * 100));
+                  const customerCount = customerOf(day);
+                  const internalCount = day.internalVisitors ?? 0;
+                  const pct = Math.max(8, Math.round((customerCount / maxVal) * 100));
                   const isToday = idx === visitorSummary.recentDays.length - 1;
                   return (
                     <div
                       key={day.dateKey}
                       className="flex flex-col items-center gap-1 h-full justify-end"
-                      title={`${day.dateKey}: ${day.uniqueVisitors}명 (방문 ${day.visits}회)`}
+                      title={`${day.dateKey}: 고객 ${customerCount}명 · 관리자·점검 ${internalCount}명 (접속 ${day.visits}회)`}
                     >
                       <span className="text-[10px] font-mono tabular-nums text-text-light/75">
-                        {day.uniqueVisitors}
+                        {customerCount}
                       </span>
                       <div className="w-full max-w-[36px] bg-white/5 rounded-t-md h-10 flex items-end overflow-hidden">
                         <div
                           className={`w-full rounded-t-md transition-all ${
                             isToday ? 'bg-neon' : 'bg-emerald-400/70'
                           }`}
-                          style={{ height: `${day.uniqueVisitors > 0 ? pct : 6}%` }}
+                          style={{ height: `${customerCount > 0 ? pct : 6}%` }}
                         />
                       </div>
                       <span
@@ -2085,6 +2177,11 @@ export default function AdminDashboard({
                         {isApiCall ? <Cpu size={10} /> : <Compass size={10} />}
                         {log.featureAccess}
                       </span>
+                      {log.isInternal ? (
+                        <span className="ml-1 inline-flex items-center px-1.5 py-0.5 text-[10px] font-bold rounded-md bg-white/10 text-text-light/70 border border-white/10">
+                          관리자·점검
+                        </span>
+                      ) : null}
                     </td>
                     <td className="py-3 px-4 max-w-[200px] truncate text-[10px] text-text-light/45 font-mono">
                       Ref: {log.referrer} | {log.userAgent}

@@ -204,6 +204,28 @@ function getShareEntryRef(): string {
   return '';
 }
 
+/** 
+ * 이 브라우저가 관리자·점검용인지 판별합니다(방문 통계에서 고객 수를 부풀리지 않게).
+ * - #admin 화면(관리자 대시보드)을 열면 localStorage에 표시가 남아 계속 유지됩니다.
+ */
+const isInternalBrowser = (): boolean => {
+  try {
+    if (localStorage.getItem('any1_admin_device') === '1') return true;
+  } catch {
+    /* ignore */
+  }
+  try {
+    const hash = (window.location.hash || '').replace(/^#\/?/, '').toLowerCase();
+    if (hash.startsWith('admin')) return true;
+    const params = new URLSearchParams(window.location.search);
+    const adminParam = (params.get('admin') || '').toLowerCase();
+    if (adminParam === '1' || adminParam === 'true') return true;
+  } catch {
+    /* ignore */
+  }
+  return false;
+};
+
 export default function App() {
   const iconVersion = useAppIconVersion();
   const [initialViewId] = useState<string>(() => getInitialViewId());
@@ -681,7 +703,8 @@ export default function App() {
             isSiteEntry: true,
             userAgent: navigator.userAgent,
             referrer: document.referrer || 'Direct',
-            featureAccess: 'Dashboard Home (최초 방문)'
+            featureAccess: 'Dashboard Home (최초 방문)',
+            isInternal: isInternalBrowser()
           })
         });
         sessionStorage.setItem('any1_session_logged', 'true');
@@ -786,7 +809,8 @@ export default function App() {
             visitorId,
             isSiteEntry: false,
             featureAccess: `${activeF.title} (기능 화면 진입)`,
-            referrer: 'Sidebar Navigation'
+            referrer: 'Sidebar Navigation',
+            isInternal: isInternalBrowser()
           })
         }).catch(err => console.warn(err));
       }

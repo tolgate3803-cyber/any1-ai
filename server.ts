@@ -1261,12 +1261,18 @@ async function startServer() {
     visitorHashes: string[];
     entryVisits: number;
     pageHits: number;
+    /** 2026-12-12부터: 관리자·점검(사장님·사과) 몫 — 전체 값에서 빼면 순수 외부 고객이 됩니다. */
+    internalVisitorHashes?: string[];
+    internalEntryVisits?: number;
+    internalPageHits?: number;
   }
 
   interface VisitorStatsStore {
     allTimeVisits: number;
     allTimeHits: number;
     backfilledFromVisitsLog?: boolean;
+    /** 고객/관리자 분리를 시작한 시각(ISO). 이 이전 기록은 '기존 합산'입니다. */
+    splitStartedAt?: string;
     daily: Record<string, DailyVisitorStats>;
   }
 
@@ -1325,6 +1331,8 @@ async function startServer() {
             allTimeVisits: Number(parsed.allTimeVisits) || 0,
             allTimeHits: Number(parsed.allTimeHits) || 0,
             backfilledFromVisitsLog: Boolean(parsed.backfilledFromVisitsLog),
+            splitStartedAt:
+              typeof parsed.splitStartedAt === "string" ? parsed.splitStartedAt : undefined,
             daily: parsed.daily
           };
           return visitorStatsCache;
@@ -1339,6 +1347,7 @@ async function startServer() {
       allTimeVisits: 0,
       allTimeHits: 0,
       backfilledFromVisitsLog: true,
+      splitStartedAt: new Date().toISOString(),
       daily: {}
     };
 
@@ -1382,6 +1391,8 @@ async function startServer() {
     ip: string;
     userAgent: string;
     isSiteEntry: boolean;
+    /** 관리자·점검(사장님·사과·#admin 화면·점검 프로그램)에서 온 접속인지 */
+    isInternal?: boolean;
   }) => {
     try {
       const store = loadVisitorStats();
@@ -1389,6 +1400,7 @@ async function startServer() {
       if (!store.daily[todayKey]) {
         store.daily[todayKey] = { visitorHashes: [], entryVisits: 0, pageHits: 0 };
       }
+      if (!store.splitStartedAt) store.splitStartedAt = new Date().toISOString();
 
       const rawId =
         opts.visitorId && opts.visitorId.trim().length >= 6 && opts.visitorId.trim().length <= 128
@@ -1408,6 +1420,19 @@ async function startServer() {
       bucket.pageHits += 1;
       store.allTimeHits += 1;
 
+      // 관리자·점검 몫은 따로 세어 둔다(전체 값에서 빼면 순수 외부 고객).
+      if (opts.isInternal) {
+        if (!bucket.internalVisitorHashes) bucket.internalVisitorHashes = [];
+        if (
+          !bucket.internalVisitorHashes.includes(vHash) &&
+          bucket.internalVisitorHashes.length < 50000
+        ) {
+          bucket.internalVisitorHashes.push(vHash);
+        }
+        if (opts.isSiteEntry) bucket.internalEntryVisits = (bucket.internalEntryVisits || 0) + 1;
+        bucket.internalPageHits = (bucket.internalPageHits || 0) + 1;
+      }
+
       // Prune daily buckets older than 400 days to keep file compact
       const cutoffKey = toKstDateKey(Date.now() - 400 * 86400000);
       for (const dk of Object.keys(store.daily)) {
@@ -1425,21 +1450,43 @@ async function startServer() {
   const computePeriodVisitorStats = (store: VisitorStatsStore, days: number) => {
     const keys = getKstRollingKeys(days);
     const uniqueSet = new Set<string>();
+    const customerSet = new Set<string>();
+    const internalSet = new Set<string>();
     let visits = 0;
     let hits = 0;
+    let internalVisits = 0;
+    let internalHits = 0;
     for (const key of keys) {
       const b = store.daily[key];
       if (!b) continue;
       visits += Number(b.entryVisits) || 0;
       hits += Number(b.pageHits) || 0;
+      const dayInternal = new Set<string>(b.internalVisitorHashes || []);
       for (const h of b.visitorHashes || []) {
         uniqueSet.add(h);
+        if (dayInternal.has(h)) internalSet.add(h);
+        else customerSet.add(h);
       }
+      for (const h of dayInternal) internalSet.add(h);
+      internalVisits += Number(b.internalEntryVisits) || 0;
+      internalHits += Number(b.internalPageHits) || 0;
     }
     return {
       uniqueVisitors: uniqueSet.size,
       visits,
-      hits
+      hits,
+      /** 순수 외부 고객 */
+      customer: {
+        uniqueVisitors: customerSet.size,
+        visits: Math.max(0, visits - internalVisits),
+        hits: Math.max(0, hits - internalHits)
+      },
+      /** 관리자·점검(사장님·사과·#admin 화면·점검 프로그램) */
+      internal: {
+        uniqueVisitors: internalSet.size,
+        visits: internalVisits,
+        hits: internalHits
+      }
     };
   };
 
@@ -1449,11 +1496,18 @@ async function startServer() {
     const last7Keys = getKstRollingKeys(7).reverse();
     const recentDays = last7Keys.map((dk) => {
       const b = store.daily[dk];
+      const customerHashes = (b?.visitorHashes || []).filter(
+        (h) => !(b?.internalVisitorHashes || []).includes(h)
+      );
       return {
         dateKey: dk,
         label: dk.slice(5).replace("-", "/"),
         uniqueVisitors: b ? (b.visitorHashes || []).length : 0,
-        visits: b ? Number(b.entryVisits) || 0 : 0
+        visits: b ? Number(b.entryVisits) || 0 : 0,
+        /** 그날 순수 외부 고객 */
+        customerVisitors: customerHashes.length,
+        /** 그날 관리자·점검 */
+        internalVisitors: b ? (b.internalVisitorHashes || []).length : 0
       };
     });
 
@@ -1465,6 +1519,7 @@ async function startServer() {
       year: computePeriodVisitorStats(store, 365),
       allTimeVisits: Number(store.allTimeVisits) || 0,
       allTimeHits: Number(store.allTimeHits) || 0,
+      splitStartedAt: store.splitStartedAt || null,
       recentDays,
       storage: visitorStatsSyncRef ? visitorStatsSyncRef.status() : null
     };
@@ -1482,13 +1537,19 @@ async function startServer() {
       daily[key] = {
         visitorHashes: Array.isArray(bucket?.visitorHashes) ? bucket.visitorHashes.slice(-5000) : [],
         entryVisits: Number(bucket?.entryVisits) || 0,
-        pageHits: Number(bucket?.pageHits) || 0
+        pageHits: Number(bucket?.pageHits) || 0,
+        internalVisitorHashes: Array.isArray(bucket?.internalVisitorHashes)
+          ? bucket.internalVisitorHashes.slice(-5000)
+          : [],
+        internalEntryVisits: Number(bucket?.internalEntryVisits) || 0,
+        internalPageHits: Number(bucket?.internalPageHits) || 0
       };
     }
     let snapshot: VisitorStatsStore = {
       allTimeVisits: Number(store.allTimeVisits) || 0,
       allTimeHits: Number(store.allTimeHits) || 0,
       backfilledFromVisitsLog: Boolean(store.backfilledFromVisitsLog),
+      splitStartedAt: store.splitStartedAt,
       daily
     };
     // 너무 커지면 오래된 날짜부터 방문자 해시를 줄입니다(횟수는 유지).
@@ -1527,12 +1588,18 @@ async function startServer() {
       const hashes = Array.isArray(bucket.visitorHashes)
         ? bucket.visitorHashes.filter((v: unknown): v is string => typeof v === "string")
         : [];
+      const internalHashes = Array.isArray(bucket.internalVisitorHashes)
+        ? bucket.internalVisitorHashes.filter((v: unknown): v is string => typeof v === "string")
+        : [];
       const prev = daily[key];
       if (!prev) {
         daily[key] = {
           visitorHashes: hashes.slice(-50000),
           entryVisits: Number(bucket.entryVisits) || 0,
-          pageHits: Number(bucket.pageHits) || 0
+          pageHits: Number(bucket.pageHits) || 0,
+          internalVisitorHashes: internalHashes.slice(-50000),
+          internalEntryVisits: Number(bucket.internalEntryVisits) || 0,
+          internalPageHits: Number(bucket.internalPageHits) || 0
         };
         return;
       }
@@ -1541,6 +1608,17 @@ async function startServer() {
       prev.visitorHashes = Array.from(merged).slice(-50000);
       prev.entryVisits = Math.max(prev.entryVisits, Number(bucket.entryVisits) || 0);
       prev.pageHits = Math.max(prev.pageHits, Number(bucket.pageHits) || 0);
+      const mergedInternal = new Set<string>(prev.internalVisitorHashes || []);
+      for (const hash of internalHashes) mergedInternal.add(hash);
+      prev.internalVisitorHashes = Array.from(mergedInternal).slice(-50000);
+      prev.internalEntryVisits = Math.max(
+        Number(prev.internalEntryVisits) || 0,
+        Number(bucket.internalEntryVisits) || 0
+      );
+      prev.internalPageHits = Math.max(
+        Number(prev.internalPageHits) || 0,
+        Number(bucket.internalPageHits) || 0
+      );
     };
     for (const [key, bucket] of Object.entries(local.daily || {})) addDay(key, bucket);
     for (const [key, bucket] of Object.entries(remoteDaily)) addDay(key, bucket);
@@ -1549,6 +1627,13 @@ async function startServer() {
       allTimeVisits: Math.max(Number(local.allTimeVisits) || 0, Number(remote.allTimeVisits) || 0),
       allTimeHits: Math.max(Number(local.allTimeHits) || 0, Number(remote.allTimeHits) || 0),
       backfilledFromVisitsLog: Boolean(local.backfilledFromVisitsLog || remote.backfilledFromVisitsLog),
+      splitStartedAt:
+        typeof local.splitStartedAt === "string" && typeof remote.splitStartedAt === "string"
+          ? local.splitStartedAt < remote.splitStartedAt
+            ? local.splitStartedAt
+            : remote.splitStartedAt
+          : (typeof local.splitStartedAt === "string" ? local.splitStartedAt : remote.splitStartedAt) ||
+            undefined,
       daily
     };
   };
@@ -3437,7 +3522,7 @@ async function startServer() {
   // Track page view or feature selection
   app.post("/api/admin/track-visit", (req, res) => {
     try {
-      const { country, regionName, city, userAgent, referrer, featureAccess, visitorId, isSiteEntry } =
+      const { country, regionName, city, userAgent, referrer, featureAccess, visitorId, isSiteEntry, isInternal } =
         req.body || {};
 
       const clientIp = resolveVisitorIp(req);
@@ -3451,6 +3536,11 @@ async function startServer() {
         Boolean(isSiteEntry) ||
         safeFeature.includes("최초 방문") ||
         safeFeature === "Dashboard Home";
+      // 관리자·점검(사장님·사과·#admin 화면·점검 프로그램)에서 온 접속은 고객 집계에서 뻐니다.
+      const internalFlag =
+        isInternal === true ||
+        String(req.headers["x-internal-audit"] || "").trim() === "1" ||
+        /bot|crawl|spider|headless|playwright|puppeteer|curl|wget|python|pickle|keepalive/i.test(safeUa);
 
       // The browser does not send a location, so resolve whatever is missing from the IP.
       const providedCountry = cleanGeoField(country);
@@ -3468,7 +3558,8 @@ async function startServer() {
         city: providedCity || "Unknown",
         userAgent: safeUa,
         referrer: safeReferrer,
-        featureAccess: safeFeature
+        featureAccess: safeFeature,
+        isInternal: internalFlag
       };
 
       saveVisit(newVisit);
@@ -3476,7 +3567,8 @@ async function startServer() {
         visitorId: typeof visitorId === "string" ? visitorId : undefined,
         ip: finalIp,
         userAgent: safeUa,
-        isSiteEntry: siteEntryFlag
+        isSiteEntry: siteEntryFlag,
+        isInternal: internalFlag
       });
       res.json({ success: true });
 
