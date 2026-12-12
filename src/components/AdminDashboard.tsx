@@ -669,6 +669,17 @@ export default function AdminDashboard({
 
   // Calculate stats
   const totalVisits = logs.length;
+  // 분리 시작일 이전 날짜(어제 등)는 나눠 둔 값이 없어 '합산'으로 표시합니다.
+  const splitDateKey = visitorSummary?.splitStartedAt
+    ? new Date(visitorSummary.splitStartedAt).toLocaleDateString('en-CA', { timeZone: 'Asia/Seoul' })
+    : '';
+  const yesterdayKey = visitorSummary?.dateKey
+    ? new Date(new Date(`${visitorSummary.dateKey}T00:00:00Z`).getTime() - 86400000)
+        .toISOString()
+        .slice(0, 10)
+    : '';
+  const yesterdayPreSplit = Boolean(splitDateKey && yesterdayKey && yesterdayKey < splitDateKey);
+
   const uniqueIps = new Set(logs.map(l => l.ip)).size;
   
   // Unique countries and regions
@@ -1740,7 +1751,14 @@ export default function AdminDashboard({
           </div>
 
           <div className="bg-[#070D19] border border-white/10 p-4 sm:p-5 rounded-xl">
-            <span className="text-[11px] text-text-light/70 font-bold block mb-1">어제 고객</span>
+            <span className="flex flex-wrap items-center gap-1 text-[11px] text-text-light/70 font-bold mb-1">
+              어제 고객
+              {yesterdayPreSplit ? (
+                <span className="px-1.5 py-0.5 rounded bg-white/10 text-[9.5px] font-bold text-text-light/60">
+                  분리 전 합산
+                </span>
+              ) : null}
+            </span>
             <div className="flex items-baseline gap-1">
               <span className="text-2xl sm:text-3xl font-black text-white font-mono tabular-nums">
                 {(visitorSummary?.yesterday?.customer?.uniqueVisitors ?? 0).toLocaleString()}
