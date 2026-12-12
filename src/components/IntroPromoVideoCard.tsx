@@ -1,0 +1,132 @@
+import React, { useEffect, useRef, useState } from 'react';
+import { ChevronUp, Play, Video, Volume2 } from 'lucide-react';
+
+/**
+ * 첫 화면 상단 소개 영상 카드.
+ * - 사장님이 직접 편집한 19초 홍보 영상(public/intro-promo.mp4)을 무음 자동 재생으로 보여 줍니다.
+ * - 영상 파일은 저장·다운로드 메뉴가 뜨지 않도록 막아 두었습니다(우클릭·길게 누르기·PiP·다운로드 버튼).
+ *   화면 녹화까지 막을 수는 없으므로, 일반 브라우저에서 저장되지 않는 수준의 보호입니다.
+ */
+const PROMO_SRC = '/intro-promo.mp4';
+const PROMO_POSTER = '/intro-promo-poster.jpg';
+
+export const IntroPromoVideoCard: React.FC = () => {
+  const [isOpen, setIsOpen] = useState(true);
+  const [isPlayAllowed, setIsPlayAllowed] = useState(false);
+  const videoRef = useRef<HTMLVideoElement | null>(null);
+
+  // 휴대폰 절전 모드·모션 최소화 설정이면 자동 재생하지 않고 포스터만 보여 줍니다.
+  useEffect(() => {
+    try {
+      const nav: any = navigator;
+      if (nav?.connection?.saveData) return;
+      if (
+        typeof window.matchMedia === 'function' &&
+        window.matchMedia('(prefers-reduced-motion: reduce)').matches
+      ) {
+        return;
+      }
+    } catch {
+      // 설정을 읽지 못하면 기본 동작(자동 재생)으로 진행
+    }
+    const timer = window.setTimeout(() => setIsPlayAllowed(true), 800);
+    return () => window.clearTimeout(timer);
+  }, []);
+
+  useEffect(() => {
+    if (!isOpen || !isPlayAllowed) return;
+    const el = videoRef.current;
+    if (!el) return;
+    const played = el.play?.();
+    if (played && typeof played.catch === 'function') {
+      played.catch(() => {
+        // 자동 재생이 막히면 포스터가 그대로 남습니다.
+      });
+    }
+  }, [isOpen, isPlayAllowed]);
+
+  const blockContextMenu = (event: React.MouseEvent) => {
+    event.preventDefault();
+  };
+
+  return (
+    <section
+      aria-label="ojust.kr 소개 영상"
+      className="mx-auto mb-6 sm:mb-8 max-w-7xl select-none rounded-2xl border border-neon/35 bg-[#0B1426] p-4 sm:p-5 shadow-[0_18px_45px_rgba(0,0,0,0.45)]"
+      style={{ WebkitTouchCallout: 'none' }}
+      onContextMenu={blockContextMenu}
+    >
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div className="min-w-0">
+          <div className="flex items-center gap-1.5 text-[11px] sm:text-xs font-bold text-neon">
+            <Video size={13} />
+            <span>소개 영상</span>
+          </div>
+          <h2 className="mt-1 text-base sm:text-lg font-black text-white tracking-tight leading-snug">
+            ojust.kr 19초 소개 영상
+          </h2>
+          <p className="mt-1 text-[11px] sm:text-xs text-text-light/70 leading-relaxed">
+            재물운·건강운 카드부터 2027년 신년운세까지, ojust.kr에서 무료로 볼 수 있는 것을 먼저 확인해 보세요.
+          </p>
+        </div>
+
+        <button
+          type="button"
+          onClick={() => setIsOpen((prev) => !prev)}
+          className="shrink-0 inline-flex items-center gap-1.5 rounded-xl bg-[#111D35] hover:bg-[#162646] px-3 min-h-[36px] text-[11px] sm:text-xs font-bold text-neon border border-neon/30 hover:border-neon transition-colors cursor-pointer select-none"
+          aria-expanded={isOpen}
+          aria-label={isOpen ? '소개 영상 접기' : '소개 영상 보기'}
+        >
+          {isOpen ? (
+            <>
+              <ChevronUp size={14} />
+              <span>접기</span>
+            </>
+          ) : (
+            <>
+              <Play size={13} className="fill-current" />
+              <span>영상 보기</span>
+            </>
+          )}
+        </button>
+      </div>
+
+      {isOpen && (
+        <div className="mt-3 sm:mt-4">
+          <div
+            className="mx-auto w-full max-w-[780px] overflow-hidden rounded-xl border border-neon/20 bg-[#070D19] select-none"
+            style={{ WebkitTouchCallout: 'none' }}
+            onContextMenu={blockContextMenu}
+          >
+            <video
+              ref={videoRef}
+              src={PROMO_SRC}
+              poster={PROMO_POSTER}
+              autoPlay={isPlayAllowed}
+              muted
+              loop
+              playsInline
+              controls
+              preload="metadata"
+              controlsList="nodownload noremoteplayback"
+              disablePictureInPicture
+              draggable={false}
+              onContextMenu={blockContextMenu}
+              className="block w-full aspect-video object-cover bg-[#070D19] select-none"
+            >
+              브라우저가 동영상 재생을 지원하지 않습니다. 아래 '무료 사주 바로 보기'로 이용해 주세요.
+            </video>
+          </div>
+          <p className="mt-2 flex items-center justify-center gap-1.5 text-center text-[11px] text-text-light/60 leading-relaxed">
+            <Volume2 size={12} className="shrink-0 text-neon" />
+            <span>
+              소리는 기본 음소거로 재생됩니다. 영상 오른쪽 아래 스피커(🔊) 버튼을 누르면 소리를 켤 수 있어요.
+            </span>
+          </p>
+        </div>
+      )}
+    </section>
+  );
+};
+
+export default IntroPromoVideoCard;

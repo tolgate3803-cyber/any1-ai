@@ -14,6 +14,7 @@ import SajuAutoReportView from './components/SajuAutoReportView';
 import AdBillboard from './components/AdBillboard';
 import SiteMembershipCheckoutModal from './components/SiteMembershipCheckoutModal';
 import HeroVideoModal, { HeroVideoData } from './components/HeroVideoModal';
+import IntroPromoVideoCard from './components/IntroPromoVideoCard';
 import { PWAInstallButton, OfflineIndicator } from './components/PWAInstallButton';
 import sajuHeroShowcaseImg from './assets/images/saju_hero_showcase_1795837135613.jpg';
 import tarotEditorialImg from './assets/images/tarot_editorial_color_1795960594765.jpg';
@@ -71,6 +72,20 @@ function getNewYearDdayLabel(): string {
   const target = new Date('2027-01-01T00:00:00+09:00').getTime();
   const days = Math.ceil((target - Date.now()) / (1000 * 60 * 60 * 24));
   return days > 0 ? `D-${days}` : '신년운세 업데이트';
+}
+
+/**
+ * 2026-12-12: 사장님이 직접 편집한 19초 소개 영상을 첫 화면 상단 카드(IntroPromoVideoCard)로 올리면서,
+ * 예전 기본 홍보영상(/promo-any1-16x9.mp4)은 같은 화면에서 두 번 재생되지 않도록 대표 영상 칸에서 내렸습니다.
+ * 관리자 화면에서 다른 영상·이미지를 올리면 올린 그대로 다시 보입니다.
+ */
+const RETIRED_HERO_MEDIA_URLS = new Set(['/promo-any1-16x9.mp4']);
+
+function normalizeHeroVideo(video: HeroVideoData): HeroVideoData {
+  if (video?.mediaUrl && RETIRED_HERO_MEDIA_URLS.has(video.mediaUrl)) {
+    return { mediaType: 'none', mediaUrl: '', title: '' };
+  }
+  return video;
 }
 
 const CATEGORY_TABS = [
@@ -237,8 +252,8 @@ export default function App() {
     membership: null
   });
   const [heroVideo, setHeroVideo] = useState<HeroVideoData>({
-    mediaType: 'video',
-    mediaUrl: '/promo-any1-16x9.mp4',
+    mediaType: 'none',
+    mediaUrl: '',
     title: ''
   });
   const [isHeroVideoModalOpen, setIsHeroVideoModalOpen] = useState(false);
@@ -525,7 +540,7 @@ export default function App() {
       .then((res) => res.json())
       .then((data) => {
         if (active && data?.success && data.video) {
-          setHeroVideo(data.video);
+          setHeroVideo(normalizeHeroVideo(data.video));
           setHeroVideoError(false);
         }
       })
@@ -1303,6 +1318,9 @@ export default function App() {
                       </span>
                     </button>
                   </div>
+
+                  {/* 첫 화면 상단: 사장님이 직접 편집한 ojust.kr 소개 영상(19초) */}
+                  <IntroPromoVideoCard />
 
                   <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-stretch">
                     {/* Left Column: Headline, Value Copy & Action Controls */}
