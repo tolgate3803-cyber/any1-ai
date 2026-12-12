@@ -102,6 +102,8 @@ interface VisitorPeriodStats {
 interface VisitorSummary {
   dateKey: string;
   today: VisitorPeriodStats;
+  /** 어제 하루치 (2026-12-12 추가) */
+  yesterday?: VisitorPeriodStats;
   week: VisitorPeriodStats;
   month: VisitorPeriodStats;
   year: VisitorPeriodStats;
@@ -1723,7 +1725,7 @@ export default function AdminDashboard({
           )}
         </div>
 
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3.5 sm:gap-4">
+        <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4">
           <div className="bg-[#070D19] border border-neon/35 p-4 sm:p-5 rounded-xl">
             <span className="text-[11px] text-neon font-bold block mb-1">오늘 고객</span>
             <div className="flex items-baseline gap-1">
@@ -1734,6 +1736,19 @@ export default function AdminDashboard({
             </div>
             <p className="text-[11px] text-text-light/45 mt-1.5 font-mono tabular-nums">
               접속 {(visitorSummary?.today.customer?.visits ?? 0).toLocaleString()}회 ({visitorSummary?.dateKey || 'KST'})
+            </p>
+          </div>
+
+          <div className="bg-[#070D19] border border-white/10 p-4 sm:p-5 rounded-xl">
+            <span className="text-[11px] text-text-light/70 font-bold block mb-1">어제 고객</span>
+            <div className="flex items-baseline gap-1">
+              <span className="text-2xl sm:text-3xl font-black text-white font-mono tabular-nums">
+                {(visitorSummary?.yesterday?.customer?.uniqueVisitors ?? 0).toLocaleString()}
+              </span>
+              <span className="text-xs text-text-light/60 font-semibold">명</span>
+            </div>
+            <p className="text-[11px] text-text-light/45 mt-1.5 font-mono tabular-nums">
+              접속 {(visitorSummary?.yesterday?.customer?.visits ?? 0).toLocaleString()}회
             </p>
           </div>
 
@@ -1795,9 +1810,10 @@ export default function AdminDashboard({
               {deviceInternal ? '✓ 이 브라우저 = 관리자 기기' : '이 브라우저 = 손님으로 셈'}
             </button>
           </div>
-          <div className="mt-2 grid grid-cols-4 gap-2 text-center">
+          <div className="mt-2 grid grid-cols-2 sm:grid-cols-5 gap-2 text-center">
             {([
               { label: '오늘', value: visitorSummary?.today.internal },
+              { label: '어제', value: visitorSummary?.yesterday?.internal },
               { label: '7일', value: visitorSummary?.week.internal },
               { label: '30일', value: visitorSummary?.month.internal },
               { label: '365일', value: visitorSummary?.year.internal },

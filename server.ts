@@ -1490,6 +1490,33 @@ async function startServer() {
     };
   };
 
+  /** 하루치(어제·오늘) 고객/관리자 분리 통계 */
+  const computeDayVisitorStats = (store: VisitorStatsStore, dayKey: string) => {
+    const b = store.daily[dayKey];
+    const hashes = b?.visitorHashes || [];
+    const internalHashes = new Set<string>(b?.internalVisitorHashes || []);
+    const customerHashes = hashes.filter((h) => !internalHashes.has(h));
+    const visits = Number(b?.entryVisits) || 0;
+    const hits = Number(b?.pageHits) || 0;
+    const internalVisits = Number(b?.internalEntryVisits) || 0;
+    const internalHits = Number(b?.internalPageHits) || 0;
+    return {
+      uniqueVisitors: hashes.length,
+      visits,
+      hits,
+      customer: {
+        uniqueVisitors: customerHashes.length,
+        visits: Math.max(0, visits - internalVisits),
+        hits: Math.max(0, hits - internalHits)
+      },
+      internal: {
+        uniqueVisitors: internalHashes.size,
+        visits: internalVisits,
+        hits: internalHits
+      }
+    };
+  };
+
   const getVisitorSummary = () => {
     const store = loadVisitorStats();
     const todayKey = toKstDateKey();
@@ -1514,6 +1541,7 @@ async function startServer() {
     return {
       dateKey: todayKey,
       today: computePeriodVisitorStats(store, 1),
+      yesterday: computeDayVisitorStats(store, getKstRollingKeys(2)[1]),
       week: computePeriodVisitorStats(store, 7),
       month: computePeriodVisitorStats(store, 30),
       year: computePeriodVisitorStats(store, 365),
