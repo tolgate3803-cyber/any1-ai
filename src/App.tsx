@@ -1447,10 +1447,10 @@ export default function App() {
                         <button
                           type="button"
                           onClick={() => navigateTo('saju')}
-                          className="min-h-[42px] px-2.5 py-2 rounded-xl border border-neon bg-neon text-bg-dark text-[11px] sm:text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-[0_6px_18px_rgba(230,194,109,0.25)] hover:bg-[#f2d488]"
+                          className="min-h-[42px] px-2.5 py-2 rounded-xl border border-neon bg-neon text-bg-dark text-[10px] sm:text-xs font-extrabold leading-tight text-center transition-all flex items-center justify-center gap-1.5 cursor-pointer shadow-[0_6px_18px_rgba(230,194,109,0.25)] hover:bg-[#f2d488]"
                         >
                           <Sparkles size={13} className="shrink-0" />
-                          <span className="truncate">무료로 지금 바로 보기</span>
+                          <span className="min-w-0">무료로 지금 바로 보기</span>
                         </button>
                         <button
                           type="button"
@@ -1458,18 +1458,18 @@ export default function App() {
                             setDailyFortuneTab('compat');
                             navigateTo('daily-fortune');
                           }}
-                          className="min-h-[42px] px-2.5 py-2 rounded-xl border border-[#FEE500]/35 bg-[#0B1426] hover:bg-[#111E38] hover:border-[#FEE500] text-[#FEE500] text-[11px] sm:text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                          className="min-h-[42px] px-2.5 py-2 rounded-xl border border-[#FEE500]/35 bg-[#0B1426] hover:bg-[#111E38] hover:border-[#FEE500] text-[#FEE500] text-[10px] sm:text-xs font-extrabold leading-tight text-center transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           <MessageCircle size={13} className="shrink-0" />
-                          <span className="truncate">카톡 공유 카드</span>
+                          <span className="min-w-0">카톡 공유 카드</span>
                         </button>
                         <button
                           type="button"
                           onClick={() => navigateTo('tts')}
-                          className="min-h-[42px] px-2.5 py-2 rounded-xl border border-neon/35 bg-[#0B1426] hover:bg-[#111E38] hover:border-neon text-neon text-[11px] sm:text-xs font-extrabold transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                          className="min-h-[42px] px-2.5 py-2 rounded-xl border border-neon/35 bg-[#0B1426] hover:bg-[#111E38] hover:border-neon text-neon text-[10px] sm:text-xs font-extrabold leading-tight text-center transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                         >
                           <Mic2 size={13} className="shrink-0" />
-                          <span className="truncate">AI 보이스</span>
+                          <span className="min-w-0">AI 보이스</span>
                         </button>
                       </div>
 
@@ -1499,7 +1499,7 @@ export default function App() {
                             <Layers size={12} />
                             <span>직관 타로 · 78장 아카이브</span>
                           </div>
-                          <h2 className="text-sm sm:text-base font-bold text-white group-hover:text-neon transition-colors truncate">
+                          <h2 className="text-sm sm:text-base font-bold text-white group-hover:text-neon transition-colors leading-snug">
                             오늘의 타로 카드 직접 뽑기
                           </h2>
                           <p className="text-xs text-text-light/65 line-clamp-2 leading-relaxed">
