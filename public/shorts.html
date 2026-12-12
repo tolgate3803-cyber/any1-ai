@@ -4,8 +4,8 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>숏폼 기획안 생성기 – 30초 쇼츠 대본·촬영 가이드 무료 | Any1 AI</title>
-<meta name="description" content="업종과 타깃만 넣으면 유튜브 쇼츠·인스타 릴스용 30초 대본, 장면 구성, 광고주 촬영 가이드, 편집자 요청서까지 무료로 만들어 드립니다. 회원가입 없이 ojust.kr에서 바로." />
-<meta name="keywords" content="숏폼 기획안, 쇼츠 대본, 릴스 대본, 숏폼 제작, 촬영 가이드, 편집 요청서, ojust.kr, Any1 AI" />
+<meta name="description" content="업종과 타깃만 넣으면 유튜브 쇼츠·인스타 릴스용 30초 대본, 장면 구성, 광고주 촬영 가이드, 편집자 요청서, 그리고 YouTube Create '동영상 생성'에 바로 붙여도 막히지 않는 AI 영상용 장면 묘사까지 무료로 만들어 드립니다. 회원가입 없이 ojust.kr에서 바로." />
+<meta name="keywords" content="숏폼 기획안, 쇼츠 대본, 릴스 대본, 숏폼 제작, 촬영 가이드, 편집 요청서, 유튜브 AI 영상, YouTube Create 동영상 생성, AI 영상 문구, ojust.kr, Any1 AI" />
 <meta name="robots" content="index, follow" />
 <link rel="canonical" href="https://ojust.kr/shorts" />
 <meta property="og:type" content="website" />
@@ -434,6 +434,7 @@
         <button class="tab active" data-tab="script" type="button">대본·장면</button>
         <button class="tab" data-tab="shoot" type="button">광고주 촬영 가이드</button>
         <button class="tab" data-tab="editor" type="button">편집자 요청서</button>
+        <button class="tab" data-tab="ytai" type="button">🎬 유튜브 AI 영상용</button>
         <button class="tab" data-tab="plain" type="button">전체 글 (복사용)</button>
       </div>
 
@@ -462,6 +463,18 @@
           <button class="btn-sm accent" type="button" data-copy="editorBox">📋 복사</button>
         </div>
         <div class="guide-box" id="editorBox"></div>
+      </div>
+
+      <div id="paneYtai" class="hidden">
+        <div class="pane-toolbar">
+          <span>YouTube Create <b>동영상 생성</b> 칸에 그대로 붙여도 막히지 않는 장면 묘사예요.</span>
+          <button class="btn-sm accent" type="button" data-copy="ytaiBox">📋 AI 영상 문구 복사</button>
+        </div>
+        <div class="guide-box" id="ytaiBox"></div>
+        <div style="margin-top:9px; font-size:12.5px; line-height:1.65; color:var(--muted);">
+          ✔ 사이트 주소(도메인)·따옴표 대사·“말하기” 지시를 모두 빼고 <b>장면만</b> 적었어요.<br>
+          ✔ 그래도 막히면 첫 줄의 브랜드 표현을 지우고 장면 문장만 넣어 보세요.
+        </div>
       </div>
 
       <div id="panePlain" class="hidden">
@@ -629,6 +642,86 @@ function scriptText() {
   );
 }
 
+/* ---------- 🎬 유튜브 AI 영상용(YouTube Create '동영상 생성') 순수 장면 문구 ---------- */
+/* 주소·도메인·따옴표 대사·말하기 지시를 지워 필터에 걸리지 않는 장면 묘사만 남깁니다. */
+function cleanForAi(text) {
+  return String(text || '')
+    .replace(/https?:\/\/\S+/gi, ' ')
+    .replace(/www\.\S+/gi, ' ')
+    .replace(/[a-z0-9][a-z0-9-]*(?:\.[a-z0-9-]+)*\.[a-z]{2,}(?:\/\S*)?/gi, ' ')
+    .replace(/"[^"]*"|“[^”]*”|'[^']*'|‘[^’]*’|「[^」]*」|『[^』]*』|【[^】]*】|《[^》]*》/g, ' ')
+    .replace(/[()[\]{}<>]/g, ' ')
+    .replace(/(카메라를?\s*보고|대사|내레이션|인터뷰|(?:이|하)?라고\s*말\S*|하고\s*말\S*|말하\S*|말했\S*|외치\S*|소리치\S*|읽어\s*주\S*)/g, ' ')
+    .replace(/[·•■□▶◀→←#@|]/g, ' ')
+    .replace(/[!?~^]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/^[,.\-\s]+|[,.\-\s]+$/g, '');
+}
+
+/* 업종 키워드별 장면 소재 (사람 이름·대사 없이 사물·공간·빛만으로 구성) */
+const AI_SCENES = [
+  {
+    keys: ['사주', '운세', '타로', '궁합', '신년', '작명', '관상', '풍수', '별자리'],
+    hero: '깊은 남색과 금빛 조명이 어우러진 조용한 스튜디오 책상 위로, 별자리와 전통 문양이 은은하게 새겨진 카드가 천천히 떠오르는 장면',
+    detail: '금빛 테두리의 카드 한 장이 클로즈업되고 표면의 별자리 무늬와 미세한 빛가루가 반짝이며, 옆에 놓인 스마트폰 화면이 부드럽게 밝아지는 장면',
+    end: '창밖으로 밤하늘이 보이는 따뜻한 방 안에서 촛불과 황금빛 조명이 번지고, 화면이 천천히 어두워지는 장면',
+    mood: '고급스럽고 신비로운 밤의 분위기'
+  },
+  {
+    keys: ['건축', '도면', '견적', '리모델링', '시공', '건축주', '평수', '입찰', '공사', '설계'],
+    hero: '밝은 자연광이 쏟아지는 신축 주택의 넓은 거실, 나무 책상 위에 펼쳐진 도면과 서류, 옆에 놓인 태블릿 화면에서 입체 도면이 천천히 회전하는 장면',
+    detail: '연필이 도면 위를 그어 내리는 클로즈업, 종이 질감과 자·각도기가 가지런히 놓인 책상, 창밖으로 보이는 공사 현장의 골조',
+    end: '완성된 새집의 현관 앞, 늦은 오후 햇살이 마루와 벽을 비추며 카메라가 천천히 뒤로 물러나는 장면',
+    mood: '밝고 신뢰감 있는 오후의 분위기'
+  },
+  {
+    keys: ['병원', '치과', '한의원', '진료', '치료', '의원', '검진', '의사', '원장'],
+    hero: '햇살이 부드럽게 드는 밝고 깨끗한 진료실, 정돈된 의료 장비와 흰색 집기들이 차분하게 보이는 장면',
+    detail: '깨끗한 장비와 손 소독제, 창가 화분이 놓인 밝은 대기실 소파가 천천히 클로즈업되는 장면',
+    end: '넓은 창으로 초록 나무가 보이는 밝은 진료실, 화면이 환하게 밝아지며 편안한 분위기로 마무리되는 장면',
+    mood: '깨끗하고 편안한 낮의 분위기'
+  },
+  {
+    keys: ['식당', '카페', '맛집', '메뉴', '음식', '커피', '베이커리', '분식', '고기', '국물'],
+    hero: '김이 피어오르는 따뜻한 국물 요리가 클로즈업되고, 아침 햇살이 드는 아늑한 식당 테이블 위로 반찬과 수저가 가지런히 놓인 장면',
+    detail: '뜨거운 팬에서 지글거리며 음식이 담기는 클로즈업, 촉촉한 김과 윤기가 흐르는 재료의 질감',
+    end: '저녁 무렵 따뜻한 조명이 켜진 식당 창가, 빈 테이블과 의자가 아늑하게 물드는 장면',
+    mood: '따뜻하고 정겨운 분위기'
+  },
+  {
+    keys: ['변호사', '세무', '법률', '회계', '노무', '사무소', '상담', '세금'],
+    hero: '차분한 목재 서재, 두꺼운 서류와 만년필이 놓인 넓은 책상, 창밖으로 도시의 저녁 풍경이 보이는 장면',
+    detail: '서류 더미와 펼쳐진 노트, 손끝이 종이를 넘기는 클로즈업, 스탠드 조명의 따뜻한 빛',
+    end: '정돈된 상담실, 유리 문 너머로 보이는 복도 불빛이 부드럽게 번지는 장면',
+    mood: '차분하고 신뢰감 있는 분위기'
+  }
+];
+
+function buildYtAiText(plan) {
+  const brandLabel = cleanForAi(plan && plan.brand) || '프리미엄 서비스';
+  const hay = `${(plan && plan.brand) || ''} ${(plan && plan.target) || ''} ${(plan && plan.point) || ''}`;
+  const set = AI_SCENES.find(s => s.keys.some(k => hay.includes(k))) || {
+    hero: '밝은 자연광이 스며드는 고급스러운 공간, 매끈한 질감의 소품과 작은 화면이 중앙에 놓이고 배경이 부드럽게 흐려지는 장면',
+    detail: '핵심 소품 하나가 클로즈업되며 표면의 질감과 빛반사가 섬세하게 드러나고, 배경의 조명이 은은하게 번지는 장면',
+    end: '화면이 서서히 밝아지며 깔끔하게 정리된 공간이 넓게 보이고, 빛이 부드럽게 퍼지는 장면',
+    mood: '밝고 깔끔한 분위기'
+  };
+  const tail = `${set.mood}, 잔잔한 카메라 이동과 얕은 심도로 담은 세로 9:16 화면`;
+  return [
+    '■ 추천 1 · 대표 장면 (가장 안전)',
+    `${brandLabel} 콘셉트의 홍보 영상. ${set.hero}. ${tail}.`,
+    '',
+    '■ 추천 2 · 디테일 클로즈업',
+    `${brandLabel} 콘셉트의 홍보 영상. ${set.detail}. ${tail}.`,
+    '',
+    '■ 추천 3 · 마무리 분위기',
+    `${brandLabel} 콘셉트의 홍보 영상. ${set.end}. ${tail}.`,
+    '',
+    '※ 영상 생성 칸에는 한 장면씩 따로 넣으면 가장 잘 나옵니다. 셋을 이어 붙여 한 번에 넣어도 됩니다.'
+  ].join('\n');
+}
+
 /* ---------- 기획안 생성 ---------- */
 function buildPlan() {
   const brand = document.getElementById('inBrand').value.trim() || '내 브랜드';
@@ -694,7 +787,9 @@ function buildPlan() {
 - 수정 요청: 초안 전달 후 1~2회 자막·컷 미세 조정 포함 희망
 ${ref ? `- 참고 톤앤매너 링크: ${ref}` : ''}`;
 
-  currentPlan = { brand, target, point, ref, len, hooks, scenes, shootGuide, editorBrief, createdAt: new Date().toISOString().slice(0, 16).replace('T', ' ') };
+  const ytAi = buildYtAiText({ brand, target, point });
+
+  currentPlan = { brand, target, point, ref, len, hooks, scenes, shootGuide, editorBrief, ytAi, createdAt: new Date().toISOString().slice(0, 16).replace('T', ' ') };
   renderPlan();
 }
 
@@ -715,6 +810,8 @@ function renderPlan() {
     `).join('');
   document.getElementById('shootBox').textContent = currentPlan.shootGuide;
   document.getElementById('editorBox').textContent = currentPlan.editorBrief;
+  if (!currentPlan.ytAi) currentPlan.ytAi = buildYtAiText(currentPlan);
+  document.getElementById('ytaiBox').textContent = currentPlan.ytAi;
   document.getElementById('plainBox').textContent =
     `[숏폼 기획안 · ${currentPlan.brand} (${currentPlan.len}초)]\n\n` +
     `■ 후킹 카피\n` + currentPlan.hooks.map((h, i) => `${i + 1}. ${h}`).join('\n') + `\n\n` +
@@ -818,6 +915,7 @@ document.getElementById('tabBar').querySelectorAll('.tab').forEach(tab => {
     document.getElementById('paneScript').classList.toggle('hidden', target !== 'script');
     document.getElementById('paneShoot').classList.toggle('hidden', target !== 'shoot');
     document.getElementById('paneEditor').classList.toggle('hidden', target !== 'editor');
+    document.getElementById('paneYtai').classList.toggle('hidden', target !== 'ytai');
     document.getElementById('panePlain').classList.toggle('hidden', target !== 'plain');
   });
 });
