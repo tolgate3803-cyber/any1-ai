@@ -606,6 +606,20 @@ function textOf(id) {
   return el ? (el.innerText || el.textContent || '') : '';
 }
 
+/* 카톡·메모에 붙여넣기 좋게 줄바꿈을 살려 만든 대본 텍스트 */
+function scriptText() {
+  if (!currentPlan) return textOf('scriptBox');
+  return (
+    `[숏폼 대본·장면 · ${currentPlan.brand} (${currentPlan.len}초)]\n\n` +
+    `■ 후킹 카피\n` +
+    currentPlan.hooks.map((h, i) => `${i + 1}. ${h}`).join('\n') +
+    `\n\n■ 대본·장면\n` +
+    currentPlan.scenes
+      .map(s => `[${s.tc}] ${s.title}\n  ${s.line}\n  ${s.cam}`)
+      .join('\n\n')
+  );
+}
+
 /* ---------- 기획안 생성 ---------- */
 function buildPlan() {
   const brand = document.getElementById('inBrand').value.trim() || '내 브랜드';
@@ -827,7 +841,8 @@ document.getElementById('btnCopyAll').addEventListener('click', () => {
 document.querySelectorAll('[data-copy]').forEach(btn => {
   btn.addEventListener('click', () => {
     const id = btn.dataset.copy;
-    copyText(textOf(id), document.getElementById(id));
+    const text = id === 'scriptBox' ? scriptText() : textOf(id);
+    copyText(text, document.getElementById(id));
   });
 });
 
