@@ -340,6 +340,15 @@
   }
   .page-foot a { color: var(--accent); text-decoration: none; font-weight: 700; }
   .page-foot a:hover { text-decoration: underline; }
+
+  /* 좁은 휴대폰: 제목과 홈 버튼이 한 줄에 들어오게 */
+  @media (max-width: 480px) {
+    .slate-bar { padding: 10px 12px; }
+    .brand h1 { font-size: 15.5px; }
+    .brand h1 small { font-size: 10.5px; }
+    .home-btn { padding: 7px 10px; font-size: 12px; }
+    .card { padding: 12px; }
+  }
 </style>
 </head>
 <body>
