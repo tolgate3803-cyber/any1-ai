@@ -189,8 +189,8 @@ export default function PaymentCheckoutModal({
         ? { tone: 'ok', text: toastMessage || '복사 완료!' }
         : { tone: 'warn', text: '복사가 막혔어요. 계좌번호를 길게 눌러 직접 복사해 주세요.' }
     );
-    window.setTimeout(() => setCopiedField(null), 1800);
-    window.setTimeout(() => setCopyToast(null), ok ? 2600 : 4200);
+    window.setTimeout(() => setCopiedField(null), 3200);
+    window.setTimeout(() => setCopyToast(null), ok ? 5000 : 5200);
   };
 
   const currentPlan = plans.find((p) => p.id === selectedPlanId) || plans[0];
