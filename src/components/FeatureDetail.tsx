@@ -2462,9 +2462,9 @@ export default function FeatureDetail({ featureId, title, description, suggestio
     } else if (outcome === 'copied') {
       setResultShareNotice('2027 운세·궁합 링크를 복사했어요. 카톡 채팅창에 붙여넣기만 하면 됩니다.');
     } else if (outcome === 'cancelled') {
-      setResultShareNotice('공유 창을 닫으셨어요. 아래 “링크 복사” 버튼으로도 보낼 수 있어요.');
+      setResultShareNotice('공유 창을 닫으셨어요. 아래 “내 사주 결과 링크 복사” 버튼으로도 보낼 수 있어요.');
     } else {
-      setResultShareNotice('자동 복사가 막혀 있어요. 아래 “링크 복사” 버튼을 눌러 주세요.');
+      setResultShareNotice('자동 복사가 막혀 있어요. 아래 “내 사주 결과 링크 복사” 버튼을 눌러 주세요.');
     }
   };
 
