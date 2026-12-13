@@ -767,7 +767,7 @@ function renderJsonLd(page: LandingPage, canonical: string, siteUrl: string, now
         description,
         inLanguage: "ko-KR",
         isPartOf: { "@id": `${siteUrl}/#website` },
-        primaryImageOfPage: { "@type": "ImageObject", url: `${siteUrl}/og-banner-2027.png?v=20261213` },
+        primaryImageOfPage: { "@type": "ImageObject", url: `${siteUrl}/og-banner-2027.jpg?v=20261213` },
         about: { "@id": `${siteUrl}/#app` },
         breadcrumb: { "@id": `${canonical}#breadcrumb` }
       },
@@ -796,7 +796,7 @@ function renderJsonLd(page: LandingPage, canonical: string, siteUrl: string, now
 function renderHead(page: LandingPage, canonical: string, siteUrl: string, now: Date, noindex: boolean): string {
   const title = esc(applyTokens(page.title, now));
   const description = esc(applyTokens(page.description, now));
-  const image = `${siteUrl}/og-banner-2027.png?v=20261213`;
+  const image = `${siteUrl}/og-banner-2027.jpg?v=20261213`;
   return `<!doctype html>
 <html lang="ko">
 <head>
