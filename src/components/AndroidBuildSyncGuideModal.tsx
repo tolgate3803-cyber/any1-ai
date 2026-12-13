@@ -41,7 +41,7 @@ const CHECKLIST_ITEMS: ChecklistItem[] = [
     title: 'MainActivity.kt 최상단 package 이름 및 폴더 경로 확인',
     desc: '코드 맨 1번째 줄의 package 선언이 현재 빌드하려는 앱과 맞는지, 그리고 loadUrl(...) 주소가 예전 건축도면 주소가 아닌 Any1 AI 공식 주소인지 확인합니다.',
     targetFile: 'app > src > main > java > ... > MainActivity.kt',
-    criticalRule: 'loadUrl("https://ais-pre-euuwt3omoxka4yawduuy2q-307819514387.asia-northeast1.run.app")'
+    criticalRule: 'loadUrl("https://ojust.kr")'
   },
   {
     id: 'chk_namespace',
@@ -95,7 +95,7 @@ const APP_PRESETS = [
     id: 'any1',
     label: 'any1.ai',
     packageId: 'com.any1.ai',
-    url: 'https://ais-pre-euuwt3omoxka4yawduuy2q-307819514387.asia-northeast1.run.app',
+    url: 'https://ojust.kr',
     appName: 'Any1 AI'
   },
   {
@@ -617,7 +617,7 @@ class MainActivity : ComponentActivity() {
         <div className="mt-6 pt-4 border-t border-border-dark flex flex-col sm:flex-row items-center justify-between gap-3">
           <div className="text-[11px] text-text-light/55 flex items-center gap-2">
             <ExternalLink size={12} className="text-neon" />
-            <span>공식 URL: https://ais-pre-euuwt3omoxka4yawduuy2q-307819514387.asia-northeast1.run.app</span>
+            <span>공식 URL: https://ojust.kr</span>
           </div>
           <button
             onClick={onClose}

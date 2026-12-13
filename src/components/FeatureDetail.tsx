@@ -3117,12 +3117,12 @@ export default function App() {
               
               <div className="flex gap-2 bg-[#070D19] border border-[#1D2B46] rounded-xl p-3 items-center">
                 <span className="font-mono text-xs text-text-light/85 truncate flex-1 select-all">
-                  {typeof window !== 'undefined' ? window.location.origin : 'https://ais-pre-euuwt3omoxka4yawduuy2q-307819514387.asia-northeast1.run.app'}
+                  {typeof window !== 'undefined' ? window.location.origin : 'https://ojust.kr'}
                 </span>
                 <button
                   type="button"
                   onClick={() => {
-                    const url = typeof window !== 'undefined' ? window.location.origin : 'https://ais-pre-euuwt3omoxka4yawduuy2q-307819514387.asia-northeast1.run.app';
+                    const url = typeof window !== 'undefined' ? window.location.origin : 'https://ojust.kr';
                     navigator.clipboard.writeText(url);
                     setCopied(true);
                     setTimeout(() => setCopied(false), 2000);
