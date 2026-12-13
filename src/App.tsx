@@ -1688,20 +1688,79 @@ export default function App() {
                   </div>
                 </div>
 
-                {/* 사주 공부 추천 링크 (쿠팡 파트너스) */}
+                {/* 사주 공부 추천 링크 · 겨울 인기 추천템 (쿠팡 파트너스) */}
                 <div className="border-t border-border-dark bg-[#060B16] px-6 sm:px-10 py-4">
-                  <div className="max-w-7xl mx-auto flex flex-col lg:flex-row lg:items-center gap-2 lg:gap-5 text-[11px] sm:text-xs">
-                    <span className="flex items-center gap-1.5 font-bold text-text-light/70 whitespace-nowrap">
-                      <BookOpen size={13} className="text-neon" /> 사주 공부에 도움되는 책
-                    </span>
-                    <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
-                      <a href="https://link.coupang.com/a/jnLxkAmYCW" target="_blank" rel="noopener noreferrer nofollow sponsored" className="text-neon/85 hover:text-neon underline underline-offset-4 transition-colors">보기 쉬운 사주 만세력</a>
-                      <span className="text-text-light/20">·</span>
-                      <a href="https://link.coupang.com/a/jnLzojv3Qr" target="_blank" rel="noopener noreferrer nofollow sponsored" className="text-neon/85 hover:text-neon underline underline-offset-4 transition-colors">혼자 시작하는 사주명리 공부</a>
-                      <span className="text-text-light/20">·</span>
-                      <a href="https://link.coupang.com/a/jnLBuXdCSW" target="_blank" rel="noopener noreferrer nofollow sponsored" className="text-neon/85 hover:text-neon underline underline-offset-4 transition-colors">2027 위클리 다이어리</a>
+                  <div className="max-w-7xl mx-auto flex flex-col gap-3">
+                    <div className="flex flex-col lg:flex-row lg:items-center gap-2 lg:gap-5 text-[11px] sm:text-xs">
+                      <span className="flex items-center gap-1.5 font-bold text-text-light/70 whitespace-nowrap">
+                        <BookOpen size={13} className="text-neon" /> 사주 공부에 도움되는 책
+                      </span>
+                      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1">
+                        <a href="https://link.coupang.com/a/jnLxkAmYCW" target="_blank" rel="noopener noreferrer nofollow sponsored" className="text-neon/85 hover:text-neon underline underline-offset-4 transition-colors">보기 쉬운 사주 만세력</a>
+                        <span className="text-text-light/20">·</span>
+                        <a href="https://link.coupang.com/a/jnLzojv3Qr" target="_blank" rel="noopener noreferrer nofollow sponsored" className="text-neon/85 hover:text-neon underline underline-offset-4 transition-colors">혼자 시작하는 사주명리 공부</a>
+                        <span className="text-text-light/20">·</span>
+                        <a href="https://link.coupang.com/a/jnLBuXdCSW" target="_blank" rel="noopener noreferrer nofollow sponsored" className="text-neon/85 hover:text-neon underline underline-offset-4 transition-colors">2027 위클리 다이어리</a>
+                      </div>
                     </div>
-                    <span className="text-text-light/40 lg:ml-auto">이 링크는 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</span>
+
+                    <div className="border-t border-border-dark/70 pt-3 flex flex-col lg:flex-row lg:items-start gap-2 lg:gap-5 text-[11px] sm:text-xs">
+                      <span className="flex items-center gap-1.5 font-bold text-text-light/70 whitespace-nowrap lg:mt-1">
+                        <Sparkles size={13} className="text-neon" /> 겨울 인기 추천템
+                      </span>
+                      <div className="grid flex-1 grid-cols-1 sm:grid-cols-3 gap-2">
+                        <a
+                          href="https://link.coupang.com/a/jsoCqTZ8SW"
+                          target="_blank"
+                          rel="noopener noreferrer sponsored"
+                          className="group flex items-start justify-between gap-2 rounded-xl border border-border-dark bg-[#0B1426] px-3 py-2.5 hover:border-neon/45 transition-colors"
+                        >
+                          <span className="min-w-0">
+                            <span className="block font-bold leading-snug text-text-light/85 group-hover:text-neon transition-colors">한일의료기 탄소열선 전기요 라지 (135×180cm)</span>
+                            <span className="mt-1 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 tabular-nums">
+                              <span className="font-black text-neon">28,900원</span>
+                              <span className="text-text-light/35 line-through">82,300원</span>
+                              <span className="text-[10px] font-bold text-emerald-400">64%↓</span>
+                            </span>
+                          </span>
+                          <ArrowRight size={12} className="mt-0.5 shrink-0 text-text-light/30 group-hover:text-neon transition-colors" />
+                        </a>
+                        <a
+                          href="https://link.coupang.com/a/jsoDYVbHcy"
+                          target="_blank"
+                          rel="noopener noreferrer sponsored"
+                          className="group flex items-start justify-between gap-2 rounded-xl border border-border-dark bg-[#0B1426] px-3 py-2.5 hover:border-neon/45 transition-colors"
+                        >
+                          <span className="min-w-0">
+                            <span className="block font-bold leading-snug text-text-light/85 group-hover:text-neon transition-colors">르젠 듀웰 저소음 가열식 가습기 1.5L</span>
+                            <span className="mt-1 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 tabular-nums">
+                              <span className="font-black text-neon">29,800원</span>
+                              <span className="text-text-light/35 line-through">89,800원</span>
+                              <span className="text-[10px] font-bold text-emerald-400">66%↓</span>
+                            </span>
+                          </span>
+                          <ArrowRight size={12} className="mt-0.5 shrink-0 text-text-light/30 group-hover:text-neon transition-colors" />
+                        </a>
+                        <a
+                          href="https://link.coupang.com/a/jsoFyFi8Wa"
+                          target="_blank"
+                          rel="noopener noreferrer sponsored"
+                          className="group flex items-start justify-between gap-2 rounded-xl border border-border-dark bg-[#0B1426] px-3 py-2.5 hover:border-neon/45 transition-colors"
+                        >
+                          <span className="min-w-0">
+                            <span className="block font-bold leading-snug text-text-light/85 group-hover:text-neon transition-colors">코멧 포켓형 핫팩 100g × 30개</span>
+                            <span className="mt-1 flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 tabular-nums">
+                              <span className="font-black text-neon">7,990원</span>
+                              <span className="text-text-light/35 line-through">11,490원</span>
+                              <span className="text-[10px] font-bold text-emerald-400">30%↓</span>
+                            </span>
+                          </span>
+                          <ArrowRight size={12} className="mt-0.5 shrink-0 text-text-light/30 group-hover:text-neon transition-colors" />
+                        </a>
+                      </div>
+                    </div>
+
+                    <span className="text-[11px] sm:text-xs text-text-light/45">이 링크는 쿠팡 파트너스 활동의 일환으로, 이에 따른 일정액의 수수료를 제공받습니다.</span>
                   </div>
                 </div>
 
