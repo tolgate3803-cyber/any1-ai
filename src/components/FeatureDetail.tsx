@@ -24,6 +24,7 @@ import WebProgramWorkbench, {
   CodeFormatHint,
   ExtractedSourceInfo
 } from './WebProgramWorkbench';
+import PaidDeepDiveTeaser from './PaidDeepDiveTeaser';
 
 const cleanBoilerplate = (text: string) => {
   if (!text) return text;
@@ -6160,6 +6161,13 @@ export default function App() {
                   )}
                 </div>
               )}
+
+              {/* 무료 사주·신년운세 결과 맨 아래: 유료 전환 미리보기(티저)
+                  - 이용권 활성 고객·관리자에게는 잠금 카드를 보여 주지 않습니다. */}
+              {featureId === 'saju' &&
+                (sajuData || response) &&
+                !trialStatus.isAdmin &&
+                !trialStatus.membership?.active && <PaidDeepDiveTeaser />}
 
               {(sajuData || namingData || pungsuData) && (
                 <div className="mt-10 pt-6 border-t border-[#1D2B46] flex flex-col md:flex-row gap-4 items-start md:items-center justify-between">

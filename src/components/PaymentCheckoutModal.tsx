@@ -16,6 +16,7 @@ import {
   RefreshCw,
   ArrowRight
 } from 'lucide-react';
+import { copyTextToClipboard } from '../utils/shareClient';
 
 interface PlanInfo {
   id: 'fasttrack12' | 'vip_allpass';
@@ -137,6 +138,7 @@ export default function PaymentCheckoutModal({
   const [formError, setFormError] = useState('');
   const [createdOrder, setCreatedOrder] = useState<OrderReceipt | null>(null);
   const [copiedField, setCopiedField] = useState<string | null>(null);
+  const [copyToast, setCopyToast] = useState<{ tone: 'ok' | 'warn'; text: string } | null>(null);
 
   // Lookup states
   const [lookupQuery, setLookupQuery] = useState('');
@@ -150,6 +152,7 @@ export default function PaymentCheckoutModal({
       setSelectedPlanId(initialPlanId);
       setFormError('');
       setCreatedOrder(null);
+      setCopyToast(null);
       fetchPaymentConfig();
     }
   }, [isOpen, initialPlanId, initialMode]);
@@ -177,11 +180,17 @@ export default function PaymentCheckoutModal({
     }
   };
 
-  const handleCopy = (value: string, fieldKey: string) => {
+  const handleCopy = async (value: string, fieldKey: string, toastMessage?: string) => {
     if (!value) return;
-    navigator.clipboard.writeText(value);
-    setCopiedField(fieldKey);
-    setTimeout(() => setCopiedField(null), 1800);
+    const ok = await copyTextToClipboard(value);
+    setCopiedField(ok ? fieldKey : null);
+    setCopyToast(
+      ok
+        ? { tone: 'ok', text: toastMessage || '복사 완료!' }
+        : { tone: 'warn', text: '복사가 막혔어요. 계좌번호를 길게 눌러 직접 복사해 주세요.' }
+    );
+    window.setTimeout(() => setCopiedField(null), 1800);
+    window.setTimeout(() => setCopyToast(null), ok ? 2600 : 4200);
   };
 
   const currentPlan = plans.find((p) => p.id === selectedPlanId) || plans[0];
@@ -434,7 +443,7 @@ export default function PaymentCheckoutModal({
                       </div>
                       <button
                         type="button"
-                        onClick={() => handleCopy(createdOrder.id, 'orderId')}
+                        onClick={() => handleCopy(createdOrder.id, 'orderId', '🧾 주문번호가 복사되었습니다.')}
                         className="px-2.5 py-1.5 bg-white/10 hover:bg-neon hover:text-bg-dark rounded text-[11px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
                       >
                         {copiedField === 'orderId' ? <Check size={12} /> : <Copy size={12} />}
@@ -536,40 +545,73 @@ export default function PaymentCheckoutModal({
                         <Landmark size={14} /> 입금 계좌 안내
                       </h4>
                       {hasBankAccount ? (
-                        <div className="space-y-2 bg-[#091121] p-3.5 rounded-xl border border-border-dark text-xs">
-                          <div className="flex justify-between items-center">
-                            <span className="text-text-light/50">은행 / 예금주</span>
-                            <span className="font-bold text-white">
-                              {config.bankName} {config.accountHolder ? `· ${config.accountHolder}` : ''}
-                            </span>
-                          </div>
-                          <div className="flex justify-between items-center gap-2">
-                            <span className="text-text-light/50">계좌번호</span>
-                            <div className="flex items-center gap-2">
-                              <span className="font-mono font-black text-sm text-neon">{config.accountNumber}</span>
-                              <button
-                                type="button"
-                                onClick={() => handleCopy(config.accountNumber, 'acct')}
-                                className="px-2 py-1 bg-white/10 hover:bg-neon hover:text-bg-dark rounded text-[10px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
-                              >
-                                {copiedField === 'acct' ? <Check size={11} /> : <Copy size={11} />}
-                                <span>{copiedField === 'acct' ? '복사됨' : '계좌 복사'}</span>
-                              </button>
+                        <div className="space-y-2.5 bg-[#091121] p-3.5 rounded-xl border border-border-dark text-xs">
+                          <div className="rounded-xl border border-neon/40 bg-[#070D19] p-3 space-y-2">
+                            <div className="flex items-center justify-between gap-2 text-[11px]">
+                              <span className="text-text-light/55">{config.bankName} · 예금주</span>
+                              <span className="font-bold text-white">{config.accountHolder || '예금주 확인'}</span>
                             </div>
+                            <span className="block font-mono font-black text-neon text-base sm:text-lg tracking-tight break-all select-all">
+                              {config.accountNumber}
+                            </span>
+                            <button
+                              type="button"
+                              onClick={() =>
+                                handleCopy(
+                                  config.accountNumber,
+                                  'oneTouchAcct',
+                                  '📋 계좌번호 복사 완료! 은행 앱에 붙여넣기 하세요.'
+                                )
+                              }
+                              className="w-full min-h-[54px] px-4 rounded-xl bg-neon hover:bg-[#f2d488] active:scale-[0.99] text-bg-dark text-sm font-black transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[0_8px_20px_rgba(230,194,109,0.22)]"
+                            >
+                              {copiedField === 'oneTouchAcct' ? <Check size={18} /> : <Copy size={18} />}
+                              <span>
+                                {copiedField === 'oneTouchAcct'
+                                  ? '복사 완료! 은행 앱에 붙여넣기'
+                                  : '📋 계좌번호 원터치 복사'}
+                              </span>
+                            </button>
                           </div>
                           <div className="flex justify-between items-center gap-2">
                             <span className="text-text-light/50">입금 금액</span>
                             <div className="flex items-center gap-2">
-                              <span className="font-mono font-bold text-white">{createdOrder.amount.toLocaleString()}원</span>
+                              <span className="font-mono font-bold text-white tabular-nums">
+                                {createdOrder.amount.toLocaleString()}원
+                              </span>
                               <button
                                 type="button"
-                                onClick={() => handleCopy(String(createdOrder.amount), 'amt')}
+                                onClick={() =>
+                                  handleCopy(
+                                    String(createdOrder.amount),
+                                    'amt',
+                                    '💰 입금 금액이 복사되었습니다.'
+                                  )
+                                }
                                 className="px-2 py-1 bg-white/10 hover:bg-neon hover:text-bg-dark rounded text-[10px] font-bold flex items-center gap-1 transition-colors cursor-pointer"
                               >
                                 {copiedField === 'amt' ? <Check size={11} /> : <Copy size={11} />}
                                 <span>{copiedField === 'amt' ? '복사됨' : '금액 복사'}</span>
                               </button>
                             </div>
+                          </div>
+                          <div className="flex justify-between items-center gap-2">
+                            <span className="text-text-light/50">입금자명</span>
+                            <span className="font-bold text-white break-all">{createdOrder.depositorName}</span>
+                          </div>
+                          <div className="space-y-1.5 pt-2 border-t border-white/10">
+                            <span className="block font-black text-white text-[11px]">입금 확인 안내</span>
+                            <ol className="space-y-1 text-text-light/75 leading-relaxed list-decimal pl-4 text-[11px]">
+                              <li>위 버튼으로 계좌번호를 복사해 은행 앱에서 이체합니다.</li>
+                              <li>
+                                입금자명은 <strong className="text-white">{createdOrder.depositorName}</strong>으로 똑같이 입력합니다.
+                              </li>
+                              <li>
+                                아래 연락처로 주문번호(
+                                <strong className="text-white font-mono">{createdOrder.id}</strong>)와 함께 '입금 완료'를
+                                알려 주세요.
+                              </li>
+                            </ol>
                           </div>
                         </div>
                       ) : (
@@ -987,6 +1029,28 @@ export default function PaymentCheckoutModal({
               </div>
             )}
           </motion.div>
+
+          {/* 원터치 복사 완료 토스트 */}
+          <AnimatePresence>
+            {copyToast && (
+              <div className="pointer-events-none fixed inset-x-0 bottom-5 z-[60] flex justify-center px-4">
+                <motion.div
+                  initial={{ opacity: 0, y: 16, scale: 0.98 }}
+                  animate={{ opacity: 1, y: 0, scale: 1 }}
+                  exit={{ opacity: 0, y: 16, scale: 0.98 }}
+                  role="status"
+                  aria-live="polite"
+                  className={`w-full max-w-sm rounded-xl border px-4 py-3 text-center text-xs font-black shadow-2xl ${
+                    copyToast.tone === 'ok'
+                      ? 'bg-[#132B1D] border-emerald-400/60 text-emerald-100'
+                      : 'bg-[#2B1A12] border-amber-400/60 text-amber-100'
+                  }`}
+                >
+                  {copyToast.text}
+                </motion.div>
+              </div>
+            )}
+          </AnimatePresence>
         </div>
       )}
     </AnimatePresence>

@@ -1659,18 +1659,18 @@ export default function App() {
                         <span className="flex items-center gap-1.5 text-[11px] sm:text-xs font-bold text-neon whitespace-nowrap">
                           <Landmark size={13} /> 무통장 입금 계좌
                         </span>
-                        <span className="text-xs sm:text-sm font-extrabold text-neon tabular-nums break-all">
+                        <span className="text-xs sm:text-sm font-extrabold text-neon tabular-nums break-all select-all">
                           {depositInfo.bankName} (예금주: {depositInfo.accountHolder}) {depositInfo.accountNumber}
                         </span>
                       </div>
                       <button
                         type="button"
                         onClick={handleCopyAccount}
-                        className="mt-2.5 inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg border border-border-dark bg-[#070D19] hover:border-neon/50 hover:text-neon text-[11px] font-bold text-text-light/75 transition-colors cursor-pointer"
+                        className="mt-2.5 inline-flex min-h-[44px] items-center gap-2 px-4 py-2.5 rounded-xl border border-neon/45 bg-[#111D35] hover:bg-neon hover:text-bg-dark text-xs font-black text-neon transition-colors cursor-pointer"
                         aria-label="입금 계좌번호 복사"
                       >
-                        {accountCopied ? <Check size={12} className="text-neon" /> : <Copy size={12} />}
-                        <span>{accountCopied ? '복사됨' : '계좌 복사'}</span>
+                        {accountCopied ? <Check size={15} className="text-emerald-400" /> : <Copy size={15} />}
+                        <span>{accountCopied ? '복사 완료! 은행 앱에 붙여넣기' : '📋 계좌번호 원터치 복사'}</span>
                       </button>
                     </div>
                     <div className="min-w-0 lg:flex-1 flex flex-col sm:flex-row sm:items-center lg:justify-end gap-3">
