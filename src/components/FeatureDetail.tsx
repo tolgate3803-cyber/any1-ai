@@ -2412,12 +2412,12 @@ export default function FeatureDetail({ featureId, title, description, suggestio
             )
             .join(' · ')}`
         : '';
-    const headline = featureId === 'saju' ? '방금 내 사주 풀이를 봤어요' : `[Any1 AI · ${title}]`;
+    const headline = featureId === 'saju' ? '내 2027 신년운세 미리 봤어요' : `[Any1 AI · ${title}]`;
     return [
-      `✨ ${headline}`,
+      `✨ [Any1 AI] ${headline}`,
       pillarLine,
       plainSnippet ? `${plainSnippet}...` : description,
-      `👉 나도 로그인 없이 무료로 확인하기: ${shareUrl}`
+      `👉 너도 회원가입·결제 없이 무료로 보기: ${shareUrl}`
     ]
       .filter(Boolean)
       .join('\n');
@@ -2439,6 +2439,32 @@ export default function FeatureDetail({ featureId, title, description, suggestio
       setResultShareNotice('공유 창을 닫으셨어요. 문구를 복사하려면 아래 “내 사주 결과 링크 복사” 버튼을 눌러 주세요.');
     } else {
       setResultShareNotice('자동 복사가 막혀 있어요. 아래 "내 사주 결과 링크 복사" 버튼을 눌러 주세요.');
+    }
+  };
+
+  /** '내 2027 운세·궁합 보내기': 신년운세 링크와 무료 궁합 링크를 함께 보냅니다. */
+  const handleShareNewYearCompat = async () => {
+    const sajuUrl = buildFeatureShareUrl('saju');
+    const compatUrl = buildFeatureShareUrl('daily-fortune', { tab: 'compat' });
+    const text = [
+      '✨ [Any1 AI] 내 2027 신년운세·궁합 미리 봤어요',
+      '2027년 돈 들어오는 달·조심할 달까지 무료로 볼 수 있어요.',
+      `👉 내 2027 운세 무료로 보기: ${sajuUrl}`,
+      `👉 우리 궁합 무료로 보기: ${compatUrl}`
+    ].join('\n');
+    const outcome = await shareContentToKakaoOrClipboard({
+      title: 'Any1 AI · 2027 신년운세 & 무료 궁합',
+      text,
+      url: sajuUrl
+    });
+    if (outcome === 'shared') {
+      setResultShareNotice('공유 창을 열었어요. 카카오톡에서 친구·가족을 고르면 끝!');
+    } else if (outcome === 'copied') {
+      setResultShareNotice('2027 운세·궁합 링크를 복사했어요. 카톡 채팅창에 붙여넣기만 하면 됩니다.');
+    } else if (outcome === 'cancelled') {
+      setResultShareNotice('공유 창을 닫으셨어요. 아래 “링크 복사” 버튼으로도 보낼 수 있어요.');
+    } else {
+      setResultShareNotice('자동 복사가 막혀 있어요. 아래 “링크 복사” 버튼을 눌러 주세요.');
     }
   };
 
@@ -5629,19 +5655,29 @@ export default function App() {
                       </strong>
                     </span>
                   </div>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowSajuInputPanel((prev) => !prev);
-                      if (typeof window !== 'undefined') {
-                        window.scrollTo({ top: 0, behavior: 'smooth' });
-                      }
-                    }}
-                    className="px-4 py-2 bg-neon text-bg-dark hover:bg-[#f2d488] text-xs font-bold transition-all flex items-center gap-1.5 rounded-xl cursor-pointer"
-                  >
-                    <RefreshCw size={13} />
-                    {showSajuInputPanel ? '생년월일시 입력창 닫기' : '생년월일시 다시 입력하기'}
-                  </button>
+                  <div className="flex flex-wrap items-center gap-2">
+                    <button
+                      type="button"
+                      onClick={handleShareResultPanel}
+                      className="min-h-[44px] px-4 py-2.5 bg-[#FEE500] hover:bg-[#f5dc00] text-[#191919] text-xs font-black rounded-xl transition-all flex items-center gap-1.5 cursor-pointer shadow-[0_6px_18px_rgba(254,229,0,0.2)]"
+                    >
+                      <MessageCircle size={14} />
+                      <span>친구·가족에게 카톡 공유</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setShowSajuInputPanel((prev) => !prev);
+                        if (typeof window !== 'undefined') {
+                          window.scrollTo({ top: 0, behavior: 'smooth' });
+                        }
+                      }}
+                      className="px-4 py-2 min-h-[44px] bg-neon text-bg-dark hover:bg-[#f2d488] text-xs font-bold transition-all flex items-center gap-1.5 rounded-xl cursor-pointer"
+                    >
+                      <RefreshCw size={13} />
+                      {showSajuInputPanel ? '생년월일시 입력창 닫기' : '생년월일시 다시 입력하기'}
+                    </button>
+                  </div>
                 </div>
               )}
               {sajuData && (
@@ -5654,51 +5690,75 @@ export default function App() {
                 </motion.div>
               )}
 
-              {/* 사주 결과 공유 강화 패널 (링크 복사 · 친구에게 공유) */}
+              {/* 사주 결과 공유 강화 패널 (카톡 공유 · 2027 운세·궁합 보내기 · 링크 복사) */}
               {featureId === 'saju' && (sajuData || response) && (
-                <div className="mb-10 rounded-2xl border border-neon/45 bg-gradient-to-br from-[#16213A] via-[#0D172B] to-[#070D19] p-5 sm:p-6 shadow-[0_12px_32px_rgba(0,0,0,0.35)]">
-                  <div className="flex items-start gap-3">
-                    <span className="w-11 h-11 rounded-2xl bg-neon/15 border border-neon/45 flex items-center justify-center shrink-0">
-                      <Share2 size={20} className="text-neon" />
-                    </span>
-                    <div className="space-y-1 min-w-0">
-                      <h4 className="text-sm sm:text-base font-black text-white">
-                        내 사주 결과, 친구에게도 보여주세요
-                      </h4>
-                      <p className="text-[11px] sm:text-xs text-text-light/85 leading-relaxed">
-                        아래 버튼을 누르면 결과 요약과 ojust.kr 링크가 카톡·문자로 바로 전해져요. 공유 창이 없는 기기에서는 문구가 자동으로 복사됩니다.
-                      </p>
+                <div className="relative mb-10 overflow-hidden rounded-2xl border-2 border-[#FEE500]/45 bg-gradient-to-br from-[#2A2109] via-[#16213A] to-[#0D172B] p-5 sm:p-7 shadow-[0_14px_38px_rgba(0,0,0,0.4)]">
+                  <span className="pointer-events-none absolute -right-10 -top-12 h-36 w-36 rounded-full bg-[#FEE500]/15 blur-3xl" />
+                  <div className="relative space-y-4">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="inline-flex items-center gap-1.5 rounded-full bg-[#FEE500] text-[#191919] px-3 py-1 text-[11px] font-black">
+                        <Share2 size={12} /> 입소문 공유
+                      </span>
+                      <span className="text-[10px] sm:text-[11px] font-bold text-[#FEE500]">
+                        친구도 무료로 볼 수 있어요
+                      </span>
                     </div>
-                  </div>
 
-                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 mt-4">
-                    <button
-                      type="button"
-                      onClick={handleShareResultPanel}
-                      className="w-full min-h-[52px] px-4 py-3 rounded-xl bg-[#FEE500] hover:bg-[#f5dc00] text-[#191919] text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[0_8px_20px_rgba(254,229,0,0.18)]"
-                    >
-                      <MessageCircle size={17} />
-                      <span>친구에게 공유하기 (카톡·문자)</span>
-                    </button>
+                    <div className="flex items-start gap-3">
+                      <span className="w-11 h-11 rounded-2xl bg-[#FEE500]/15 border border-[#FEE500]/45 flex items-center justify-center shrink-0">
+                        <MessageCircle size={20} className="text-[#FEE500]" />
+                      </span>
+                      <div className="space-y-1 min-w-0">
+                        <h4 className="text-base sm:text-xl font-black text-white leading-snug">
+                          친구·가족에게 카톡으로 공유하기
+                        </h4>
+                        <p className="text-[11px] sm:text-xs text-text-light/85 leading-relaxed">
+                          내 2027 운세·궁합을 보내 보세요. 링크를 받은 친구는{' '}
+                          <strong className="text-[#FEE500]">회원가입·결제 없이</strong> 자기 생년월일만 넣고 바로
+                          무료로 볼 수 있어요. 버튼을 누르면 결과 요약과 ojust.kr 링크가 카톡·문자로 전해집니다.
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                      <button
+                        type="button"
+                        onClick={handleShareResultPanel}
+                        className="w-full min-h-[56px] px-4 py-3 rounded-xl bg-[#FEE500] hover:bg-[#f5dc00] active:scale-[0.99] text-[#191919] text-sm font-black transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[0_8px_20px_rgba(254,229,0,0.2)]"
+                      >
+                        <MessageCircle size={18} />
+                        <span>친구·가족에게 카톡으로 공유하기</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={handleShareNewYearCompat}
+                        className="w-full min-h-[56px] px-4 py-3 rounded-xl bg-neon/15 hover:bg-neon text-neon hover:text-bg-dark border border-neon/60 text-sm font-black transition-all flex items-center justify-center gap-2 cursor-pointer"
+                      >
+                        <Sparkles size={18} />
+                        <span>내 2027 운세·궁합 보내기</span>
+                      </button>
+                    </div>
+
                     <button
                       type="button"
                       onClick={handleCopyResultLink}
-                      className="w-full min-h-[52px] px-4 py-3 rounded-xl bg-neon/10 hover:bg-neon text-neon hover:text-bg-dark border border-neon/60 text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-2 cursor-pointer"
+                      className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-white/5 hover:bg-white/10 border border-white/20 text-xs font-bold text-text-light hover:text-white transition-all flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      {resultLinkCopied ? <Check size={17} /> : <Copy size={17} />}
+                      {resultLinkCopied ? <Check size={15} /> : <Copy size={15} />}
                       <span>{resultLinkCopied ? '링크 복사 완료!' : '내 사주 결과 링크 복사'}</span>
                     </button>
-                  </div>
 
-                  {resultShareNotice && (
-                    <p className="mt-3 rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-3.5 py-2.5 text-[11px] sm:text-xs font-bold text-emerald-300 leading-relaxed">
-                      {resultShareNotice}
+                    {resultShareNotice && (
+                      <p className="rounded-xl border border-emerald-400/35 bg-emerald-500/10 px-3.5 py-2.5 text-[11px] sm:text-xs font-bold text-emerald-300 leading-relaxed">
+                        {resultShareNotice}
+                      </p>
+                    )}
+
+                    <p className="text-[10px] sm:text-[11px] text-text-light/60 leading-relaxed">
+                      링크로 들어온 친구는 회원가입·결제 없이 자기 생년월일만 넣고 무료로 사주·오늘의 운세·궁합을 볼 수
+                      있어요.
                     </p>
-                  )}
-
-                  <p className="mt-3 text-[11px] text-text-light/65 leading-relaxed">
-                    링크로 들어온 친구는 회원가입·결제 없이 자기 생년월일만 넣고 무료로 사주를 볼 수 있어요.
-                  </p>
+                  </div>
                 </div>
               )}
               {faceData && (
