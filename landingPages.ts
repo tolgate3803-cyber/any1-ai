@@ -767,7 +767,7 @@ function renderJsonLd(page: LandingPage, canonical: string, siteUrl: string, now
         description,
         inLanguage: "ko-KR",
         isPartOf: { "@id": `${siteUrl}/#website` },
-        primaryImageOfPage: { "@type": "ImageObject", url: `${siteUrl}/feature-graphic.png` },
+        primaryImageOfPage: { "@type": "ImageObject", url: `${siteUrl}/og-banner-2027.png?v=20261213` },
         about: { "@id": `${siteUrl}/#app` },
         breadcrumb: { "@id": `${canonical}#breadcrumb` }
       },
@@ -796,7 +796,7 @@ function renderJsonLd(page: LandingPage, canonical: string, siteUrl: string, now
 function renderHead(page: LandingPage, canonical: string, siteUrl: string, now: Date, noindex: boolean): string {
   const title = esc(applyTokens(page.title, now));
   const description = esc(applyTokens(page.description, now));
-  const image = `${siteUrl}/feature-graphic.png`;
+  const image = `${siteUrl}/og-banner-2027.png?v=20261213`;
   return `<!doctype html>
 <html lang="ko">
 <head>
@@ -816,9 +816,9 @@ function renderHead(page: LandingPage, canonical: string, siteUrl: string, now: 
 <meta property="og:title" content="${title}" />
 <meta property="og:description" content="${description}" />
 <meta property="og:image" content="${esc(image)}" />
-<meta property="og:image:width" content="1024" />
-<meta property="og:image:height" content="500" />
-<meta property="og:image:alt" content="Any1 AI · 정밀 만세력 사주·오늘의 운세·궁합·타로" />
+<meta property="og:image:width" content="1200" />
+<meta property="og:image:height" content="630" />
+<meta property="og:image:alt" content="2027 신년운세 무료 AI 사주 · ojust.kr" />
 <meta name="twitter:card" content="summary_large_image" />
 <meta name="twitter:title" content="${title}" />
 <meta name="twitter:description" content="${description}" />
