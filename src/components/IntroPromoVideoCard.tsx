@@ -147,7 +147,7 @@ export const IntroPromoVideoCard: React.FC = () => {
 
             {/* 오른쪽 아래 작은 세로 창: 여성 AI 인사 영상 (실사 → 웹툰 연속 재생) */}
             <div
-              className="pointer-events-none absolute bottom-2 right-2 z-10 w-[20%] max-w-20 sm:bottom-3 sm:right-3 sm:w-24 lg:w-28"
+              className="pointer-events-none absolute bottom-2 right-2 z-10 w-[20%] max-w-20 sm:bottom-3 sm:right-3 sm:w-24 sm:max-w-none lg:w-28"
             >
               <video
                 ref={aiHostRef}
