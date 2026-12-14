@@ -7,15 +7,21 @@ import { ChevronUp, Play, Video, Volume2, VolumeX } from 'lucide-react';
  * - 영상 파일은 저장·다운로드 메뉴가 뜨지 않도록 막아 두었습니다(우클릭·길게 누르기·PiP·다운로드 버튼).
  *   화면 녹화까지 막을 수는 없으므로, 일반 브라우저에서 저장되지 않는 수준의 보호입니다.
  * - 아이폰 기본 재생기에는 음소거 해제 버튼이 없어서, 소리 켜기 버튼을 따로 두었습니다.
+ * - 2026-12-15: 영상 오른쪽 아래에 여성 AI 인사 영상(실사 → 웹툰, 25초 연속 재생)을
+ *   작은 세로 창(PiP)으로 겹쳐 두었습니다. 소리는 항상 음소거이고, 원본 영상의 재생·소리
+ *   조작을 가리지 않도록 손가락·마우스 입력은 그대로 통과시킵니다.
  */
 const PROMO_SRC = '/intro-promo.mp4';
 const PROMO_POSTER = '/intro-promo-poster.jpg';
+// 실사 여성 AI(15초) + 웹툰 여성 AI(10초)를 540×960·30fps로 이어 붙인 파일(약 2.9MB)
+const AI_HOST_SRC = '/ojust-ai-host.mp4';
 
 export const IntroPromoVideoCard: React.FC = () => {
   const [isOpen, setIsOpen] = useState(true);
   const [isPlayAllowed, setIsPlayAllowed] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const aiHostRef = useRef<HTMLVideoElement | null>(null);
 
   // 휴대폰 절전 모드·모션 최소화 설정이면 자동 재생하지 않고 포스터만 보여 줍니다.
   useEffect(() => {
@@ -57,6 +63,15 @@ export const IntroPromoVideoCard: React.FC = () => {
       if (played && typeof played.catch === 'function') played.catch(() => {});
     }
   }, [isMuted, isOpen]);
+
+  // 오른쪽 아래 작은 창도 원본과 같은 조건에서만 자동 재생합니다.
+  useEffect(() => {
+    if (!isOpen || !isPlayAllowed) return;
+    const el = aiHostRef.current;
+    if (!el) return;
+    const played = el.play?.();
+    if (played && typeof played.catch === 'function') played.catch(() => {});
+  }, [isOpen, isPlayAllowed]);
 
   const blockContextMenu = (event: React.MouseEvent) => {
     event.preventDefault();
@@ -129,6 +144,27 @@ export const IntroPromoVideoCard: React.FC = () => {
             >
               브라우저가 동영상 재생을 지원하지 않습니다. 아래 '무료 사주 바로 보기'로 이용해 주세요.
             </video>
+
+            {/* 오른쪽 아래 작은 세로 창: 여성 AI 인사 영상 (실사 → 웹툰 연속 재생) */}
+            <div
+              className="pointer-events-none absolute bottom-2 right-2 z-10 w-[20%] max-w-20 sm:bottom-3 sm:right-3 sm:w-24 lg:w-28"
+            >
+              <video
+                ref={aiHostRef}
+                src={AI_HOST_SRC}
+                autoPlay={isPlayAllowed}
+                muted
+                loop
+                playsInline
+                preload="metadata"
+                controlsList="nodownload noremoteplayback"
+                disablePictureInPicture
+                draggable={false}
+                onContextMenu={blockContextMenu}
+                aria-label="여성 AI 인사 영상"
+                className="block w-full aspect-[9/16] object-cover rounded-lg sm:rounded-xl bg-[#070D19] border border-amber-400/50 shadow-[0_10px_28px_rgba(0,0,0,0.6)] select-none"
+              />
+            </div>
 
             <button
               type="button"
