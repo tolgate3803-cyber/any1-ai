@@ -48,6 +48,8 @@ export type LandingPage = {
   sections: LandingSection[];
   faq: LandingFaq[];
   related: Array<{ path: string; label: string; note: string }>;
+  /** 마지막 CTA 블록 제목·설명 (페이지에 맞게 바꿀 때만 지정) */
+  closing?: { heading: string; body: string };
 };
 
 const CTA_SAJU = "/?feature=saju";
@@ -600,7 +602,11 @@ export const LANDING_PAGES: LandingPage[] = [
         a: "결과 화면의 '인증서 전체복사'를 누르면 추천 이름과 분석이 글자로 복사됩니다. 카톡이나 문자에 붙여 넣어 보내면 받은 사람도 그대로 읽을 수 있습니다."
       }
     ],
-    related: relatedFor("/naming")
+    related: relatedFor("/naming"),
+    closing: {
+      heading: "지금 내 사주로 이름을 지어 보세요",
+      body: "성씨와 생년월일시만 있으면 됩니다. 결과는 인증서 형태로 복사해 가족에게 그대로 보낼 수 있습니다."
+    }
   },
 
   {
@@ -739,7 +745,11 @@ export const LANDING_PAGES: LandingPage[] = [
         a: "관상 결과는 화면을 닫으면 사라집니다. 다시 보려면 같은 사진으로 한 번 더 요청해야 하며, 이때 무료 체험 횟수가 한 번 줄어듭니다. 꼭 남기고 싶은 내용은 화면을 캡처해 두세요."
       }
     ],
-    related: relatedFor("/gwansang")
+    related: relatedFor("/gwansang"),
+    closing: {
+      heading: "지금 내 얼굴로 관상을 보세요",
+      body: "얼굴이 나온 사진 한 장이면 됩니다. 휴대폰이면 그 자리에서 셀카로 찍어 바로 볼 수 있습니다."
+    }
   },
 
   {
@@ -1131,7 +1141,7 @@ function renderFooter(page: LandingPage, now: Date): string {
   return `<footer class="site-footer">
   <div class="wrap">
     <p><strong style="color:#C7D4E6">Any1 AI (ojust.kr)</strong> · 한국 표준시 기반 만세력 사주·오늘의 운세·2인 궁합·타로·AI 작명·관상</p>
-    <p>이 페이지의 풀이는 전통 만세력과 사주 이론을 바탕으로 한 <strong>재미와 참고용</strong> 정보이며, 의료·법률·투자 등 전문적인 판단을 대신하지 않습니다.</p>
+    <p>이 페이지의 풀이는 전통 만세력·사주와 관상 이론을 바탕으로 한 <strong>재미와 참고용</strong> 정보이며, 의료·법률·투자 등 전문적인 판단을 대신하지 않습니다.</p>
     <p>문의: tolgate3803@gmail.com</p>
     <div class="footer-links">
       <a href="/">홈</a>
@@ -1236,8 +1246,8 @@ ${faq}
     </div>
   </section>
   <section class="block" id="cta">
-    <h2>지금 내 사주로 바로 확인해 보세요</h2>
-    <p>생년월일만 넣으면 됩니다. 휴대폰에서 지금 바로 열 수 있고, 결과는 카톡으로 보낼 수도 있습니다.</p>
+    <h2>${esc(applyTokens(page.closing?.heading ?? "지금 내 사주로 바로 확인해 보세요", now))}</h2>
+    <p>${esc(applyTokens(page.closing?.body ?? "생년월일만 넣으면 됩니다. 휴대폰에서 지금 바로 열 수 있고, 결과는 카톡으로 보낼 수도 있습니다.", now))}</p>
     <div class="cta-card">
       <a class="btn" href="${esc(page.ctaHref)}">${esc(page.ctaLabel)}</a>
       <p class="cta-hint">${esc(page.ctaHint)}</p>
