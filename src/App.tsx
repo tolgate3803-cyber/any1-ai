@@ -1298,7 +1298,7 @@ export default function App() {
                             {getNewYearDdayLabel()}
                           </span>
                         </span>
-                        <span className="text-[11px] sm:text-xs text-text-light/70 leading-relaxed sm:flex-1">
+                        <span className="hidden sm:block text-[11px] sm:text-xs text-text-light/70 leading-relaxed sm:flex-1">
                           생년월일만 넣으면 무료로 바로 확인돼요.
                         </span>
                         <span className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-neon group-hover:bg-[#f2d488] text-bg-dark px-3.5 min-h-[38px] text-xs font-extrabold shrink-0 transition-colors">

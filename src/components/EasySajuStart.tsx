@@ -190,8 +190,9 @@ export const EasySajuStart: React.FC<Props> = ({
           <br className="sm:hidden" /> <span className="text-neon">하나만</span> 골라 주세요
         </h1>
         <p className="mx-auto mt-2.5 max-w-xl text-[13px] sm:text-[15px] leading-relaxed text-text-light/75">
-          어려운 한자 없이 <strong className="text-white">쉬운 말로</strong> 내 사주와 올해 흐름을
-          알려드려요. 생년월일만 넣으면 바로 볼 수 있어요.
+          어려운 한자 없이, <strong className="text-white">쉬운 말로</strong> 알려드려요.
+          <br className="hidden sm:block" />
+          <span className="sm:hidden"> </span>생년월일만 넣으면 바로 볼 수 있어요.
         </p>
       </div>
 
@@ -213,7 +214,7 @@ export const EasySajuStart: React.FC<Props> = ({
                   type="button"
                   onClick={() => setTopicId(topic.id)}
                   aria-pressed={isSelected}
-                  className={`flex min-h-[60px] items-center gap-2 rounded-2xl border px-3 py-2.5 text-left text-[12.5px] sm:text-[13px] font-extrabold leading-snug transition-all cursor-pointer ${
+                  className={`flex min-h-[54px] items-center gap-2 rounded-2xl border px-3 py-2 text-left text-[12.5px] sm:text-[13px] font-extrabold leading-snug transition-all cursor-pointer ${
                     isSelected
                       ? 'border-neon bg-neon text-bg-dark shadow-[0_8px_22px_rgba(230,194,109,0.25)]'
                       : 'border-[#1D2B46] bg-[#070D19] text-text-light/80 hover:border-neon/55 hover:text-white'
