@@ -6036,7 +6036,7 @@ export default function App() {
                   ) : featureId === 'saju' ? (
                     <div className="pt-1 space-y-6">
                       {/* 쉬운 말 풀이 (기본으로 보이는 본문) */}
-                      <div className="text-text-light leading-relaxed font-medium prose prose-invert max-w-none">
+                      <div className="markdown-body text-[14.5px] leading-relaxed text-text-light/90">
                         <ReactMarkdown>{sajuResultParts.easy}</ReactMarkdown>
                       </div>
 
@@ -6074,7 +6074,7 @@ export default function App() {
                                 </div>
                               )}
                               {sajuResultParts.pro && (
-                                <div className="text-[13px] leading-relaxed font-medium prose prose-invert max-w-none prose-sm">
+                                <div className="markdown-body markdown-body--pro text-[13px] leading-relaxed text-text-light/80">
                                   <ReactMarkdown>{sajuResultParts.pro}</ReactMarkdown>
                                 </div>
                               )}
