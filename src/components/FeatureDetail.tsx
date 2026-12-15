@@ -2045,8 +2045,12 @@ export default function FeatureDetail({ featureId, title, description, suggestio
       }
 
       if (sajuClientQuestion.trim() || sajuConsultationTopic) {
-        finalPrompt += `\n\n[🏛️ 철학관 1:1 맞춤 고객 상담 질의]\n- 상담 핵심 분야: ${sajuConsultationTopic || '고객 지정 맞춤 고민'}\n- 고객의 구체적인 상담 질문: "${sajuClientQuestion.trim() || sajuConsultationTopic}"\n\n대한민국 최고 권위 철학관의 수석 역학 상담가로서 위 고객의 사주원국과 대운·세운 흐름을 면밀히 분석하여, 고객의 질문에 대한 핀포인트 해답, 가장 유리한 시기(월/계절/연도)와 주의할 시기, 그리고 실생활에서 실천할 수 있는 현실적인 개운 비책을 명쾌하고 깊이 있게 처방해 주세요.`;
+        finalPrompt += `\n\n[🏛️ 철학관 1:1 맞춤 고객 상담 질의]\n- 상담 핵심 분야: ${sajuConsultationTopic || '고객 지정 맞춤 고민'}\n- 고객의 구체적인 상담 질문: "${sajuClientQuestion.trim() || sajuConsultationTopic}"\n\n위 질문에 대한 답을 가장 먼저, 쉬운 말로 짧고 분명하게 알려 주세요.`;
       }
+
+      // 2026-12-16 일반인 맞춤 개편: 결과 본문 형식을 '쉬운 말 우선'으로 고정합니다.
+      // (프롬프트 맨 끝에 두어 모델이 이 형식을 가장 강하게 따르게 합니다)
+      finalPrompt += `\n\n[출력 형식 — 반드시 이대로]\n아래 제목 6개를 이 순서대로, 글자 그대로 사용해서 본문을 쓰세요.\n## 한눈에 보는 요약\n## 타고난 성격과 강점\n## 지금 운이 트이는 때\n## 조심하면 좋은 때\n## 지금 당장 해볼 수 있는 팁 3가지\n## 전문 만세력 상세\n\n[말투 — 꼭 지킬 것]\n'전문 만세력 상세' 앞의 다섯 부분에서는 천간·지지·십신·신살·격국·용신·대운·세운 같은 한자·명리 용어를 쓰지 말고, 60대 어르신도 바로 알아듣는 짧은 일상어로 쓰세요. 말투는 "~예요/~어요"로 하고, 시기는 '몇 년 몇 월'처럼 구체적으로 적으세요. '전문 만세력 상세' 안에서만 전문 용어를 써도 됩니다.`;
     } else if (featureId === 'naming' && !customPrompt) {
       const timeDisplay = hour === 'unknown' ? '시간모름' : (hour.includes(':') ? `${hour.split(':')[0]}시 ${hour.split(':')[1]}분` : `${hour}시`);
       finalPrompt = `${year}년 ${month}월 ${day}일 ${timeDisplay}생, ${calLabel}, ${gender === 'male' ? '남성' : '여성'}의 사주에 맞는 최고의 명품 추천 이름을 지어주세요. 성씨는 "${lastName}" 이며, 희망하는 이름 스타일이나 축복 내용은 "${namingWishes}" 입니다.`;

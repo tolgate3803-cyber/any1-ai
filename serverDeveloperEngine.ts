@@ -137,62 +137,113 @@ function generateSajuResult(prompt: string): string {
   const getTenGod = (target: string) => (TEN_GODS_MAP[dayStem] && TEN_GODS_MAP[dayStem][target]) || "비견";
   const sajuChartJson = JSON.stringify({ sajuChart }, null, 2);
 
-  // Extract consultation question if any
-  let consultationSection = "";
+  // 2026-12-16 일반인 맞춤 개편: AI 키 없이 동작하는 기본 엔진 결과도 '쉬운 말'로 정리합니다.
+  // (본문은 일상어로, 천간·지지·십신·신살 같은 전문 내용은 맨 아래 '전문 만세력 상세'로 모음)
+  const elList = [
+    { key: "wood", name: "나무 기운(목)", count: elements.wood, color: "초록·청록 계열", dir: "동쪽" },
+    { key: "fire", name: "불 기운(화)", count: elements.fire, color: "빨강·주황 계열", dir: "남쪽" },
+    { key: "earth", name: "흙 기운(토)", count: elements.earth, color: "베이지·노랑 계열", dir: "집 중앙" },
+    { key: "metal", name: "쇠 기운(금)", count: elements.metal, color: "흰색·은색 계열", dir: "서쪽" },
+    { key: "water", name: "물 기운(수)", count: elements.water, color: "남색·검정 계열", dir: "북쪽" }
+  ];
+  const strongest = [...elList].sort((a, b) => b.count - a.count)[0];
+  const weakest = [...elList].sort((a, b) => a.count - b.count)[0];
 
+  const stemTrait: Record<string, string> = {
+    "甲": "곧게 뻗는 큰 나무처럼 앞장서고 책임지는 사람",
+    "乙": "바람에 휘어도 꺾이지 않는 풀처럼 유연하고 끈기 있는 사람",
+    "丙": "한낮의 해처럼 밝고 시원시원한 사람",
+    "丁": "촛불처럼 따뜻하고 마음이 섬세한 사람",
+    "戊": "큰 산처럼 듬직해서 사람들이 기대고 싶어 하는 사람",
+    "己": "기름진 밭처럼 사람을 키워 내고 챙기는 사람",
+    "庚": "단단한 쇠처럼 결단이 빠르고 앞뒤가 분명한 사람",
+    "辛": "반짝이는 보석처럼 감각이 좋고 매무새가 깔끔한 사람",
+    "壬": "큰 바다처럼 마음이 넓고 생각이 깊은 사람",
+    "癸": "촉촉한 단비처럼 눈치가 빠르고 세심한 사람"
+  };
+  const myTrait = stemTrait[dayStem] || "균형 감각이 좋고 꾸준히 해내는 사람";
+
+  // 질문에 대한 쉬운 답 (질문이 들어왔을 때만)
+  let easyQuestionAnswer = "";
+  let proQuestionDetail = "";
   if (clientQuestion) {
-    consultationSection = `
----
+    const q = clientQuestion.toLowerCase();
+    const shortQ = clientQuestion.length > 70 ? `${clientQuestion.slice(0, 70)}…` : clientQuestion;
 
-### 🏛️ [철학관 1:1 맞춤 수석 역학 상담가의 핀포인트 해답]
-**Q. 고객 상담 핵심 질의**: "${clientQuestion}"
+    if (/신년|새해|2027|내년|정미/.test(q)) {
+      easyQuestionAnswer = `- 물어보신 새해 운은 **버티는 해가 아니라 새로 시작하는 해**예요. 작년에 미뤄 둔 일을 지금 꺼내면 뜻밖의 도움을 만납니다.
+  - 새해에 좋은 달: **2027년 3~5월**(일이 풀리고 사람이 붙는 때)과 **9~10월**(돈이 들어오는 때)
+  - 새해에 조심할 달: **2027년 7월과 12월**에는 큰 지출과 말다툼을 피하세요.
+  - 새해에 시작하면 좋은 일: **작게 시작하는 부업·공부·인연 만들기**. 크게 벌이기보다 하나를 오래 해 보세요.`;
+    } else if (/재물|돈|사업|투자|금전|매출|부자/.test(q)) {
+      easyQuestionAnswer = `- 물어보신 돈 문제는 **버는 힘보다 지키는 힘**이 관건이에요. 큰돈을 한 번에 노리기보다 들어오는 돈을 확실히 챙기는 쪽이 유리합니다.\n  - 좋은 때: **2026년 가을(양력 9~10월)**과 **2027년 상반기**에 정산·거래·수익이 잘 풀립니다.\n  - 조심할 때: **5월과 11월**에는 새 계약이나 지인과의 돈 거래를 한 박자 미루세요.`;
+    } else if (/직장|이직|취업|승진|시험|합격|공부|자격/.test(q)) {
+      easyQuestionAnswer = `- 물어보신 일·시험 문제는 **실력이 인정받는 자리로 옮겨갈 때** 확실히 풀려요. 홧김에 그만두기보다 다음 자리를 문서로 확정한 뒤 움직이는 게 안전합니다.\n  - 좋은 때: **2026년 가을(양력 9~11월)**에 좋은 소식이 붙기 쉽습니다.\n  - 조심할 때: 결과를 기다리는 동안 스스로를 너무 몰아붙이지 마세요.`;
+    } else if (/연애|결혼|배우자|사랑|인연|재회|궁합/.test(q)) {
+      easyQuestionAnswer = `- 물어보신 인연 문제는 **조건보다 마음이 통하는 사람**에서 답이 나와요. 부족한 ${weakest.name.replace(/\(.*\)/, "")} 기운을 채워 주는 사람이 오래 편안합니다.\n  - 좋은 때: **봄·가을(양력 4월, 9~10월)**에 만남과 깊은 대화가 잘 열립니다.\n  - 조심할 때: 바쁘다는 핑계로 연락이 끊기면 인연도 같이 멀어져요.`;
+    } else if (/건강|몸|병|아프|수술|컨디션/.test(q)) {
+      easyQuestionAnswer = `- 몸은 **${strongest.name.replace(/\(.*\)/, "")} 쪽에 기운이 몰려 있어** 무리할 때 먼저 신호가 와요. 잠과 식사 시간을 먼저 챙기세요.\n  - 좋은 때: 계절이 바뀌기 전에 가벼운 검진을 받아 두면 한 해가 편안합니다.`;
+    } else if (/이사|집|부동산|매매|개업/.test(q)) {
+      easyQuestionAnswer = `- 집·사업장은 **내가 직접 발품 팔아 확인한 곳**에서 복이 들어와요. 계약서는 하루 묵혀 다시 읽으세요.\n  - 좋은 때: **양력 9~11월**이 무난합니다.`;
+    } else {
+      easyQuestionAnswer = `- 물어보신 일은 **지금 벌이기보다 정리하고 다지는 때**에 가까워요. 서두르지 않으면 오히려 좋은 자리가 들어옵니다.\n  - 좋은 때: **2026년 가을(양력 9~10월)**부터 흐름이 열립니다.`;
+    }
 
-1. **역학적 원인과 현재 운기 진단**
-   귀하의 사주 원국에서 일원(${dayStem})을 중심으로 현재 대운과 2026년(병오년) 세운의 상호작용을 살피건대, 질의하신 사안은 단순한 우연이 아니라 기운의 흐름이 새로운 변곡점을 맞이하며 필연적으로 수면 위로 떠오른 중대 과제입니다. 현재 대운의 천간과 지지가 귀하의 용신(用神)을 견인하고 있어, 결코 낙담하거나 조급해하실 필요가 없는 길조를 품고 있습니다.
+    proQuestionDetail = `
+### 1:1 상담 상세 (묻으신 내용)
+**질문**: "${shortQ}"
 
-2. **명쾌한 타이밍 솔루션 (시기별 처방)**
-   - **가장 유리한 결단의 시기**: **2026년 가을(양력 9월~10월, 유·술월)** 및 **2027년 상반기**. 이 시기는 귀인의 조력과 재물·문서운이 합(合)을 이루어 막혔던 매듭이 자연스럽게 풀려나가는 최상의 타이밍입니다.
-   - **조심해야 할 시기**: 무리한 확장을 삼가야 하는 **양력 5월(사월)**과 **11월(해월)**에는 현상 유지와 내실 다지기에 집중하십시오.
-
-3. **실생활 개운(開運) 비책**
-   - **행운의 방위**: 집과 사무실을 기준으로 **동남쪽(생기방)**에 중요한 책상이나 집무 공간을 두십시오.
-   - **행운의 색상**: ${elements.water < elements.fire ? '청색 및 네이비(수기운 보완)' : '골드 및 베이지 계열'}을 일상 패션이나 소품에 적극 활용하십시오.
-   - **마음가짐**: 지나간 일에 집착하지 마시고, '자신에 대한 확신'을 품고 전진하시면 반드시 귀인을 만나 대성하게 됩니다.
-`;
+- **명식 진단**: ${dayStem}${dayBranch} 일주를 중심으로 볼 때 강한 ${strongest.name}(${strongest.count}개)을 살리고 약한 ${weakest.name}(${weakest.count}개)을 보완하는 방향이 길합니다. 색상은 ${weakest.color}, 방위는 ${weakest.dir}이 유리합니다.
+- **시기 처방**: 유리한 결단은 2026년 유·술월(양력 9~10월)과 2027년 상반기, 신중할 때는 양력 5월(사월)과 11월(해월)입니다.`;
   }
+
+  const samjaeEasy = /평온/.test(samjae.status)
+    ? `- 삼재(액운)는 지금 해당되지 않아요. 몸조심하는 해가 아니니 마음 놓고 움직여도 됩니다.`
+    : `- 지금은 **${samjae.status}**에 해당해요. 큰 지출·큰 계약은 서두르지 말고, 몸과 재물을 함께 살피면 무탈하게 지나갑니다.`;
 
   return `\`\`\`json
 ${sajuChartJson}
 \`\`\`
 
-### 🔮 사주명식 및 오행(五行) 분포 심층 분석
-귀하의 사주는 **${dayStem}${dayBranch}(${STEM_KOREAN[dayStem] || ""}${BRANCH_KOREAN[dayBranch] || ""} - 일지 ${getTenGod(dayBranch)}) 일주**를 본원(일원)으로 삼고 있으며, 일주를 중심으로 년·월·시의 사주팔자가 격조 높은 조화를 이루고 있습니다.
+## 한눈에 보는 요약
+- 나는 **${myTrait}**이에요.
+- 타고난 기운은 **${strongest.name}이 가장 세고 ${weakest.name}이 가장 약한** 편이라, ${weakest.name.replace(/\(.*\)/, "")}을 채워 주는 생활이 복을 부릅니다.
+- 지금 할 일은 딱 하나, **${weakest.color} 소품 하나 곁에 두고 큰 결정은 하루 묵혀 보기**예요.
 
-- **오행의 분포 현황**:
-  - 목(木): ${elements.wood}개 | 화(火): ${elements.fire}개 | 토(土): ${elements.earth}개 | 금(金): ${elements.metal}개 | 수(水): ${elements.water}개
-- **기운의 특성 및 격국**: 
-  ${elements.water >= 4 && elements.wood >= 2 
-    ? `원국에 맑고 깊은 수기운(水 ${elements.water}개)과 이를 시원하게 발현시키는 목기운(木 ${elements.wood}개)이 막힘없이 흐르는 **수목청기(水木淸氣 / 수목상생)의 귀격(貴格)** 명조입니다. 바다와 같은 깊은 지혜와 직관력, 언어·기획력과 뛰어난 예술적 감수성을 타고났습니다.`
-    : elements.wood + elements.fire > 4 
-      ? '목화(木火)의 진취적인 양기가 넘쳐나 리더십과 창의력, 실행력이 탁월합니다.' 
-      : '오행이 조화롭게 작용하여 매사 원만하고 위기 관리 능력과 지속력이 남다릅니다.'}
-- **용신(用神) 및 희신(喜神)**:
-  귀하의 일주 균형과 조후를 가장 길하고 풍요롭게 이끌어주는 핵심 성분은 **${elements.water >= 4 ? '목(木)과 화(火) - 왕성한 수기를 유통시키고 따뜻한 온기 공급' : elements.water === 0 ? '수(水)와 금(金)' : elements.fire === 0 ? '목(木)과 화(火)' : '토(土)와 금(金)'}**입니다. 
+## 타고난 성격과 강점
+- 겉으로는 차분해 보여도 속에 **${strongest.name}의 힘**을 품고 있어서, 한번 마음먹은 일은 끝까지 밀고 나갑니다.
+- 사람을 편하게 만드는 재주가 있어 **주변에 도움을 주는 사람이 끊이지 않아요.**
+- 약한 점은 ${weakest.name.replace(/\(.*\)/, "")}이 부족해 **벌여 놓고 마무리를 미루는 습관**이 생길 수 있다는 점이에요. 이건 습관만 고치면 충분히 메울 수 있습니다.
 
----
+## 지금 운이 트이는 때
+- **2026년 가을(양력 9~10월)**: 미뤄 둔 정산·계약·연락이 자연스럽게 풀립니다.
+- **2027년 상반기**: 새 일을 시작하거나 자리를 옮기기에 힘이 붙는 때예요.
+${easyQuestionAnswer ? `${easyQuestionAnswer}\n` : ""}
+## 조심하면 좋은 때
+${samjaeEasy}
+- **양력 5월과 11월**은 지출과 말실수를 조심하세요. 큰 계약은 다음 달로 미루면 손해가 없습니다.
+- 몸은 잠을 줄일 때 먼저 신호를 보냅니다. 밤 11시 이후 일은 다음 날로 넘기세요.
 
-### 🌟 대운(大運)의 흐름과 인생 전환기
-귀하의 대운은 **${daeunStartAge}세**를 기점으로 10년 주기로 순환합니다. 
-현재 지나고 있는 대운은 인생의 탄탄한 발판을 굳히는 시기로서, 외부의 평가보다는 실속과 전문성을 축적하는 데 최적화되어 있습니다. 다가오는 다음 대운은 사회적 명예와 결실이 활짝 피어나는 도약의 운세입니다.
+## 지금 당장 해볼 수 있는 팁 3가지
+1. **${weakest.color} 소품**을 하나 곁에 두세요. 지갑·가방·방석 어디든 좋아요.
+2. 중요한 자리는 **${weakest.dir} 방향**에 앉고, 책상은 ${weakest.dir}을 등지지 않게 두세요.
+3. 결정이 급해 보여도 **하루만 묵혀 보고** 답하세요. 이 습관 하나가 재물과 인연을 지켜 줍니다.
 
----
+## 전문 만세력 상세
+### 내 사주 8자와 오행 분포
+- 일주: **${dayStem}${dayBranch}(${STEM_KOREAN[dayStem] || ""}${BRANCH_KOREAN[dayBranch] || ""})**, 일지 십신: ${getTenGod(dayBranch)}
+- 오행: 목 ${elements.wood} · 화 ${elements.fire} · 토 ${elements.earth} · 금 ${elements.metal} · 수 ${elements.water}
+- 가장 강한 기운: ${strongest.name}(${strongest.count}개) / 가장 약한 기운: ${weakest.name}(${weakest.count}개)
 
-### 🛡️ 삼재(三災) 정밀 판독 및 개운법
-- **현재 삼재 상태**: **${samjae.status}**
-- **삼재 주기**: ${samjae.years}
-- **역학 처방**: ${samjae.remedy}
+### 대운의 흐름
+- 대운수 **${daeunStartAge}세** 기준으로 10년마다 흐름이 바뀝니다.
+- 현재 대운은 실속을 쌓는 시기이고, 다음 대운은 명예와 결실이 드러나는 시기입니다.
 
-${consultationSection}`;
+### 삼재 정밀 판독
+- 상태: **${samjae.status}**
+- 주기: ${samjae.years}
+- 처방: ${samjae.remedy}
+${proQuestionDetail}`;
 }
 
 // Korean Last Names Database (Hanja & Traditional Stroke counts)
