@@ -14,6 +14,7 @@ import SajuAutoReportView from './components/SajuAutoReportView';
 import AdBillboard from './components/AdBillboard';
 import SiteMembershipCheckoutModal from './components/SiteMembershipCheckoutModal';
 import IntroPromoVideoCard from './components/IntroPromoVideoCard';
+import EasySajuStart, { type EasyTopicId } from './components/EasySajuStart';
 import { PWAInstallButton, OfflineIndicator } from './components/PWAInstallButton';
 import tarotEditorialImg from './assets/images/tarot_editorial_color_1795960594765.jpg';
 import { FEATURES, SIDEBAR_ITEMS } from './types';
@@ -49,6 +50,7 @@ import {
   ArrowRight,
   ChevronLeft,
   ChevronRight,
+  ChevronDown,
   MessageCircle,
   Mic2,
   Gift,
@@ -263,6 +265,10 @@ export default function App() {
     membership: null
   });
   const [isTarotPreviewActive, setIsTarotPreviewActive] = useState(false);
+  // 2026-12-16 일반인 맞춤 개편: 첫 화면 간편 시작(고민 선택 → 생년월일 입력) 상태
+  const [easyTopicId, setEasyTopicId] = useState<EasyTopicId>('newyear');
+  const [easyStartToken, setEasyStartToken] = useState(0);
+  const [isHeroExtrasOpen, setIsHeroExtrasOpen] = useState(false);
   const [dailyFortuneTab, setDailyFortuneTab] = useState<'daily' | 'compat'>(() => getInitialDailyTab());
   const [shareEntryRef] = useState<string>(() => getShareEntryRef());
   const [isShareWelcomeClosed, setIsShareWelcomeClosed] = useState(false);
@@ -407,6 +413,23 @@ export default function App() {
 
   const canGoBack = navIndex > 0;
   const canGoForward = navIndex < navHistory.length - 1;
+
+  /**
+   * 2026-12-16 일반인 맞춤 개편: 첫 화면에서 고민을 고르고 생년월일만 넣으면
+   * 정밀 사주 화면으로 넘어가 곧바로 결과를 보여 줍니다(입력값은 EasySajuStart가 저장).
+   */
+  const handleEasyStartSaju = useCallback(
+    (_topicId: EasyTopicId) => {
+      setEasyStartToken(Date.now());
+      navigateTo('saju');
+    },
+    [navigateTo]
+  );
+
+  const handleEasyOpenToday = useCallback(() => {
+    setDailyFortuneTab('daily');
+    navigateTo('daily-fortune');
+  }, [navigateTo]);
 
   // Sync open drawers/modals with browser history so mobile hardware Back closes overlays first
   useEffect(() => {
@@ -1248,146 +1271,115 @@ export default function App() {
                 exit={{ opacity: 0 }}
                 className="flex flex-col flex-1"
               >
-                {/* Hero Section: Deep Navy & Champagne Gold Editorial Split */}
-                <section className="navy-gold-hero px-6 sm:px-10 py-8 sm:py-12 border-b border-border-dark">
-                  {/* 2027 정미년 신년운세 시즌 후킹 배너 (첫 화면 최상단) */}
-                  <div className="max-w-7xl mx-auto mb-6 sm:mb-8">
+                {/* Hero Section — 2026-12-16 일반인 맞춤 개편
+                    첫 화면은 ① 고민 하나 고르기 → ② 이름·생년월일시 넣기 → 결과 바로 보기
+                    두 단계만 남기고, 소개 영상·4주 예시·부가 기능은 아래(접이식)로 내렸습니다. */}
+                <section className="navy-gold-hero px-4 sm:px-10 py-6 sm:py-10 border-b border-border-dark">
+                  {/* 2027 정미년 신년운세 시즌 후킹 배너 (맨 위 한 줄) */}
+                  <div className="max-w-3xl mx-auto mb-4 sm:mb-5">
                     <button
                       type="button"
-                      onClick={() => navigateTo('saju')}
-                      className="group relative w-full overflow-hidden rounded-2xl border border-neon/55 bg-gradient-to-r from-[#2A2109] via-[#162034] to-[#0B1426] px-4 sm:px-6 py-3.5 sm:py-4 text-left transition-all hover:border-neon hover:shadow-[0_10px_30px_rgba(230,194,109,0.18)] cursor-pointer"
+                      onClick={() => {
+                        setEasyTopicId('newyear');
+                        document.getElementById('easy-start')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      }}
+                      className="group relative w-full overflow-hidden rounded-2xl border border-neon/55 bg-gradient-to-r from-[#2A2109] via-[#162034] to-[#0B1426] px-4 sm:px-5 py-3 text-left transition-all hover:border-neon hover:shadow-[0_10px_30px_rgba(230,194,109,0.18)] cursor-pointer"
                     >
                       <span className="pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full bg-neon/20 blur-2xl" />
-                      <span className="relative flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4">
+                      <span className="relative flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
                         <span className="flex items-center gap-2 flex-wrap">
                           <span className="inline-flex items-center gap-1 rounded-full bg-neon text-bg-dark px-2.5 py-1 text-[10px] sm:text-[11px] font-black tracking-tight shrink-0">
                             <Sparkles size={11} /> 2027 정미년
                           </span>
-                          <span className="text-[13px] sm:text-base font-black text-white leading-snug">
+                          <span className="text-[13px] sm:text-[15px] font-black text-white leading-snug">
                             2027년 신년운세, 지금 미리 보기
                           </span>
                           <span className="inline-flex items-center rounded-md border border-neon/40 bg-neon/10 px-1.5 py-0.5 text-[10px] sm:text-[11px] font-black text-neon tabular-nums">
                             {getNewYearDdayLabel()}
                           </span>
                         </span>
-                        <span className="text-[11px] sm:text-xs text-text-light/75 leading-relaxed sm:flex-1">
-                          내 사주에 새해 세운이 어떻게 들어오는지, 생년월일만 넣으면 무료로 바로 확인할 수 있어요.
+                        <span className="text-[11px] sm:text-xs text-text-light/70 leading-relaxed sm:flex-1">
+                          생년월일만 넣으면 무료로 바로 확인돼요.
                         </span>
-                        <span className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-neon group-hover:bg-[#f2d488] text-bg-dark px-4 min-h-[42px] text-xs sm:text-[13px] font-extrabold shrink-0 transition-colors">
-                          무료 사주 바로 보기
-                          <ArrowRight size={14} />
+                        <span className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-neon group-hover:bg-[#f2d488] text-bg-dark px-3.5 min-h-[38px] text-xs font-extrabold shrink-0 transition-colors">
+                          신년운세 보기
+                          <ArrowRight size={13} />
                         </span>
                       </span>
                     </button>
                   </div>
 
-                  {/* 첫 화면 상단: 사장님이 직접 편집한 ojust.kr 소개 영상(19초) */}
-                  <IntroPromoVideoCard />
+                  {/* ① 고민 선택 → ② 이름·생년월일시 → 결과 바로 보기 */}
+                  <EasySajuStart
+                    topicId={easyTopicId}
+                    onTopicChange={setEasyTopicId}
+                    onStartSaju={handleEasyStartSaju}
+                    onOpenToday={handleEasyOpenToday}
+                    onOpenTarot={() => navigateTo('tarot')}
+                    freeRemaining={trialStatus.isAdmin || trialStatus.membership?.active ? null : trialStatus.freeRemaining}
+                    isMembershipActive={trialStatus.isAdmin || Boolean(trialStatus.membership?.active)}
+                  />
 
-                  <div className="max-w-7xl mx-auto grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-start">
-                    {/* Left Column: Headline, Value Copy & Action Controls */}
-                    <div className="lg:col-span-7 flex flex-col gap-6">
-                      <div className="space-y-5">
-                        <p className="text-xs sm:text-[13px] font-semibold text-neon tracking-wide">
-                          천문 만세력 정밀 사주 · AI 타로 리딩 · 프리미엄 라이프 스튜디오
-                        </p>
+                  {/* 이미 이용권이 있는 분을 위한 작은 안내 (유료 전환 경로 유지) */}
+                  <div className="max-w-3xl mx-auto mt-3 flex flex-wrap items-center justify-center gap-2">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUpgradeReason(null);
+                        setUpgradeFeatureTitle(undefined);
+                        setSiteCheckoutInitialMode('lookup');
+                        setIsSiteCheckoutOpen(true);
+                      }}
+                      className="min-h-[34px] px-3 py-1.5 bg-[#0D172B] hover:bg-[#13213D] text-text-light/70 hover:text-neon border border-border-dark rounded-lg text-[11px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Search size={12} className="text-neon" />
+                      <span>이용권 이미 샀다면 · 결제·이용권 조회</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setUpgradeReason('voluntary');
+                        setUpgradeFeatureTitle(undefined);
+                        setSiteCheckoutInitialMode('checkout');
+                        setIsSiteCheckoutOpen(true);
+                      }}
+                      className="min-h-[34px] px-3 py-1.5 bg-[#0D172B] hover:bg-[#13213D] text-neon/85 hover:text-neon border border-neon/25 rounded-lg text-[11px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <CreditCard size={12} />
+                      <span>더 깊은 풀이 이용권</span>
+                    </button>
+                  </div>
 
-                        <h1
-                          className="font-serif font-bold text-white leading-[1.18] tracking-tight"
-                          style={{
-                            fontSize: 'clamp(2rem, 3.8vw, 3.25rem)',
-                            textWrap: 'balance'
-                          }}
+                  {/* 소개 영상 — 첫 화면 입력 흐름을 가리지 않도록 아래로 내렸습니다 */}
+                  <div className="mt-8">
+                    <IntroPromoVideoCard />
+                  </div>
+
+                  {/* 더 둘러보기 (접이식): 4주 예시 카드 · 무료 안내 · 퀵 액션 · 숏폼 · 타로 */}
+                  <div className="max-w-3xl mx-auto mt-6">
+                    <button
+                      type="button"
+                      onClick={() => setIsHeroExtrasOpen((prev) => !prev)}
+                      aria-expanded={isHeroExtrasOpen}
+                      className="mx-auto flex w-full max-w-xl items-center justify-center gap-2 rounded-2xl border border-border-dark bg-[#0B1426] px-4 min-h-[46px] text-xs sm:text-[13px] font-bold text-text-light/75 hover:text-neon hover:border-neon/45 transition-colors cursor-pointer"
+                    >
+                      <Layers size={14} className="text-neon" />
+                      <span>{isHeroExtrasOpen ? '접기' : '사주 예시 · 무료 안내 · 타로 · 숏폼 더 보기'}</span>
+                      <ChevronDown
+                        size={15}
+                        className={`transition-transform ${isHeroExtrasOpen ? 'rotate-180' : ''}`}
+                      />
+                    </button>
+
+                    <AnimatePresence initial={false}>
+                      {isHeroExtrasOpen && (
+                        <motion.div
+                          initial={{ opacity: 0, height: 0 }}
+                          animate={{ opacity: 1, height: 'auto' }}
+                          exit={{ opacity: 0, height: 0 }}
+                          className="overflow-hidden"
                         >
-                          타고난 사주와 오늘의 흐름,
-                          <br />
-                          <span className="text-neon">가장 우아하고 정확하게</span>
-                        </h1>
-
-                        <p className="text-text-light/75 text-sm sm:text-base max-w-xl leading-relaxed">
-                          한국 표준시 기반 정통 만세력과 사주 분석부터 직관 타로 카드, 6부 장문 PDF 사주 리포트, AI 성우 낭독까지 한 곳에서 바로 경험해 보세요.
-                        </p>
-
-                        {/* Primary & Secondary Action Row */}
-                        <div className="flex flex-wrap gap-3 pt-1">
-                          <button
-                            type="button"
-                            onClick={() => navigateTo('saju')}
-                            className="min-h-[44px] px-6 py-3 bg-neon hover:bg-[#f2d488] text-bg-dark font-extrabold text-xs sm:text-sm rounded-xl transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0 shadow-[0_8px_24px_rgba(230,194,109,0.22)]"
-                          >
-                            <Sparkles size={15} />
-                            <span>내 정밀 사주 바로 보기</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setDailyFortuneTab('daily');
-                              navigateTo('daily-fortune');
-                            }}
-                            className="min-h-[44px] px-5 py-3 bg-[#0D172B] hover:bg-[#13213D] text-white border border-border-dark hover:border-neon/50 font-bold text-xs sm:text-sm rounded-xl transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
-                          >
-                            <Sun size={15} className="text-neon" />
-                            <span>오늘의 운세 &amp; 궁합 (무료)</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => navigateTo('saju-auto-report')}
-                            className="min-h-[44px] px-5 py-3 bg-[#0D172B] hover:bg-[#13213D] text-neon border border-neon/40 hover:border-neon font-bold text-xs sm:text-sm rounded-xl transition-colors flex items-center gap-2 cursor-pointer whitespace-nowrap shrink-0"
-                          >
-                            <FileCheck2 size={15} />
-                            <span>AI 사주 자동 리포트 (PDF)</span>
-                          </button>
-                        </div>
-
-                        {/* Secondary Account & Payment Links */}
-                        <div className="flex flex-wrap items-center gap-3 pt-1">
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setUpgradeReason('voluntary');
-                              setUpgradeFeatureTitle(undefined);
-                              setSiteCheckoutInitialMode('checkout');
-                              setIsSiteCheckoutOpen(true);
-                            }}
-                            className="min-h-[40px] px-4 py-2 bg-[#111D35] hover:bg-[#162646] text-neon border border-neon/30 font-bold text-xs rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                          >
-                            <CreditCard size={13} />
-                            <span>유료 이용권 · 카드/계좌결제</span>
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => {
-                              setUpgradeReason(null);
-                              setUpgradeFeatureTitle(undefined);
-                              setSiteCheckoutInitialMode('lookup');
-                              setIsSiteCheckoutOpen(true);
-                            }}
-                            className="min-h-[40px] px-4 py-2 bg-[#0D172B] hover:bg-[#13213D] text-text-light/85 border border-border-dark font-semibold text-xs rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                          >
-                            <Search size={13} className="text-neon" />
-                            <span>결제 · 이용권 조회</span>
-                          </button>
-                          {trialStatus.isAdmin && (
-                            <button
-                              type="button"
-                              onClick={() => {
-                                setUpgradeReason('voluntary');
-                                setUpgradeFeatureTitle(undefined);
-                                setSiteCheckoutInitialMode('admin');
-                                setIsSiteCheckoutOpen(true);
-                              }}
-                              className="min-h-[40px] px-4 py-2 bg-[#0D172B] hover:bg-[#13213D] text-emerald-300 border border-emerald-500/30 font-semibold text-xs rounded-lg transition-colors flex items-center gap-1.5 cursor-pointer whitespace-nowrap"
-                            >
-                              <Shield size={13} />
-                              <span>관리자 프리 적용 중</span>
-                            </button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-
-                    {/* Right Column: 4주 예시 카드 · 무료 안내 · 퀵 액션 · 타로 카드 */}
-                    <div className="lg:col-span-5 flex flex-col gap-4">
+                          <div className="pt-4 grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
                       {/* 1. 4주 8자 사주 예시 카드 (정밀 사주팔자 · 4주 8자 실시간 분석 예시) */}
                       <div className="space-y-3">
                         <div className="bg-[#0B1426] border border-border-dark rounded-xl p-4 sm:p-5">
@@ -1543,7 +1535,10 @@ export default function App() {
                         </div>
                         <ArrowRight size={16} className="text-neon shrink-0 group-hover:translate-x-0.5 transition-transform" />
                       </button>
-                    </div>
+                          </div>
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
                   </div>
                 </section>
 
@@ -1997,6 +1992,7 @@ export default function App() {
                 {activeFeature && (
                   <FeatureDetail 
                     featureId={activeFeature.id}
+                    easyStartToken={easyStartToken}
                     title={activeFeature.title}
                     description={activeFeature.description}
                     suggestions={activeFeature.suggestions}

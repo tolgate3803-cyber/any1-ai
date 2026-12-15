@@ -1,6 +1,6 @@
 import { useState, useRef, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
-import { Send, Loader2, Trash2, Lightbulb, Camera, Upload, X, Map as MapIcon, File as FileIcon, Image as ImageIcon, Play, Square, Volume2, Settings, Info, Sparkles, Mic2, Download, Save, Search, FileUp, Plus, Check, Copy, Video, AlertCircle, Key, Shield, CheckCircle, HelpCircle, Cpu, RefreshCw, Crown, Code2, Globe, Share2, MessageCircle } from 'lucide-react';
+import { Send, Loader2, Trash2, Lightbulb, Camera, Upload, X, Map as MapIcon, File as FileIcon, Image as ImageIcon, Play, Square, Volume2, Settings, Info, Sparkles, Mic2, Download, Save, Search, FileUp, Plus, Check, Copy, Video, AlertCircle, Key, Shield, CheckCircle, HelpCircle, Cpu, RefreshCw, Crown, Code2, Globe, Share2, MessageCircle, ChevronDown } from 'lucide-react';
 import ReactMarkdown from 'react-markdown';
 import {
   fetchMembershipStatus,
@@ -62,6 +62,8 @@ interface FeatureDetailProps {
   suggestions?: string[];
   customApiKey?: string;
   onApiKeyChange?: (key: string) => void;
+  /** 2026-12-16 일반인 맞춤 개편: 첫 화면에서 '내 사주 바로 보기'를 누르면 바로 분석을 시작합니다. */
+  easyStartToken?: number;
 }
 
 export interface FileData {
@@ -98,7 +100,7 @@ export const EARTHLY_BRANCHES = [
   { char: '亥', name: '해' },
 ];
 
-export default function FeatureDetail({ featureId, title, description, suggestions = [], customApiKey, onApiKeyChange }: FeatureDetailProps) {
+export default function FeatureDetail({ featureId, title, description, suggestions = [], customApiKey, onApiKeyChange, easyStartToken }: FeatureDetailProps) {
   const [prompt, setPrompt] = useState('');
   const [response, setResponse] = useState('');
   const [loading, setLoading] = useState(false);
@@ -273,6 +275,15 @@ export default function FeatureDetail({ featureId, title, description, suggestio
     return 'male';
   });
   const [showSajuInputPanel, setShowSajuInputPanel] = useState(false);
+  /** 2026-12-16: 첫 화면 간편 시작에서 받은 이름(선택). 결과 인사말과 풀이에 씁니다. */
+  const [sajuName] = useState<string>(() => {
+    if (typeof window !== 'undefined') {
+      return localStorage.getItem('any1_saju_name') || '';
+    }
+    return '';
+  });
+  /** 전문 만세력(천간·지지·십신·신살·사주 8자 표)은 접어 두고, 필요할 때만 펼칩니다. */
+  const [isSajuProOpen, setIsSajuProOpen] = useState(false);
 
   // Direct Saju input states
   const [sajuInputMode, setSajuInputMode] = useState<'date' | 'direct'>(() => {
@@ -2029,7 +2040,8 @@ export default function FeatureDetail({ featureId, title, description, suggestio
         finalPrompt = `사주명식 직접 입력: [년주: ${directYearStem}${directYearBranch}, 월주: ${directMonthStem}${directMonthBranch}, 일주: ${directDayStem}${directDayBranch}, 시주: ${directHourStem}${directHourBranch}], 출생년도: ${directBirthYear}년, 성별: ${gender === 'male' ? '남성' : '여성'}의 사주를 분석해주세요.`;
       } else {
         const timeDisplay = hour === 'unknown' ? '시간모름' : (hour.includes(':') ? `${hour.split(':')[0]}시 ${hour.split(':')[1]}분` : `${hour}시`);
-        finalPrompt = `${year}년 ${month}월 ${day}일 ${timeDisplay}생, ${calLabel}, ${gender === 'male' ? '남성' : '여성'}의 사주를 분석해주세요.`;
+        const namePrefix = sajuName.trim() ? `[고객 이름]: ${sajuName.trim()}님 (부르실 때 '${sajuName.trim()}님'이라고 불러 주세요)\n` : '';
+        finalPrompt = `${namePrefix}${year}년 ${month}월 ${day}일 ${timeDisplay}생, ${calLabel}, ${gender === 'male' ? '남성' : '여성'}의 사주를 분석해주세요.`;
       }
 
       if (sajuClientQuestion.trim() || sajuConsultationTopic) {
@@ -2316,6 +2328,23 @@ export default function FeatureDetail({ featureId, title, description, suggestio
     }
   };
 
+  /**
+   * 2026-12-16 일반인 맞춤 개편: 첫 화면에서 '내 사주 바로 보기'를 누르고 들어오면
+   * 생년월일시를 다시 누르게 하지 않고, 이 화면이 열리자마자 분석을 한 번 시작합니다.
+   * easyStartToken 값이 바뀔 때마다 한 번씩만 실행됩니다.
+   */
+  const easyAutoRunTokenRef = useRef<number>(0);
+  useEffect(() => {
+    if (featureId !== 'saju') return;
+    if (!easyStartToken || easyAutoRunTokenRef.current === easyStartToken) return;
+    easyAutoRunTokenRef.current = easyStartToken;
+    const timer = window.setTimeout(() => {
+      void handleSubmit();
+    }, 350);
+    return () => window.clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [featureId, easyStartToken]);
+
   const handleSajuFollowUpSubmit = async (questionText?: string) => {
     const q = (questionText || sajuFollowUpQuestion).trim();
     if (!q || sajuConsulting) return;
@@ -2482,6 +2511,24 @@ export default function FeatureDetail({ featureId, title, description, suggestio
       setTimeout(() => setResultLinkCopied(false), 2500);
     }
   };
+
+  /**
+   * 2026-12-16 일반인 맞춤 개편:
+   * 사주 결과를 '쉬운 말 본문'과 '전문 만세력 상세'로 나눕니다.
+   * 서버 프롬프트가 본문 마지막에 '## 전문 만세력 상세' 제목을 붙여 주기 때문에,
+   * 그 지점을 기준으로 잘라 전문 부분은 접이식 안에 넣습니다.
+   */
+  const sajuResultParts = (() => {
+    if (featureId !== 'saju' || !response) return { easy: '', pro: '' };
+    const marker = response.match(/^[ \t]*(?:#{1,4}[ \t]*)?전문[ \t]*만세력[ \t]*상세.*$/m);
+    if (!marker || marker.index === undefined) return { easy: response, pro: '' };
+    const easy = response.slice(0, marker.index).replace(/\n?\s*(?:---|\*\*\*)\s*$/, '').trim();
+    const pro = response
+      .slice(marker.index + marker[0].length)
+      .replace(/^[ \t]*(?:#{1,4}[ \t]*)?전문[ \t]*만세력[ \t]*상세.*$/m, '')
+      .trim();
+    return { easy: easy || response, pro };
+  })();
 
   const renderApiKeyBanner = () => {
     if (!trialStatus.isAdmin) return null;
@@ -5647,7 +5694,7 @@ export default function App() {
                   <div className="flex items-center gap-2">
                     <span className="w-2.5 h-2.5 rounded-full bg-emerald-400" />
                     <span className="text-xs font-bold text-text-light/90">
-                      현재 분석된 생년월일시:{' '}
+                      {sajuName.trim() ? `${sajuName.trim()}님의 생년월일시:` : '현재 분석된 생년월일시:'}{' '}
                       <strong className="text-neon">
                         {sajuInputMode === 'direct'
                           ? `${directYearStem}${directYearBranch}년 ${directMonthStem}${directMonthBranch}월 ${directDayStem}${directDayBranch}일 ${directHourStem}${directHourBranch}시 (${gender === 'male' ? '남성' : '여성'})`
@@ -5680,16 +5727,6 @@ export default function App() {
                   </div>
                 </div>
               )}
-              {sajuData && (
-                <motion.div
-                  initial={{ opacity: 0, scale: 0.95 }}
-                  animate={{ opacity: 1, scale: 1 }}
-                  className="mb-10"
-                >
-                  <SajuChart data={sajuData} />
-                </motion.div>
-              )}
-
               {/* 사주 결과 공유 강화 패널 (카톡 공유 · 2027 운세·궁합 보내기 · 링크 복사) */}
               {featureId === 'saju' && (sajuData || response) && (
                 <div className="relative mb-10 overflow-hidden rounded-2xl border-2 border-[#FEE500]/45 bg-gradient-to-br from-[#2A2109] via-[#16213A] to-[#0D172B] p-5 sm:p-7 shadow-[0_14px_38px_rgba(0,0,0,0.4)]">
@@ -6062,6 +6099,56 @@ export default function App() {
                         adminKeylessMode={webAdminKeylessMode}
                         onIterate={(followUpPrompt) => handleSubmit(undefined, followUpPrompt, true)}
                       />
+                    </div>
+                  ) : featureId === 'saju' ? (
+                    <div className="pt-1 space-y-6">
+                      {/* 쉬운 말 풀이 (기본으로 보이는 본문) */}
+                      <div className="text-text-light leading-relaxed font-medium prose prose-invert max-w-none">
+                        <ReactMarkdown>{sajuResultParts.easy}</ReactMarkdown>
+                      </div>
+
+                      {/* 전문 만세력 상세 + 사주 8자 표 (필요한 분만 펼치기) */}
+                      {(Boolean(sajuResultParts.pro) || Boolean(sajuData)) && (
+                        <div className="overflow-hidden rounded-2xl border border-[#1D2B46] bg-[#070D19]">
+                          <button
+                            type="button"
+                            onClick={() => setIsSajuProOpen((prev) => !prev)}
+                            aria-expanded={isSajuProOpen}
+                            className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left transition-colors hover:bg-white/[0.03] cursor-pointer"
+                          >
+                            <span className="flex min-w-0 items-center gap-2">
+                              <Info size={15} className="shrink-0 text-neon" />
+                              <span className="min-w-0">
+                                <span className="block text-[12.5px] font-bold text-white">
+                                  {isSajuProOpen ? '전문 만세력 접기' : '전문 만세력 펼치기'}
+                                </span>
+                                <span className="block text-[11px] text-text-light/55 leading-relaxed">
+                                  천간·지지·십신·신살과 내 사주 8자 표를 자세히 봅니다 (안 봐도 괜찮아요)
+                                </span>
+                              </span>
+                            </span>
+                            <ChevronDown
+                              size={16}
+                              className={`shrink-0 text-neon transition-transform ${isSajuProOpen ? 'rotate-180' : ''}`}
+                            />
+                          </button>
+
+                          {isSajuProOpen && (
+                            <div className="space-y-5 border-t border-[#1D2B46] px-4 py-5 sm:px-5">
+                              {sajuData && (
+                                <div className="overflow-x-auto">
+                                  <SajuChart data={sajuData} />
+                                </div>
+                              )}
+                              {sajuResultParts.pro && (
+                                <div className="text-[13px] leading-relaxed font-medium prose prose-invert max-w-none prose-sm">
+                                  <ReactMarkdown>{sajuResultParts.pro}</ReactMarkdown>
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      )}
                     </div>
                   ) : (
                     <div className="text-text-light leading-relaxed font-medium prose prose-invert max-w-none pt-1">
