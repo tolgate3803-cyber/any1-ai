@@ -112,6 +112,8 @@ const LANDING_PATH_TARGETS: Record<
     query: '/?feature=daily-fortune&tab=compat'
   },
   '/tarot': { viewId: 'tarot', query: '/?feature=tarot' },
+  '/naming': { viewId: 'naming', query: '/?feature=naming' },
+  '/gwansang': { viewId: 'face', query: '/?feature=face' },
   '/2027': { viewId: 'saju', query: '/?feature=saju' }
 };
 

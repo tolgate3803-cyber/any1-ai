@@ -5624,7 +5624,7 @@ async function startServer() {
   app.get("/terms.html", (req, res) => sendTermsPage(res));
   app.get("/refund", (req, res) => sendTermsPage(res));
 
-  // 검색 유입용 정적 랜딩 페이지(/saju, /today, /compat, /tarot, /2027).
+  // 검색 유입용 정적 랜딩 페이지(/saju, /today, /compat, /tarot, /naming, /gwansang, /2027).
   // SPA 껍데기(본문 0자) 대신 제목·본문·자기 canonical·FAQ 구조화 데이터가 있는 HTML을 보냅니다.
   const sendLandingPage = (req: express.Request, res: express.Response) => {
     const page = getLandingPage(req.path);
