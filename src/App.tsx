@@ -1330,8 +1330,8 @@ export default function App() {
                       <br />
                       <span className="text-neon">가장 우아하고 정확하게</span>
                     </h1>
-                    <p className="mx-auto mt-3 max-w-xl text-sm sm:text-base leading-relaxed text-text-light/75">
-                      한국 표준시 기반 정통 만세력으로 사주·운세·궁합은 물론 AI 작명·관상·타로까지 한 곳에서.
+                    <p className="mx-auto mt-3 max-w-2xl text-sm sm:text-[15px] leading-relaxed text-text-light/75">
+                      한국 표준시 정통 만세력으로 사주·운세·궁합·작명·관상·타로를 한 곳에서.
                       <br className="hidden sm:block" /> 회원가입 없이 생년월일만 넣으면 무료로 바로 확인할 수 있어요.
                     </p>
                   </div>
