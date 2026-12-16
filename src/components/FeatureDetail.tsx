@@ -6314,12 +6314,25 @@ export default function App() {
                 </div>
               )}
 
-              {/* 무료 사주·신년운세 결과 맨 아래: 유료 전환 미리보기(티저)
+              {/* 무료 사주·신년운세·작명·관상 결과 맨 아래: 유료 전환 미리보기(티저)
+                  - 첫 화면에서 고른 고민(신년운세·연애·시험·재물)에 맞는 한 줄과 잠금 버튼이 나옵니다.
                   - 이용권 활성 고객·관리자에게는 잠금 카드를 보여 주지 않습니다. */}
-              {featureId === 'saju' &&
-                (sajuData || response) &&
+              {(featureId === 'saju' || featureId === 'naming' || featureId === 'face') &&
+                (sajuData || namingData || faceData || response) &&
                 !trialStatus.isAdmin &&
-                !trialStatus.membership?.active && <PaidDeepDiveTeaser />}
+                !trialStatus.membership?.active && (
+                  <PaidDeepDiveTeaser
+                    featureId={featureId}
+                    consultationTopic={sajuConsultationTopic}
+                    featureLabel={
+                      featureId === 'naming'
+                        ? 'AI 작명 · 부족한 기운 채우는 이름 5개'
+                        : featureId === 'face'
+                          ? 'AI 관상 · 부족한 기운과 3개월 변화'
+                          : undefined
+                    }
+                  />
+                )}
 
               {(sajuData || namingData || pungsuData) && (
                 <div className="mt-10 pt-6 border-t border-[#1D2B46] flex flex-col md:flex-row gap-4 items-start md:items-center justify-between">

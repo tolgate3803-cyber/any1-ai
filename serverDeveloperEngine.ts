@@ -7,6 +7,42 @@ import {
   TEN_GODS_MAP
 } from "./manseryeokEngine";
 
+/**
+ * 2026-12-16: 오늘 날짜(KST)를 기준으로 '앞으로 올 시기'를 계산합니다.
+ * 예전에는 '2026년 가을(양력 9~10월)'처럼 연·월을 고정해 두어,
+ * 이미 지나간 시기가 앞으로 올 것처럼 보였습니다.
+ */
+function getKstYearMonth(): { year: number; month: number } {
+  const now = new Date();
+  try {
+    const ymd = now.toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" });
+    const [y, m] = ymd.split("-").map((v) => parseInt(v, 10));
+    if (Number.isFinite(y) && Number.isFinite(m)) return { year: y, month: m };
+  } catch {
+    // ignore
+  }
+  return { year: now.getFullYear(), month: now.getMonth() + 1 };
+}
+
+/** 다음 달을 1번째로 보고, startOffset개월 뒤부터 span개월 구간을 'YYYY년 M~M월'로 표기 */
+function upcomingRangeLabel(startOffset = 0, span = 3): string {
+  const { year, month } = getKstYearMonth();
+  const startIndex = month + startOffset;
+  const sy = year + Math.floor(startIndex / 12);
+  const sm = (startIndex % 12) + 1;
+  if (span <= 1) return `${sy}년 ${sm}월`;
+  const endIndex = startIndex + span - 1;
+  const ey = year + Math.floor(endIndex / 12);
+  const em = (endIndex % 12) + 1;
+  return sy === ey ? `${sy}년 ${sm}~${em}월` : `${sy}년 ${sm}월~${ey}년 ${em}월`;
+}
+
+/** '다음 반기' 라벨: 7월 이후면 내년 상반기, 1~6월이면 올해 하반기 */
+function upcomingHalfYearLabel(): string {
+  const { year, month } = getKstYearMonth();
+  return month >= 7 ? `${year + 1}년 상반기` : `${year}년 하반기`;
+}
+
 export interface ImageOpticalMetrics {
   width: number;
   height: number;
@@ -83,24 +119,24 @@ function generateSajuFollowUpResult(prompt: string): string {
   let timingAdvice = "";
 
   if (/재물|돈|사업|투자|금전|매출|부자/.test(qLower)) {
-    topicDiagnosis = `${dayLabel} 일주에서 재물의 그릇은 강한 오행인 **${strongestEl.name}(${strongestEl.count}개)**의 추진력을 발판 삼되, 부족한 **${weakestEl.name}(${weakestEl.count}개)** 기운을 보충할 때 비로소 큰 돈이 새지 않고 쌓이는 구조입니다. 2026년 병오(丙午)년은 움직이고 거래가 커지는 흐름이므로, 뜬구름 잡는 투자보다 실속 있는 현금 흐름과 문서 계약에 집중하셔야 유리합니다.`;
-    timingAdvice = `- **재물·계약이 풀리는 시기**: 양력 **8월~10월(하반기 결실기)**에 정산·거래·수익 운이 강해집니다.\n- **지출·보증을 아껴야 할 시기**: 충동적인 결정이 쉬운 **5월~6월**에는 큰돈이 묶이는 신규 계약이나 지인 금전 거래를 한 템포 미루세요.`;
+    topicDiagnosis = `${dayLabel} 일주에서 재물의 그릇은 강한 오행인 **${strongestEl.name}(${strongestEl.count}개)**의 추진력을 발판 삼되, 부족한 **${weakestEl.name}(${weakestEl.count}개)** 기운을 보충할 때 비로소 큰 돈이 새지 않고 쌓이는 구조입니다. 올해는 움직이고 거래가 커지는 흐름이므로, 뜬구름 잡는 투자보다 실속 있는 현금 흐름과 문서 계약에 집중하셔야 유리합니다.`;
+    timingAdvice = `- **재물·계약이 풀리는 시기**: **${upcomingRangeLabel(0, 3)}**에 정산·거래·수익 운이 강해집니다.\n- **지출·보증을 아껴야 할 시기**: 충동적인 결정이 쉬운 **${upcomingRangeLabel(4, 2)}**에는 큰돈이 묶이는 신규 계약이나 지인 금전 거래를 한 템포 미루세요.`;
   } else if (/직장|이직|취업|승진|시험|합격|공부/.test(qLower)) {
     topicDiagnosis = `${dayLabel} 일주에 **${activeDaeun}** 흐름이 맞물려 있어, 단순한 자리 이동보다는 **본인의 전문성과 일지(${dayBranchTenGod})의 강점**이 인정받는 곳으로 옮길 때 격이 올라갑니다. 부족한 **${weakestEl.name}** 기운을 채우는 분야나 깔끔한 포트폴리오·문서 정리가 합격과 승진의 열쇠가 됩니다.`;
-    timingAdvice = `- **이직·합격·승진 길일 흐름**: 문서운과 귀인운이 열리기 쉬운 **음력 하반기(양력 9~11월)** 또는 다음 절기 전환 직후 지원 시 좋은 소식이 따릅니다.\n- **주의할 점**: 감정적으로 홧김에 사직서를 던지기보다, 반드시 다음 자리가 문서로 확정된 뒤 움직이세요.`;
+    timingAdvice = `- **이직·합격·승진 길일 흐름**: 문서운과 귀인운이 열리기 쉬운 **${upcomingRangeLabel(0, 3)}** 또는 다음 절기 전환 직후 지원 시 좋은 소식이 따릅니다.\n- **주의할 점**: 감정적으로 홧김에 사직서를 던지기보다, 반드시 다음 자리가 문서로 확정된 뒤 움직이세요.`;
   } else if (/연애|결혼|배우자|사랑|남자|여자|궁합|인연/.test(qLower)) {
     topicDiagnosis = `${dayLabel} 일주(${dayBranchTenGod})는 겉으로 드러난 조건보다 **마음이 통하고 부족한 ${weakestEl.name} 기운을 자연스럽게 채워주는 사람**을 만날 때 관계가 오래가고 편안해집니다. 이미 곁에 인연이 있다면 자존심보다는 솔직한 안부와 따뜻한 표현이 애정운을 크게 살립니다.`;
-    timingAdvice = `- **만남·화합이 좋은 시기**: 기운이 화창해지는 **봄·가을 환절기(4월, 9~10월)**에 소개팅·모임이나 깊은 대화 자리가 길합니다.\n- **조심할 점**: 바쁘다고 연락이 끊기거나 말끝이 날카로워지지 않도록 주말마다 짧은 산책·식사 시간을 챙기세요.`;
+    timingAdvice = `- **만남·화합이 좋은 시기**: 기운이 화창해지는 **${upcomingRangeLabel(0, 3)}**과 내년 봄(3~5월)에 소개팅·모임이나 깊은 대화 자리가 길합니다.\n- **조심할 점**: 바쁘다고 연락이 끊기거나 말끝이 날카로워지지 않도록 주말마다 짧은 산책·식사 시간을 챙기세요.`;
   } else if (/건강|몸|병|아프|컨디션|수술/.test(qLower)) {
     topicDiagnosis = `사주 오행 분포상 **${strongestEl.name}(${strongestEl.count}개)** 기운이 쏠려 있고 **${weakestEl.name}(${weakestEl.count}개)** 기운이 약한 편이므로, 과로가 쌓일 때 해당 오행과 연결된 장기·순환 컨디션부터 신호가 오기 쉽습니다. 무리한 야근과 불규칙한 식사를 줄이고 수면 리듬을 지키는 것이 최고의 보약입니다.`;
     timingAdvice = `- **회복·검진 추천 시기**: 계절이 바뀌는 **환절기 직전**에 가벼운 정기 검진과 생활 루틴 점검을 해두면 큰 탈 없이 지나갑니다.\n- **생활 관리**: 매일 20분 가벼운 걷기와 따뜻한 물 섭취로 순환을 깨워주세요.`;
   } else if (/이사|부동산|집|매매|이동|개업/.test(qLower)) {
     topicDiagnosis = `${dayLabel} 명식에서는 집이나 사업장을 옮길 때 **남의 말에 휩쓸리기보다 내가 직접 발품을 팔아 채광·환기를 확인한 매물**에서 복이 들어옵니다. 특히 부족한 **${weakestEl.name}** 기운을 돕는 **${weakestEl.dir}** 방향이나 밝은 환경이 가택 안정에 큰 도움을 줍니다.`;
-    timingAdvice = `- **계약·이사 길한 시기**: 문서 시비가 적고 정리가 깔끔한 **양력 9월~11월** 사이가 가장 무난하고 길합니다.\n- **확인 사항**: 계약 전 등기부·특약 사항을 하루 묵혀 재확인하는 신중함이 재산 손실을 막아줍니다.`;
+    timingAdvice = `- **계약·이사 길한 시기**: 문서 시비가 적고 정리가 깔끔한 **${upcomingRangeLabel(0, 3)}** 사이가 가장 무난하고 길합니다.\n- **확인 사항**: 계약 전 등기부·특약 사항을 하루 묵혀 재확인하는 신중함이 재산 손실을 막아줍니다.`;
   } else {
     const isSamjaeActive = ["亥", "卯", "未"].includes(yearBranch);
-    topicDiagnosis = `${dayLabel} 일주와 **${activeDaeun}**의 흐름을 기준으로 볼 때, 현재 사주에서 가장 힘이 모인 **${strongestEl.name}(${strongestEl.count}개)**의 장점은 살리고 부족한 **${weakestEl.name}(${weakestEl.count}개)** 기운만 생활 속에서 보완하면 막혔던 일도 순리대로 풀립니다.${isSamjaeActive ? " (올해 2026년은 눌삼재 기간이므로 큰 확장보다 내실과 검증에 힘쓰시면 오히려 탄탄해집니다.)" : ""}`;
-    timingAdvice = `- **기운이 상승하는 시기**: 2026년 **하반기(양력 8~10월)**에 주변의 도움과 실질적 성과가 모이기 좋습니다.\n- **신중해야 할 시기**: 에너지 소모가 큰 한여름·한겨울 초입에는 무리한 약속과 성급한 결정을 피하고 체력을 비축하세요.`;
+    topicDiagnosis = `${dayLabel} 일주와 **${activeDaeun}**의 흐름을 기준으로 볼 때, 현재 사주에서 가장 힘이 모인 **${strongestEl.name}(${strongestEl.count}개)**의 장점은 살리고 부족한 **${weakestEl.name}(${weakestEl.count}개)** 기운만 생활 속에서 보완하면 막혔던 일도 순리대로 풀립니다.${isSamjaeActive ? " (올해는 눌삼재 기간이므로 큰 확장보다 내실과 검증에 힘쓰시면 오히려 탄탄해집니다.)" : ""}`;
+    timingAdvice = `- **기운이 상승하는 시기**: **${upcomingRangeLabel(0, 3)}**에 주변의 도움과 실질적 성과가 모이기 좋습니다.\n- **신중해야 할 시기**: 에너지 소모가 큰 한여름·한겨울 초입에는 무리한 약속과 성급한 결정을 피하고 체력을 비축하세요.`;
   }
 
   return `### 🏛️ [철학관 1:1 심층 상담 처방] — ${dayLabel} 기준
@@ -176,17 +212,17 @@ function generateSajuResult(prompt: string): string {
   - 새해에 조심할 달: **2027년 7월과 12월**에는 큰 지출과 말다툼을 피하세요.
   - 새해에 시작하면 좋은 일: **작게 시작하는 부업·공부·인연 만들기**. 크게 벌이기보다 하나를 오래 해 보세요.`;
     } else if (/재물|돈|사업|투자|금전|매출|부자/.test(q)) {
-      easyQuestionAnswer = `- 물어보신 돈 문제는 **버는 힘보다 지키는 힘**이 관건이에요. 큰돈을 한 번에 노리기보다 들어오는 돈을 확실히 챙기는 쪽이 유리합니다.\n  - 좋은 때: **2026년 가을(양력 9~10월)**과 **2027년 상반기**에 정산·거래·수익이 잘 풀립니다.\n  - 조심할 때: **5월과 11월**에는 새 계약이나 지인과의 돈 거래를 한 박자 미루세요.`;
+      easyQuestionAnswer = `- 물어보신 돈 문제는 **버는 힘보다 지키는 힘**이 관건이에요. 큰돈을 한 번에 노리기보다 들어오는 돈을 확실히 챙기는 쪽이 유리합니다.\n  - 좋은 때: **${upcomingRangeLabel(0, 3)}**과 **${upcomingHalfYearLabel()}**에 정산·거래·수익이 잘 풀립니다.\n  - 조심할 때: **해마다 5월과 11월**에는 새 계약이나 지인과의 돈 거래를 한 박자 미루세요.`;
     } else if (/직장|이직|취업|승진|시험|합격|공부|자격/.test(q)) {
-      easyQuestionAnswer = `- 물어보신 일·시험 문제는 **실력이 인정받는 자리로 옮겨갈 때** 확실히 풀려요. 홧김에 그만두기보다 다음 자리를 문서로 확정한 뒤 움직이는 게 안전합니다.\n  - 좋은 때: **2026년 가을(양력 9~11월)**에 좋은 소식이 붙기 쉽습니다.\n  - 조심할 때: 결과를 기다리는 동안 스스로를 너무 몰아붙이지 마세요.`;
+      easyQuestionAnswer = `- 물어보신 일·시험 문제는 **실력이 인정받는 자리로 옮겨갈 때** 확실히 풀려요. 홧김에 그만두기보다 다음 자리를 문서로 확정한 뒤 움직이는 게 안전합니다.\n  - 좋은 때: **${upcomingRangeLabel(0, 3)}**에 좋은 소식이 붙기 쉽습니다.\n  - 조심할 때: 결과를 기다리는 동안 스스로를 너무 몰아붙이지 마세요.`;
     } else if (/연애|결혼|배우자|사랑|인연|재회|궁합/.test(q)) {
-      easyQuestionAnswer = `- 물어보신 인연 문제는 **조건보다 마음이 통하는 사람**에서 답이 나와요. 부족한 ${weakest.name.replace(/\(.*\)/, "")} 기운을 채워 주는 사람이 오래 편안합니다.\n  - 좋은 때: **봄·가을(양력 4월, 9~10월)**에 만남과 깊은 대화가 잘 열립니다.\n  - 조심할 때: 바쁘다는 핑계로 연락이 끊기면 인연도 같이 멀어져요.`;
+      easyQuestionAnswer = `- 물어보신 인연 문제는 **조건보다 마음이 통하는 사람**에서 답이 나와요. 부족한 ${weakest.name.replace(/\(.*\)/, "")} 기운을 채워 주는 사람이 오래 편안합니다.\n  - 좋은 때: **${upcomingRangeLabel(0, 3)}**과 내년 봄(3~5월)에 만남과 깊은 대화가 잘 열립니다.\n  - 조심할 때: 바쁘다는 핑계로 연락이 끊기면 인연도 같이 멀어져요.`;
     } else if (/건강|몸|병|아프|수술|컨디션/.test(q)) {
       easyQuestionAnswer = `- 몸은 **${strongest.name.replace(/\(.*\)/, "")} 쪽에 기운이 몰려 있어** 무리할 때 먼저 신호가 와요. 잠과 식사 시간을 먼저 챙기세요.\n  - 좋은 때: 계절이 바뀌기 전에 가벼운 검진을 받아 두면 한 해가 편안합니다.`;
     } else if (/이사|집|부동산|매매|개업/.test(q)) {
-      easyQuestionAnswer = `- 집·사업장은 **내가 직접 발품 팔아 확인한 곳**에서 복이 들어와요. 계약서는 하루 묵혀 다시 읽으세요.\n  - 좋은 때: **양력 9~11월**이 무난합니다.`;
+      easyQuestionAnswer = `- 집·사업장은 **내가 직접 발품 팔아 확인한 곳**에서 복이 들어와요. 계약서는 하루 묵혀 다시 읽으세요.\n  - 좋은 때: **${upcomingRangeLabel(0, 3)}**이 무난합니다.`;
     } else {
-      easyQuestionAnswer = `- 물어보신 일은 **지금 벌이기보다 정리하고 다지는 때**에 가까워요. 서두르지 않으면 오히려 좋은 자리가 들어옵니다.\n  - 좋은 때: **2026년 가을(양력 9~10월)**부터 흐름이 열립니다.`;
+      easyQuestionAnswer = `- 물어보신 일은 **지금 벌이기보다 정리하고 다지는 때**에 가까워요. 서두르지 않으면 오히려 좋은 자리가 들어옵니다.\n  - 좋은 때: **${upcomingRangeLabel(0, 3)}**부터 흐름이 열립니다.`;
     }
 
     proQuestionDetail = `
@@ -194,7 +230,7 @@ function generateSajuResult(prompt: string): string {
 **질문**: "${shortQ}"
 
 - **명식 진단**: ${dayStem}${dayBranch} 일주를 중심으로 볼 때 강한 ${strongest.name}(${strongest.count}개)을 살리고 약한 ${weakest.name}(${weakest.count}개)을 보완하는 방향이 길합니다. 색상은 ${weakest.color}, 방위는 ${weakest.dir}이 유리합니다.
-- **시기 처방**: 유리한 결단은 2026년 유·술월(양력 9~10월)과 2027년 상반기, 신중할 때는 양력 5월(사월)과 11월(해월)입니다.`;
+- **시기 처방**: 유리한 결단은 ${upcomingRangeLabel(0, 3)}과 ${upcomingHalfYearLabel()}, 신중할 때는 해마다 5월과 11월입니다.`;
   }
 
   const samjaeEasy = /평온/.test(samjae.status)
@@ -216,12 +252,12 @@ ${sajuChartJson}
 - 약한 점은 ${weakest.name.replace(/\(.*\)/, "")}이 부족해 **벌여 놓고 마무리를 미루는 습관**이 생길 수 있다는 점이에요. 이건 습관만 고치면 충분히 메울 수 있습니다.
 
 ## 지금 운이 트이는 때
-- **2026년 가을(양력 9~10월)**: 미뤄 둔 정산·계약·연락이 자연스럽게 풀립니다.
-- **2027년 상반기**: 새 일을 시작하거나 자리를 옮기기에 힘이 붙는 때예요.
+- **${upcomingRangeLabel(0, 3)}**: 미뤄 둔 정산·계약·연락이 자연스럽게 풀립니다.
+- **${upcomingHalfYearLabel()}**: 새 일을 시작하거나 자리를 옮기기에 힘이 붙는 때예요.
 ${easyQuestionAnswer ? `${easyQuestionAnswer}\n` : ""}
 ## 조심하면 좋은 때
 ${samjaeEasy}
-- **양력 5월과 11월**은 지출과 말실수를 조심하세요. 큰 계약은 다음 달로 미루면 손해가 없습니다.
+- **해마다 5월과 11월**은 지출과 말실수를 조심하세요. 큰 계약은 다음 달로 미루면 손해가 없습니다.
 - 몸은 잠을 줄일 때 먼저 신호를 보냅니다. 밤 11시 이후 일은 다음 날로 넘기세요.
 
 ## 지금 당장 해볼 수 있는 팁 3가지

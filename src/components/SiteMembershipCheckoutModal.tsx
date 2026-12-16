@@ -694,6 +694,23 @@ export default function SiteMembershipCheckoutModal({
               </button>
             </div>
 
+            {/* 가치 비교 + 안심 문구 (2026-12-16 유료 전환 개편)
+                - 기존 가격·이용권 구조는 그대로 두고, 결제창 맨 위에서 왜 이 가격인지·입금 후 언제 열리는지만 안내합니다. */}
+            {mode === 'checkout' && (
+              <div className="mt-4 rounded-xl border border-neon/40 bg-gradient-to-r from-neon/[0.14] via-[#0B1426] to-transparent p-3.5 space-y-2">
+                <p className="text-[11px] sm:text-xs font-bold text-white leading-relaxed">
+                  철학원 한 번 가면{' '}
+                  <span className="text-text-light/60 line-through decoration-text-light/40">5만~10만 원</span>{' '}
+                  <span className="text-neon mx-1">→</span>
+                  <strong className="text-neon">커피 한 잔 값</strong>으로 2027년 1년 운세 소장하기
+                </p>
+                <p className="flex items-start gap-1.5 text-[11px] text-emerald-300/90 font-semibold leading-relaxed">
+                  <ShieldCheck size={13} className="mt-0.5 shrink-0" />
+                  <span>계좌 복사 후 입금하시면 확인 즉시 열립니다 · 문의 010-2459-9811</span>
+                </p>
+              </div>
+            )}
+
             {/* Exhausted Trial / Paid-Only Conversion Banner */}
             {upgradeReason === 'exhausted' && (
               <div className="mt-4 p-3.5 rounded-xl bg-amber-500/15 border border-amber-400/45 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 text-xs">
@@ -954,6 +971,9 @@ export default function SiteMembershipCheckoutModal({
                                   : '📋 계좌번호 원터치 복사'}
                               </span>
                             </button>
+                            <p className="text-[10.5px] text-emerald-300/85 font-semibold leading-relaxed text-center pt-0.5">
+                              복사 → 은행 앱에 붙여넣기 → 입금. 확인 즉시 열립니다 · 문의 010-2459-9811
+                            </p>
                           </div>
                           <div className="flex justify-between items-center gap-2">
                             <span className="text-text-light/50">입금 금액</span>

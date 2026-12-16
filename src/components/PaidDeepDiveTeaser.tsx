@@ -1,42 +1,88 @@
-import { Lock, Sparkles, ArrowRight, Copy, Check } from 'lucide-react';
-import { useState } from 'react';
-import { openUpgradeCheckout } from '../utils/membershipClient';
+import { Lock, Sparkles, ArrowRight, Copy, Check, ShieldCheck } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { fetchMembershipStatus, openUpgradeCheckout } from '../utils/membershipClient';
+import {
+  CONVERSION_TEASERS,
+  resolveConversionTeaserId,
+  type ConversionTeaserId
+} from '../data/conversionTeasers';
 
 /**
- * 무료 사주·신년운세 결과 맨 아래에 붙는 유료 전환 미리보기(티저) 카드.
- * - 잠긴 목차 3줄은 흐림 처리해 "무엇을 더 볼 수 있는지"만 보여 줍니다.
- * - 누르면 결제·이용권 센터(계좌 원터치 복사 포함)가 열립니다.
+ * 무료 사주·신년운세·작명·관상·타로 결과 맨 아래에 붙는 유료 전환 미리보기(티저) 카드.
+ * - 고른 고민에 딱 맞는 '결정적 한 줄'을 먼저 보여 주고,
+ * - 그 아래 잠긴 목차 3줄을 흐림(블러) 처리해 "무엇을 더 볼 수 있는지"만 보여 줍니다.
+ * - 잠금 버튼을 누르면 기존 이용권 결제(계좌 원터치 복사 포함) 창이 열립니다.
  * - 실제 풀이 내용을 지어내지 않고, 이용권으로 이어서 볼 수 있는 항목만 안내합니다.
  */
 
 interface PaidDeepDiveTeaserProps {
+  /** 보여 줄 문구(고민/기능별). 없으면 화면·고민 기록으로 자동 선택합니다. */
+  variant?: ConversionTeaserId;
+  /** 자동 선택에 쓰는 기능 id (saju·naming·face…) */
+  featureId?: string;
+  /** 자동 선택에 쓰는 고민 기록 (예: '2027년 신년운세') */
+  consultationTopic?: string;
   /** 결제창 상단 안내에 쓸 기능 이름 */
   featureLabel?: string;
+  /** 이용권 사용 중·관리자면 스스로 숨깁니다 (부모가 상태를 모르는 화면용) */
+  autoHideForMembers?: boolean;
   className?: string;
 }
 
-const LOCKED_LINES = [
-  '상반기 — 재물이 트이는 달, 들어오는 돈의 종류와 시기',
-  '하반기 — 계약·보증·큰 지출을 미뤄야 할 조심할 달',
-  '월별 현금 흐름 갈림길 + 내 일간에 맞는 개운 행동'
-];
+/** **강조** 표시를 굵은 글씨로 바꿔 줍니다. */
+function renderHook(text: string) {
+  return text.split('**').map((part, index) =>
+    index % 2 === 1 ? (
+      <strong key={index} className="text-neon font-black">
+        {part}
+      </strong>
+    ) : (
+      <span key={index}>{part}</span>
+    )
+  );
+}
 
 export default function PaidDeepDiveTeaser({
-  featureLabel = '2027년 돈 들어오는 달 · 조심할 달 심층 풀이',
+  variant,
+  featureId,
+  consultationTopic,
+  featureLabel,
+  autoHideForMembers = false,
   className = ''
 }: PaidDeepDiveTeaserProps) {
   const [pressed, setPressed] = useState(false);
+  const [hiddenForMember, setHiddenForMember] = useState(false);
+
+  const teaser = CONVERSION_TEASERS[
+    variant || resolveConversionTeaserId(featureId || 'saju', consultationTopic)
+  ];
+
+  useEffect(() => {
+    if (!autoHideForMembers) return;
+    let active = true;
+    void fetchMembershipStatus().then((status) => {
+      if (!active || !status) return;
+      if (status.isAdmin || status.membership?.active) setHiddenForMember(true);
+    });
+    return () => {
+      active = false;
+    };
+  }, [autoHideForMembers]);
+
+  if (hiddenForMember) return null;
 
   const handleOpen = () => {
     setPressed(true);
     window.setTimeout(() => setPressed(false), 1500);
-    openUpgradeCheckout('voluntary', featureLabel);
+    openUpgradeCheckout('voluntary', featureLabel || teaser.title.replace('🔒 ', ''));
   };
 
   return (
     <section
+      id="paid-lock-teaser"
+      data-teaser-variant={teaser.id}
       className={`mt-8 relative overflow-hidden rounded-2xl border border-neon/55 bg-gradient-to-br from-[#2A2109] via-[#101B31] to-[#070D19] p-5 sm:p-7 shadow-[0_16px_40px_rgba(0,0,0,0.35)] ${className}`}
-      aria-label="2027년 심층 풀이 잠금 미리보기"
+      aria-label={`${teaser.title} 잠금 미리보기`}
     >
       <span className="pointer-events-none absolute -right-10 -top-14 h-40 w-40 rounded-full bg-neon/20 blur-3xl" />
       <span className="pointer-events-none absolute -left-12 bottom-0 h-32 w-32 rounded-full bg-sky-500/10 blur-3xl" />
@@ -46,23 +92,27 @@ export default function PaidDeepDiveTeaser({
           <span className="inline-flex items-center gap-1.5 rounded-full bg-neon text-bg-dark px-3 py-1 text-[11px] font-black">
             <Lock size={12} /> 이용권 전용 심층 풀이
           </span>
-          <span className="text-[10px] sm:text-[11px] font-bold text-neon/85">
-            2027 정미년 · 월별 재물 흐름
-          </span>
+          <span className="text-[10px] sm:text-[11px] font-bold text-neon/85">{teaser.badge}</span>
+        </div>
+
+        {/* 결정적 한 줄 — 무료 풀이의 마지막 문장처럼 보이게 */}
+        <div className="rounded-xl border-l-4 border-neon bg-white/[0.04] px-3.5 py-3">
+          <p className="text-[13px] sm:text-[15px] font-bold leading-relaxed text-white">
+            {renderHook(teaser.hook)}
+          </p>
         </div>
 
         <div className="space-y-1.5">
-          <h4 className="text-base sm:text-xl font-black text-white leading-snug">
-            🔒 2027년 돈 들어오는 달 · 조심할 달 심층 풀이
-          </h4>
+          <h4 className="text-base sm:text-xl font-black text-white leading-snug">{teaser.title}</h4>
           <p className="text-[11px] sm:text-xs text-text-light/75 leading-relaxed">
-            위 무료 풀이는 큰 흐름까지입니다. 이용권을 열면 아래 월별 심층 파트와 정밀 사주·1:1 상담을 무제한으로 이어서 볼 수 있어요.
+            위 무료 풀이는 큰 흐름까지입니다. 이용권을 열면 아래 흐리게 가려 둔 부분과 정밀 사주·1:1
+            상담을 무제한으로 이어서 볼 수 있어요.
           </p>
         </div>
 
         {/* 잠긴 목차 미리보기 (흐림 + 자물쇠) */}
         <div className="relative rounded-xl border border-white/10 bg-[#070D19]/85 p-3.5 sm:p-4 space-y-2.5">
-          {LOCKED_LINES.map((line) => (
+          {teaser.lockedLines.map((line) => (
             <div key={line} className="flex items-start gap-2">
               <Sparkles size={12} className="shrink-0 mt-0.5 text-neon/70" />
               <span
@@ -83,11 +133,13 @@ export default function PaidDeepDiveTeaser({
         <button
           type="button"
           onClick={handleOpen}
-          className="w-full min-h-[54px] px-4 rounded-2xl bg-neon hover:bg-[#f2d488] active:scale-[0.99] text-bg-dark text-sm sm:text-base font-black transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[0_10px_28px_rgba(230,194,109,0.28)]"
+          className="w-full min-h-[56px] px-4 rounded-2xl bg-neon hover:bg-[#f2d488] active:scale-[0.99] text-bg-dark text-[13px] sm:text-[15px] font-black leading-snug transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[0_10px_28px_rgba(230,194,109,0.28)]"
         >
-          {pressed ? <Check size={18} /> : <Lock size={17} />}
-          <span>{pressed ? '결제·이용권 센터를 여는 중…' : '지금 잠금 해제하고 바로 열기'}</span>
-          <ArrowRight size={17} />
+          {pressed ? <Check size={18} className="shrink-0" /> : <Lock size={17} className="shrink-0" />}
+          <span>
+            {pressed ? '결제·이용권 센터를 여는 중…' : `🔒 ${teaser.buttonLabel}`}
+          </span>
+          <ArrowRight size={17} className="shrink-0" />
         </button>
 
         <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[10px] sm:text-[11px] text-text-light/65">
@@ -100,8 +152,9 @@ export default function PaidDeepDiveTeaser({
           <span>카드결제 / 무통장 입금</span>
         </div>
 
-        <p className="text-[10px] text-text-light/45 leading-relaxed text-center">
-          결제·입금 확인 후 이용권이 활성화되면 무료 체험 횟수와 상관없이 전 기능을 이용할 수 있습니다.
+        <p className="flex items-start justify-center gap-1.5 text-[10px] text-text-light/45 leading-relaxed text-center">
+          <ShieldCheck size={11} className="mt-0.5 shrink-0 text-emerald-400/70" />
+          <span>계좌 복사 후 입금하시면 확인 즉시 열립니다 · 결제·입금 확인 후 무료 체험 횟수와 상관없이 전 기능을 이용할 수 있습니다.</span>
         </p>
       </div>
     </section>

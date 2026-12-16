@@ -17,6 +17,7 @@ import {
   MessageCircle
 } from 'lucide-react';
 import { openUpgradeCheckout } from '../utils/membershipClient';
+import PaidDeepDiveTeaser from './PaidDeepDiveTeaser';
 import { buildFeatureShareUrl, copyTextToClipboard, shareContentToKakaoOrClipboard } from '../utils/shareClient';
 import { drawShareCardQr, SHARE_CARD_SITE_LABEL } from '../utils/shareCardQr';
 
@@ -1131,6 +1132,10 @@ export default function DailyFortuneView({
           )}
         </div>
       )}
+
+      {/* 오늘의 운세·궁합 결과 맨 아래: 부족한 기운을 채우는 유료 심층 풀이 잠금 미리보기
+          - 이용권 사용 중·관리자에게는 카드가 스스로 숨겨집니다. */}
+      <PaidDeepDiveTeaser variant="energy" autoHideForMembers featureLabel="오늘의 운세 & 궁합" />
 
       {/* Freemium to Paid Conversion Banner */}
       <div className="bg-gradient-to-r from-amber-500/10 via-neon/5 to-transparent border border-amber-400/35 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">

@@ -172,6 +172,33 @@ async function startServer() {
     return ai;
   };
 
+  /** 오늘 날짜(KST) — AI가 이미 지나간 연·월을 '앞으로 올 시기'처럼 말하지 않게 프롬프트에 넣습니다. */
+  const getKstToday = (): { ymd: string; pretty: string; year: number; month: number } => {
+    const now = new Date();
+    try {
+      const ymd = now.toLocaleDateString("en-CA", { timeZone: "Asia/Seoul" });
+      const pretty = now.toLocaleDateString("ko-KR", {
+        timeZone: "Asia/Seoul",
+        year: "numeric",
+        month: "long",
+        day: "numeric",
+        weekday: "long"
+      });
+      const [y, m] = ymd.split("-").map((v) => parseInt(v, 10));
+      return { ymd, pretty, year: y, month: m };
+    } catch {
+      const ymd = now.toISOString().slice(0, 10);
+      const [y, m] = ymd.split("-").map((v) => parseInt(v, 10));
+      return { ymd, pretty: ymd, year: y, month: m };
+    }
+  };
+
+  /** 모든 AI 답변 앞에 붙는 '오늘 날짜' 안내 — 지난 시기를 미래처럼 말하는 문제를 막습니다. */
+  const buildTodayContextBlock = (): string => {
+    const { ymd, pretty, year, month } = getKstToday();
+    return `[오늘 날짜 — 대한민국 표준시(KST) 기준]\n- 오늘은 ${pretty} (${ymd})입니다.\n- 운세에서 '앞으로 올 시기'는 오늘 이후의 연·월만 가리킵니다. 이미 지나간 연·월(예: ${year}년 봄·여름·가을)을 앞으로 올 일처럼 쓰지 말고, 필요하면 '지난 때'로만 짧게 언급하세요.\n- 시기를 계산할 때는 오늘(${year}년 ${month}월)을 기준으로 삼으세요. '올해'는 ${year}년, '내년'은 ${year + 1}년입니다.`;
+  };
+
   const SYSTEM_PROMPTS: Record<string, string> = {
     'AI 사주 자동 리포트': `당신은 유료 고객에게 바로 납품되는 1:1 맞춤형 프리미엄 사주 리포트(전자책 PDF 스타일)를 작성하는 대한민국 최고 수준의 AI 명리 분석가입니다.
 [규칙]
@@ -4344,7 +4371,7 @@ async function startServer() {
     // 1. If client is available, attempt to query Gemini
     if (client) {
       try {
-        const systemInstruction = SYSTEM_PROMPTS[featureName] || "당신은 유능한 AI 어시스턴트입니다.";
+        const systemInstruction = `${SYSTEM_PROMPTS[featureName] || "당신은 유능한 AI 어시스턴트입니다."}\n\n${buildTodayContextBlock()}`;
         
         let effectivePrompt = prompt || (hasImage && featureName === 'AI 풍수지리'
           ? "첨부된 공간 사진을 풍수지리 관점에서 정밀 분석하고 길흉 진단과 비보(裨補) 인테리어 처방을 내려주세요."

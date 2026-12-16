@@ -37,6 +37,7 @@ import {
   openUpgradeCheckout
 } from '../utils/membershipClient';
 import { buildFeatureShareUrl, copyTextToClipboard, shareContentToKakaoOrClipboard } from '../utils/shareClient';
+import PaidDeepDiveTeaser from './PaidDeepDiveTeaser';
 
 interface TarotViewProps {
   onBackToDashboard?: () => void;
@@ -1032,6 +1033,12 @@ ${cardSummaryLines}
                       </button>
                     </div>
                   </div>
+                )}
+
+                {/* 뽑은 카드 풀이 맨 아래: 부족한 기운을 채우는 유료 심층 풀이 잠금 미리보기
+                    - 이용권 사용 중·관리자에게는 카드가 스스로 숨겨집니다. */}
+                {allPicked && (
+                  <PaidDeepDiveTeaser variant="energy" autoHideForMembers featureLabel="타로 보기" />
                 )}
               </div>
             </section>
