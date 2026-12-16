@@ -1315,7 +1315,7 @@ export default function App() {
                   <IntroPromoVideoCard />
 
                   {/* 히어로 배너/설명 영역 — 처음 방문한 분이 "AI 사주·운세·작명 사이트"임을 바로 알 수 있게 */}
-                  <div className="mx-auto max-w-3xl text-center">
+                  <div className="mx-auto max-w-3xl text-center break-keep">
                     <p className="text-xs sm:text-[13px] font-semibold text-neon tracking-wide">
                       AI 사주 · 운세 · 궁합 · 작명 · 관상 · 타로
                     </p>
@@ -1330,9 +1330,13 @@ export default function App() {
                       <br />
                       <span className="text-neon">가장 우아하고 정확하게</span>
                     </h1>
-                    <p className="mx-auto mt-3 max-w-2xl text-sm sm:text-[15px] leading-relaxed text-text-light/75">
-                      한국 표준시 정통 만세력으로 사주·운세·궁합·작명·관상·타로를 한 곳에서.
-                      <br className="hidden sm:block" /> 회원가입 없이 생년월일만 넣으면 무료로 바로 확인할 수 있어요.
+                    {/* 설명 문구: 단어 중간·마지막 한 글자만 떨어지는 줄바꿈을 막기 위해
+                        keep-all(break-keep) + text-balance 적용 (2026-12-17) */}
+                    <p className="mx-auto mt-3 max-w-2xl text-sm sm:text-[15px] leading-relaxed text-text-light/75 break-keep text-balance">
+                      한국 표준시 정통 만세력으로{' '}
+                      <span className="whitespace-nowrap">사주·운세·궁합</span>부터{' '}
+                      <span className="whitespace-nowrap">AI 작명·관상·타로</span>까지 한 곳에서.
+                      <br className="hidden sm:block" />{' '}회원가입 없이 생년월일만 넣으면 무료로 바로 볼 수 있어요.
                     </p>
                   </div>
 
