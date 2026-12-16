@@ -1271,9 +1271,10 @@ export default function App() {
                 exit={{ opacity: 0 }}
                 className="flex flex-col flex-1"
               >
-                {/* Hero Section — 2026-12-16 일반인 맞춤 개편
-                    첫 화면은 ① 고민 하나 고르기 → ② 이름·생년월일시 넣기 → 결과 바로 보기
-                    두 단계만 남기고, 소개 영상·4주 예시·부가 기능은 아래(접이식)로 내렸습니다. */}
+                {/* Hero Section — 2026-12-17 메인 소개 영상 복원
+                    첫 화면 맨 위 메인은 ojust.kr 19초 소개 영상(우측 하단 여성 AI 인사 영상 포함)이 맡고,
+                    그 아래 히어로 배너/설명 → ① 고민 고르기 → ② 이름·생년월일시 → 결과 바로 보기 순서로
+                    이어집니다. 4주 예시·퀵 액션·타로 등 부가 기능은 접이식 '더 보기'에 그대로 유지했습니다. */}
                 <section className="navy-gold-hero px-4 sm:px-10 py-6 sm:py-10 border-b border-border-dark">
                   {/* 2027 정미년 신년운세 시즌 후킹 배너 (맨 위 한 줄) */}
                   <div className="max-w-3xl mx-auto mb-4 sm:mb-5">
@@ -1309,16 +1310,44 @@ export default function App() {
                     </button>
                   </div>
 
-                  {/* ① 고민 선택 → ② 이름·생년월일시 → 결과 바로 보기 */}
-                  <EasySajuStart
-                    topicId={easyTopicId}
-                    onTopicChange={setEasyTopicId}
-                    onStartSaju={handleEasyStartSaju}
-                    onOpenToday={handleEasyOpenToday}
-                    onOpenTarot={() => navigateTo('tarot')}
-                    freeRemaining={trialStatus.isAdmin || trialStatus.membership?.active ? null : trialStatus.freeRemaining}
-                    isMembershipActive={trialStatus.isAdmin || Boolean(trialStatus.membership?.active)}
-                  />
+                  {/* 첫 화면 메인: 사장님이 직접 편집한 ojust.kr 소개 영상(19초)
+                      — 오른쪽 아래 여성 AI 진행자 PiP 영상(/ojust-ai-host.mp4)·복사 방지 잠금 포함 */}
+                  <IntroPromoVideoCard />
+
+                  {/* 히어로 배너/설명 영역 — 처음 방문한 분이 "AI 사주·운세·작명 사이트"임을 바로 알 수 있게 */}
+                  <div className="mx-auto max-w-3xl text-center">
+                    <p className="text-xs sm:text-[13px] font-semibold text-neon tracking-wide">
+                      AI 사주 · 운세 · 궁합 · 작명 · 관상 · 타로
+                    </p>
+                    <h1
+                      className="mt-2.5 font-serif font-bold text-white leading-[1.18] tracking-tight"
+                      style={{
+                        fontSize: 'clamp(1.85rem, 3.8vw, 3.1rem)',
+                        textWrap: 'balance'
+                      }}
+                    >
+                      타고난 사주와 오늘의 흐름,
+                      <br />
+                      <span className="text-neon">가장 우아하고 정확하게</span>
+                    </h1>
+                    <p className="mx-auto mt-3 max-w-xl text-sm sm:text-base leading-relaxed text-text-light/75">
+                      한국 표준시 기반 정통 만세력으로 사주·운세·궁합은 물론 AI 작명·관상·타로까지 한 곳에서.
+                      <br className="hidden sm:block" /> 회원가입 없이 생년월일만 넣으면 무료로 바로 확인할 수 있어요.
+                    </p>
+                  </div>
+
+                  {/* ① 고민 선택 → ② 이름·생년월일시 → 결과 바로 보기 (일반인 맞춤 간편 시작) */}
+                  <div className="mt-6 sm:mt-8">
+                    <EasySajuStart
+                      topicId={easyTopicId}
+                      onTopicChange={setEasyTopicId}
+                      onStartSaju={handleEasyStartSaju}
+                      onOpenToday={handleEasyOpenToday}
+                      onOpenTarot={() => navigateTo('tarot')}
+                      freeRemaining={trialStatus.isAdmin || trialStatus.membership?.active ? null : trialStatus.freeRemaining}
+                      isMembershipActive={trialStatus.isAdmin || Boolean(trialStatus.membership?.active)}
+                    />
+                  </div>
 
                   {/* 이미 이용권이 있는 분을 위한 작은 안내 (유료 전환 경로 유지) */}
                   <div className="max-w-3xl mx-auto mt-3 flex flex-wrap items-center justify-center gap-2">
@@ -1348,11 +1377,6 @@ export default function App() {
                       <CreditCard size={12} />
                       <span>더 깊은 풀이 이용권</span>
                     </button>
-                  </div>
-
-                  {/* 소개 영상 — 첫 화면 입력 흐름을 가리지 않도록 아래로 내렸습니다 */}
-                  <div className="mt-8">
-                    <IntroPromoVideoCard />
                   </div>
 
                   {/* 더 둘러보기 (접이식): 4주 예시 카드 · 무료 안내 · 퀵 액션 · 숏폼 · 타로 */}

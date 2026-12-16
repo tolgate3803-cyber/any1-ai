@@ -5,9 +5,10 @@ import { ArrowRight, Check, Sparkles, Clock, User, Heart, Moon, ShieldCheck } fr
  * 2026-12-16: 첫 화면을 일반인 눈높이로 바꾼 '간편 시작' 카드.
  *
  * 사장님이 유튜브 사주 프로그램 사례를 보고 "내 것은 일반인들이 보기에 너무 어려워서
- * 이것처럼 쉽게 만들어야 될 것 같다"고 하셔서, 첫 화면 맨 위를
+ * 이것처럼 쉽게 만들어야 될 것 같다"고 하셔서,
  *   ① 고민(주제) 하나 고르기 → ② 이름·생년월일시 넣기 → 결과 바로 보기
- * 두 단계로 정리했습니다. 어려운 메뉴·예시·영상은 아래쪽으로 내렸습니다.
+ * 두 단계로 정리했습니다. 2026-12-17에는 첫 화면 맨 위 메인을 소개 영상·히어로 배너로
+ * 되돌리고, 이 간편 시작 카드는 그 바로 아래에 이어지도록 했습니다.
  *
  * 입력값은 사이트의 기존 저장 키(any1_saju_*)에 그대로 적어 두기 때문에
  * 정밀 사주 화면(FeatureDetail)·오늘의 운세 화면과 생년월일시가 자동으로 이어집니다.
@@ -185,10 +186,10 @@ export const EasySajuStart: React.FC<Props> = ({
         <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-3 py-1 text-[11px] font-bold text-emerald-300">
           <Check size={12} /> 회원가입·결제 없이 · 30초면 끝
         </span>
-        <h1 className="mt-3 font-serif text-[1.6rem] sm:text-4xl font-bold leading-[1.22] tracking-tight text-white">
+        <h2 className="mt-3 font-serif text-[1.6rem] sm:text-4xl font-bold leading-[1.22] tracking-tight text-white">
           지금 걱정되는 것,
           <br className="sm:hidden" /> <span className="text-neon">하나만</span> 골라 주세요
-        </h1>
+        </h2>
         <p className="mx-auto mt-2.5 max-w-xl text-[13px] sm:text-[15px] leading-relaxed text-text-light/75">
           어려운 한자 없이, <strong className="text-white">쉬운 말로</strong> 알려드려요.
           <br className="hidden sm:block" />
