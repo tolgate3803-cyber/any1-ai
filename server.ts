@@ -1565,9 +1565,30 @@ async function startServer() {
     };
   };
 
+  /**
+   * 그날 순수 외부 고객 중 '그날 이전 날짜에는 한 번도 기록이 없던' 첫 방문 신규 고객 수.
+   * 날짜마다 같은 방문자 해시(visitorId 기준)를 비교해 셉니다.
+   */
+  const countNewCustomers = (store: VisitorStatsStore, dayKey: string): number => {
+    const bucket = store.daily[dayKey];
+    if (!bucket) return 0;
+    const internalHashes = new Set<string>(bucket.internalVisitorHashes || []);
+    const dayCustomerHashes = (bucket.visitorHashes || []).filter((h) => !internalHashes.has(h));
+    if (dayCustomerHashes.length === 0) return 0;
+    const seenBefore = new Set<string>();
+    for (const [key, prior] of Object.entries(store.daily)) {
+      if (key >= dayKey || !prior) continue;
+      for (const h of prior.visitorHashes || []) seenBefore.add(h);
+    }
+    return dayCustomerHashes.filter((h) => !seenBefore.has(h)).length;
+  };
+
   const getVisitorSummary = () => {
     const store = loadVisitorStats();
     const todayKey = toKstDateKey();
+    const yesterdayKey = getKstRollingKeys(2)[1];
+    const todayNewVisitors = countNewCustomers(store, todayKey);
+    const yesterdayNewVisitors = countNewCustomers(store, yesterdayKey);
     const last7Keys = getKstRollingKeys(7).reverse();
     const recentDays = last7Keys.map((dk) => {
       const b = store.daily[dk];
@@ -1589,7 +1610,12 @@ async function startServer() {
     return {
       dateKey: todayKey,
       today: computePeriodVisitorStats(store, 1),
-      yesterday: computeDayVisitorStats(store, getKstRollingKeys(2)[1]),
+      yesterday: computeDayVisitorStats(store, yesterdayKey),
+      /** 오늘 순수 외부 고객 중 첫 방문 신규 고객 수 */
+      todayNewVisitors,
+      /** 어제 순수 외부 고객 중 첫 방문 신규 고객 수 */
+      yesterdayNewVisitors,
+      newVisitors: { today: todayNewVisitors, yesterday: yesterdayNewVisitors },
       week: computePeriodVisitorStats(store, 7),
       month: computePeriodVisitorStats(store, 30),
       year: computePeriodVisitorStats(store, 365),

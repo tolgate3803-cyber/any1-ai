@@ -103,6 +103,11 @@ interface VisitorSummary {
   today: VisitorPeriodStats;
   /** 어제 하루치 (2026-12-12 추가) */
   yesterday?: VisitorPeriodStats;
+  /** 오늘 순수 외부 고객 중 첫 방문 신규 고객 수 (2026-12-17 추가) */
+  todayNewVisitors?: number;
+  /** 어제 순수 외부 고객 중 첫 방문 신규 고객 수 */
+  yesterdayNewVisitors?: number;
+  newVisitors?: { today: number; yesterday: number };
   week: VisitorPeriodStats;
   month: VisitorPeriodStats;
   year: VisitorPeriodStats;
@@ -1725,14 +1730,21 @@ export default function AdminDashboard({
         <div className="grid grid-cols-2 lg:grid-cols-5 gap-3.5 sm:gap-4">
           <div className="bg-[#070D19] border border-neon/35 p-4 sm:p-5 rounded-xl">
             <span className="text-[11px] text-neon font-bold block mb-1">오늘 고객</span>
-            <div className="flex items-baseline gap-1">
+            <div className="flex items-baseline gap-1 flex-wrap">
               <span className="text-2xl sm:text-3xl font-black text-white font-mono tabular-nums">
                 {(visitorSummary?.today.customer?.uniqueVisitors ?? 0).toLocaleString()}
+              </span>
+              <span
+                className="text-base sm:text-lg font-black text-neon font-mono tabular-nums"
+                title="괄호 안은 오늘 처음 방문한 신규 고객"
+              >
+                ({(visitorSummary?.todayNewVisitors ?? visitorSummary?.newVisitors?.today ?? 0).toLocaleString()})
               </span>
               <span className="text-xs text-text-light/60 font-semibold">명</span>
             </div>
             <p className="text-[11px] text-text-light/45 mt-1.5 font-mono tabular-nums">
               접속 {(visitorSummary?.today.customer?.visits ?? 0).toLocaleString()}회 ({visitorSummary?.dateKey || 'KST'})
+              <span className="block font-sans text-[11px] text-text-light/55">괄호 ( ) 안은 첫 방문 신규 고객</span>
             </p>
           </div>
 
