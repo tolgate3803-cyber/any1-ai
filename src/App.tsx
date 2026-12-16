@@ -1031,7 +1031,7 @@ export default function App() {
                 </a>
                 <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
                   <a
-                    href="/privacy.html"
+                    href="/privacy"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-text-light/55 hover:text-neon underline"
@@ -1040,7 +1040,7 @@ export default function App() {
                   </a>
                   <span className="text-text-light/20">|</span>
                   <a
-                    href="/terms.html"
+                    href="/terms"
                     target="_blank"
                     rel="noopener noreferrer"
                     className="text-text-light/55 hover:text-neon underline"
@@ -1769,7 +1769,7 @@ export default function App() {
                   </div>
                   <div className="flex flex-wrap items-center gap-4 sm:gap-6">
                     <a 
-                      href="/privacy.html" 
+                      href="/privacy" 
                       target="_blank" 
                       rel="noopener noreferrer" 
                       className="text-neon/85 hover:text-neon underline underline-offset-4 transition-colors"
@@ -1778,7 +1778,7 @@ export default function App() {
                     </a>
                     <span className="text-text-light/20">|</span>
                     <a
-                      href="/terms.html"
+                      href="/terms"
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-neon/85 hover:text-neon underline underline-offset-4 transition-colors"

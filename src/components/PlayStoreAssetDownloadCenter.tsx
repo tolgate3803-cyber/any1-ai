@@ -14,7 +14,7 @@ export default function PlayStoreAssetDownloadCenter({ onClose, isModal = false 
   const [copiedPrivacy, setCopiedPrivacy] = useState(false);
 
   const baseUrl = typeof window !== 'undefined' ? window.location.origin : 'https://any1.ai';
-  const privacyUrl = `${baseUrl}/privacy.html`;
+  const privacyUrl = `${baseUrl}/privacy`;
 
   const assets = [
     {
@@ -161,7 +161,7 @@ export default function PlayStoreAssetDownloadCenter({ onClose, isModal = false 
             <span>{copiedPrivacy ? '무료 URL 복사 완료!' : '무료 방침 URL 복사'}</span>
           </button>
           <a
-            href="/privacy.html"
+            href="/privacy"
             target="_blank"
             rel="noopener noreferrer"
             className="p-2.5 bg-[#0B1426] hover:bg-white/10 text-text-light/70 hover:text-white rounded-xl border border-border-dark shrink-0"

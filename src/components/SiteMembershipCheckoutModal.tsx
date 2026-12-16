@@ -1524,7 +1524,7 @@ export default function SiteMembershipCheckoutModal({
                   <p className="text-[11px] text-text-light/45 leading-relaxed">
                     결제를 신청하면{' '}
                     <a
-                      href="/terms.html"
+                      href="/terms"
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-neon/85 hover:text-neon underline underline-offset-2"

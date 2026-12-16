@@ -65,7 +65,7 @@ export default function Sidebar({ activeId, onSelect }: SidebarProps) {
         </a>
         <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5">
           <a
-            href="/privacy.html"
+            href="/privacy"
             target="_blank"
             rel="noopener noreferrer"
             className="text-text-light/55 hover:text-neon underline underline-offset-2 transition-colors"
@@ -74,7 +74,7 @@ export default function Sidebar({ activeId, onSelect }: SidebarProps) {
           </a>
           <span className="text-text-light/20">|</span>
           <a
-            href="/terms.html"
+            href="/terms"
             target="_blank"
             rel="noopener noreferrer"
             className="text-text-light/55 hover:text-neon underline underline-offset-2 transition-colors"

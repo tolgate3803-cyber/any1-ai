@@ -631,7 +631,7 @@ export default function PaymentCheckoutModal({
                   <p className="text-[11px] text-text-light/45 leading-relaxed">
                     신청 시{' '}
                     <a
-                      href="/terms.html"
+                      href="/terms"
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-neon/85 hover:text-neon underline underline-offset-2"
@@ -890,7 +890,7 @@ export default function PaymentCheckoutModal({
                   <p className="text-[11px] text-text-light/45 leading-relaxed">
                     신청 시{' '}
                     <a
-                      href="/terms.html"
+                      href="/terms"
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-neon/85 hover:text-neon underline underline-offset-2"
@@ -900,7 +900,7 @@ export default function PaymentCheckoutModal({
                     에 동의한 것으로 보며, 미사용 상품은 결제일로부터 7일 이내 전액 환불, 사용 개시 후에는 환불이
                     제한됩니다.{' '}
                     <a
-                      href="/privacy.html"
+                      href="/privacy"
                       target="_blank"
                       rel="noopener noreferrer"
                       className="text-neon/85 hover:text-neon underline underline-offset-2"

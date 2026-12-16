@@ -1146,8 +1146,8 @@ function renderFooter(page: LandingPage, now: Date): string {
     <div class="footer-links">
       <a href="/">홈</a>
       ${links}
-      <a href="/privacy.html">개인정보처리방침</a>
-      <a href="/terms.html">이용약관·환불안내</a>
+      <a href="/privacy">개인정보처리방침</a>
+      <a href="/terms">이용약관·환불안내</a>
     </div>
     <p style="margin-top:16px">업데이트: ${esc(applyTokens("{{TODAY_KR}}", now))}</p>
   </div>
@@ -1337,7 +1337,7 @@ export function renderSitemap(siteUrl: string, now: Date = new Date()): string {
     { loc: `${base}/gwansang`, changefreq: "weekly", priority: "0.85" },
     { loc: `${base}/shorts`, changefreq: "weekly", priority: "0.8" },
     { loc: `${base}/privacy`, changefreq: "monthly", priority: "0.4" },
-    { loc: `${base}/terms.html`, changefreq: "monthly", priority: "0.4" }
+    { loc: `${base}/terms`, changefreq: "monthly", priority: "0.4" }
   ];
   const urlNodes = entries
     .map(
