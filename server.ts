@@ -5918,7 +5918,22 @@ async function startServer() {
     app.use(vite.middlewares);
   } else {
     const distPath = path.join(process.cwd(), "dist");
-    app.use(express.static(distPath, { index: false }));
+    app.use(
+      express.static(distPath, {
+        index: false,
+        setHeaders: (res, filePath) => {
+          if (/[\\/]assets[\\/]/.test(filePath)) {
+            // Vite가 파일명에 해시를 붙이므로 내용이 바뀌면 주소도 바뀝니다.
+            res.setHeader("Cache-Control", "public, max-age=31536000, immutable");
+          } else if (/\.(mp4|webm|m4a|mp3|jpg|jpeg|png|webp|avif|gif|svg|ico|woff2?)$/i.test(filePath)) {
+            // public/ 아래 영상·이미지는 이름이 고정이라 하루만 캐시합니다(무료 대역폭 5GB 절약).
+            res.setHeader("Cache-Control", "public, max-age=86400");
+          } else {
+            res.setHeader("Cache-Control", "public, max-age=600");
+          }
+        },
+      })
+    );
 
     const sendAppShell = (req: express.Request, res: express.Response) => {
       const indexPath = path.join(distPath, "index.html");
