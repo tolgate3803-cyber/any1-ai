@@ -1688,6 +1688,10 @@ export default function App() {
                           {depositInfo.bankName} (예금주: {depositInfo.accountHolder}) {depositInfo.accountNumber}
                         </span>
                       </div>
+                      <p className="mt-1.5 text-[11px] sm:text-xs font-bold text-amber-200 leading-relaxed">
+                        입금 시 입금자명을 <span className="text-white">이름(사주입금)</span>으로 적어 주세요{' '}
+                        <span className="font-semibold text-amber-100/80">(예: 김영란(사주입금))</span>
+                      </p>
                       <button
                         type="button"
                         onClick={handleCopyAccount}

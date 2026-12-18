@@ -706,7 +706,10 @@ export default function SiteMembershipCheckoutModal({
                 </p>
                 <p className="flex items-start gap-1.5 text-[11px] text-emerald-300/90 font-semibold leading-relaxed">
                   <ShieldCheck size={13} className="mt-0.5 shrink-0" />
-                  <span>계좌 복사 후 입금하시면 확인 즉시 열립니다 · 문의 010-2459-9811</span>
+                  <span>
+                    계좌 복사 후 입금자명을 <strong className="text-emerald-200">'성함(사주입금)'</strong>처럼 적어
+                    입금하시면 확인 즉시 열립니다 · 문의 010-2459-9811
+                  </span>
                 </p>
               </div>
             )}
@@ -824,9 +827,28 @@ export default function SiteMembershipCheckoutModal({
                       <span className="text-text-light/50 shrink-0">선택 이용권</span>
                       <span className="font-bold text-white text-right">{createdOrder.planName}</span>
                     </div>
-                    <div className="flex justify-between gap-4">
-                      <span className="text-text-light/50 shrink-0">입금자명</span>
-                      <span className="font-bold text-white">{createdOrder.depositorName}</span>
+                    <div className="flex justify-between items-center gap-4">
+                      <span className="text-text-light/50 shrink-0">입금자명 (통장 표시)</span>
+                      <span className="flex items-center gap-2 min-w-0">
+                        <span className="font-bold text-white break-all text-right">
+                          {createdOrder.depositorName}
+                          <span className="text-amber-300">(사주입금)</span>
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleCopy(
+                              `${createdOrder.depositorName}(사주입금)`,
+                              'depositorName',
+                              '💳 입금자명이 복사되었습니다. 통장 표시에 그대로 적어 주세요.'
+                            )
+                          }
+                          className="px-2 py-1 bg-white/10 hover:bg-neon hover:text-bg-dark rounded text-[10px] font-bold flex items-center gap-1 transition-colors cursor-pointer shrink-0"
+                        >
+                          {copiedField === 'depositorName' ? <Check size={11} /> : <Copy size={11} />}
+                          <span>{copiedField === 'depositorName' ? '복사됨' : '이름 복사'}</span>
+                        </button>
+                      </span>
                     </div>
                     <div className="flex justify-between items-center pt-2 border-t border-white/10">
                       <span className="text-text-light/60 font-bold">결제(입금) 금액</span>
@@ -896,6 +918,9 @@ export default function SiteMembershipCheckoutModal({
                               <span>{copiedField === 'acctCardFallback' ? '복사 완료!' : '📋 계좌번호 원터치 복사'}</span>
                             </button>
                           </div>
+                          <p className="rounded-lg border border-amber-400/50 bg-amber-400/10 px-3 py-2 text-center text-[11px] font-bold text-amber-200 leading-relaxed">
+                            입금자명은 <span className="text-white">{createdOrder.depositorName}(사주입금)</span>으로 적어 주세요
+                          </p>
                         </div>
                       )}
                       <p className="text-[11px] text-text-light/55">
@@ -926,7 +951,7 @@ export default function SiteMembershipCheckoutModal({
                       </h4>
                       <p className="text-xs text-text-light/80 leading-relaxed">
                         아래 버튼을 눌러 송금 화면에서 <strong>{createdOrder.amount.toLocaleString()}원</strong>을 입금해 주세요. 입금자명은{' '}
-                        <strong className="text-white">{createdOrder.depositorName}</strong>으로 맞춰주시면 빠르게 확인됩니다.
+                        <strong className="text-white">{createdOrder.depositorName}(사주입금)</strong>으로 맞춰주시면 빠르게 확인됩니다.
                       </p>
                       <a
                         href={safeRemittanceUrl}
@@ -998,15 +1023,19 @@ export default function SiteMembershipCheckoutModal({
                             </div>
                           </div>
                           <div className="flex justify-between items-center gap-2">
-                            <span className="text-text-light/50">입금자명</span>
-                            <span className="font-bold text-white break-all">{createdOrder.depositorName}</span>
+                            <span className="text-text-light/50">입금자명 (통장 표시)</span>
+                            <span className="font-bold text-white break-all text-right">
+                              {createdOrder.depositorName}
+                              <span className="text-amber-300">(사주입금)</span>
+                            </span>
                           </div>
                           <div className="space-y-1.5 pt-2 border-t border-white/10">
                             <span className="block font-black text-white text-[11px]">입금 확인 안내</span>
                             <ol className="space-y-1 text-text-light/75 leading-relaxed list-decimal pl-4 text-[11px]">
                               <li>위 버튼으로 계좌번호를 복사해 은행 앱에서 이체합니다.</li>
                               <li>
-                                입금자명은 <strong className="text-white">{createdOrder.depositorName}</strong>으로 똑같이 입력합니다.
+                                입금자명은 <strong className="text-white">{createdOrder.depositorName}(사주입금)</strong>으로 입력합니다.
+                                (성함 옆에 <strong className="text-amber-200">(사주입금)</strong>을 붙여 주세요 · 예: 김영란(사주입금))
                               </li>
                               <li>
                                 아래 연락처로 주문번호(
@@ -1217,7 +1246,7 @@ export default function SiteMembershipCheckoutModal({
                               {loadingConfig
                                 ? '입금 계좌 정보 확인 중...'
                                 : hasBankAccount
-                                  ? `${config.bankName} ${config.accountNumber} (${config.accountHolder || '예금주 확인'})`
+                                  ? `${config.bankName} ${config.accountNumber} (${config.accountHolder || '예금주 확인'}) · 입금자명: 이름(사주입금)`
                                   : `신청 접수 후 안내 계좌 또는 문의처(${config.contactInfo})를 통해 바로 입금`}
                             </p>
                           </div>
@@ -1336,6 +1365,14 @@ export default function SiteMembershipCheckoutModal({
                             <p className="text-[10px] text-text-light/55 text-center leading-relaxed">
                               버튼 한 번이면 계좌번호가 복사됩니다. 복사한 뒤 은행 앱에서 이체하세요.
                             </p>
+                            <div className="rounded-xl border border-amber-400/55 bg-amber-400/10 px-3 py-2.5 text-center leading-relaxed">
+                              <span className="block text-[11.5px] font-black text-amber-200">
+                                입금자명(통장 표시)은 이름 옆에 <span className="text-white">(사주입금)</span>을 꼭 붙여 주세요
+                              </span>
+                              <span className="block mt-0.5 text-[11px] font-bold text-amber-100/85">
+                                예: {depositorName.trim() ? `${depositorName.trim()}(사주입금)` : '김영란(사주입금)'}
+                              </span>
+                            </div>
                           </div>
 
                           <div className="rounded-xl border border-border-dark bg-[#070D19] p-3.5 space-y-2 text-[11px]">
@@ -1343,9 +1380,12 @@ export default function SiteMembershipCheckoutModal({
                             <ol className="space-y-1 text-text-light/75 leading-relaxed list-decimal pl-4">
                               <li>위 버튼으로 계좌번호를 복사한 뒤 은행 앱에서 이체합니다.</li>
                               <li>
-                                입금자명은 신청한 성함(
-                                <strong className="text-white">{depositorName.trim() || '신청자 성함'}</strong>)과
-                                똑같이 입력합니다.
+                                입금하실 때 입금자명(통장 표시)은 신청한 성함 옆에{' '}
+                                <strong className="text-amber-200">(사주입금)</strong>을 함께 적어 주세요. (예:{' '}
+                                <strong className="text-white">
+                                  {depositorName.trim() || '김영란'}(사주입금)
+                                </strong>
+                                )
                               </li>
                               <li>
                                 아래 연락처로 <strong className="text-white">입금 완료</strong>를 알려 주시면 더 빨리
