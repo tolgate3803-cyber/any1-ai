@@ -145,8 +145,8 @@ export default function SiteMembershipCheckoutModal({
   const [plans, setPlans] = useState<SitePlanInfo[]>(DEFAULT_SITE_PLANS);
   const [selectedPlanId, setSelectedPlanId] = useState<string>('any1_1month');
   const [config, setConfig] = useState<PublicPaymentConfig>({
-    bankName: '농협',
-    accountNumber: '356-0508-3482-03',
+    bankName: '국민은행',
+    accountNumber: '666202-01-980099',
     accountHolder: '김상술',
     remittanceUrl: '',
     cardPaymentUrl: '',
@@ -175,8 +175,8 @@ export default function SiteMembershipCheckoutModal({
   const [isEditingRecipient, setIsEditingRecipient] = useState(false);
   const [adminPasswordInput, setAdminPasswordInput] = useState('');
   const [showAdminPassword, setShowAdminPassword] = useState(false);
-  const [editBankName, setEditBankName] = useState('농협');
-  const [editAccountNumber, setEditAccountNumber] = useState('356-0508-3482-03');
+  const [editBankName, setEditBankName] = useState('국민은행');
+  const [editAccountNumber, setEditAccountNumber] = useState('666202-01-980099');
   const [editAccountHolder, setEditAccountHolder] = useState('김상술');
   const [editContactInfo, setEditContactInfo] = useState('');
   const [editRemittanceUrl, setEditRemittanceUrl] = useState('');
@@ -247,8 +247,8 @@ export default function SiteMembershipCheckoutModal({
         }
         if (data.config) {
           setConfig(data.config);
-          setEditBankName(data.config.bankName || '농협');
-          setEditAccountNumber(data.config.accountNumber || '356-0508-3482-03');
+          setEditBankName(data.config.bankName || '국민은행');
+          setEditAccountNumber(data.config.accountNumber || '666202-01-980099');
           setEditAccountHolder(data.config.accountHolder || '김상술');
           setEditContactInfo(data.config.contactInfo || '010-2459-9811 / tolgate3803@gmail.com');
           setEditRemittanceUrl(data.config.remittanceUrl || '');
@@ -1422,7 +1422,7 @@ export default function SiteMembershipCheckoutModal({
                                 type="text"
                                 value={editBankName}
                                 onChange={(e) => setEditBankName(e.target.value)}
-                                placeholder="예: 농협, 카카오뱅크, 국민은행"
+                                placeholder="예: 국민은행, 카카오뱅크, 토스뱅크"
                                 className="w-full bg-bg-dark border border-border-dark px-3 py-2 rounded-lg text-white outline-none focus:border-neon"
                               />
                             </div>
@@ -1446,7 +1446,7 @@ export default function SiteMembershipCheckoutModal({
                                 type="text"
                                 value={editAccountNumber}
                                 onChange={(e) => setEditAccountNumber(e.target.value)}
-                                placeholder="예: 356-0508-3482-03"
+                                placeholder="예: 666202-01-980099"
                                 className="w-full bg-bg-dark border border-border-dark px-3 py-2 rounded-lg text-white outline-none focus:border-neon font-mono"
                               />
                             </div>

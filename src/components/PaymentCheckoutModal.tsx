@@ -113,8 +113,8 @@ export default function PaymentCheckoutModal({
     { id: 'vip_allpass', name: 'VIP 올패스 보증형 (20명 여유 배정 + 반려 시 100% 보증)', price: 49000 }
   ]);
   const [config, setConfig] = useState<PublicPaymentConfig>({
-    bankName: '농협',
-    accountNumber: '356-0508-3482-03',
+    bankName: '국민은행',
+    accountNumber: '666202-01-980099',
     accountHolder: '김상술',
     remittanceUrl: '',
     cardPaymentUrl: '',

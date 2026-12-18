@@ -1866,8 +1866,8 @@ async function startServer() {
 
   const getPaymentConfig = (): PaymentConfig => {
     const defaults: PaymentConfig = {
-      bankName: "농협",
-      accountNumber: "356-0508-3482-03",
+      bankName: "국민은행",
+      accountNumber: "666202-01-980099",
       accountHolder: "김상술",
       remittanceUrl: "",
       cardPaymentUrl: "",

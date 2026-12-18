@@ -249,9 +249,9 @@ export default function App() {
   const [isSiteCheckoutOpen, setIsSiteCheckoutOpen] = useState(false);
   const [siteCheckoutInitialMode, setSiteCheckoutInitialMode] = useState<'checkout' | 'lookup' | 'admin'>('checkout');
   const [depositInfo, setDepositInfo] = useState({
-    bankName: '농협',
+    bankName: '국민은행',
     accountHolder: '김상술',
-    accountNumber: '356-0508-3482-03',
+    accountNumber: '666202-01-980099',
     contactInfo: '010-2459-9811 / tolgate3803@gmail.com'
   });
   const [accountCopied, setAccountCopied] = useState(false);
