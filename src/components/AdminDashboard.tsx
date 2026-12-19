@@ -134,6 +134,81 @@ interface AdminDashboardProps {
   onOpenTesterHub?: () => void;
 }
 
+/** GET /api/admin/usage — 실시간 서버 메모리(RAM)·트래픽(대역폭) 사용량 */
+interface ServerUsageSnapshot {
+  ok: boolean;
+  site: string;
+  serverTime: string;
+  memory: {
+    rssMB: number;
+    heapUsedMB: number;
+    heapTotalMB: number;
+    limitMB: number;
+    usedPercent: number;
+    heapPercent: number;
+    uptimeSeconds: number;
+  };
+  traffic: {
+    todayKey: string;
+    monthKey: string;
+    todayBytes: number;
+    todayMB: number;
+    monthBytes: number;
+    monthMB: number;
+    monthGB: number;
+    limitMB: number;
+    limitGB: number;
+    usedPercent: number;
+    trackingStartedAt: string;
+    monthTrackingStartedAt?: string | null;
+    lastSyncAt?: string | null;
+    storageEnabled?: boolean;
+  };
+}
+
+const formatUsageMB = (mb: number): string => {
+  if (!Number.isFinite(mb)) return '-';
+  if (mb >= 100) return Math.round(mb).toLocaleString('ko-KR');
+  return (Math.round(mb * 10) / 10).toLocaleString('ko-KR');
+};
+
+/** 전송 바이트를 MB로 표시 — 1MB 미만도 0으로 뭉개지지 않게 소수 둘째 자리까지 보여 줍니다. */
+const formatTrafficMB = (bytes: number): string => {
+  const mb = bytes / (1024 * 1024);
+  if (!Number.isFinite(mb) || mb <= 0) return '0';
+  if (mb < 1) return mb.toFixed(2);
+  if (mb < 100) return (Math.round(mb * 10) / 10).toLocaleString('ko-KR');
+  return Math.round(mb).toLocaleString('ko-KR');
+};
+
+const formatUptime = (seconds: number): string => {
+  const s = Math.max(0, Math.round(seconds));
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (h > 0) return `${h}시간 ${m}분`;
+  if (m > 0) return `${m}분 ${s % 60}초`;
+  return `${s}초`;
+};
+
+const formatKstDateTime = (iso?: string | null): string => {
+  if (!iso) return '-';
+  const t = Date.parse(iso);
+  if (Number.isNaN(t)) return '-';
+  return new Date(t).toLocaleString('ko-KR', {
+    timeZone: 'Asia/Seoul',
+    month: 'numeric',
+    day: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit'
+  });
+};
+
+const usageBarClass = (pct: number): string => {
+  if (pct >= 85) return 'bg-red-500';
+  if (pct >= 60) return 'bg-amber-400';
+  return 'bg-emerald-400';
+};
+
 export default function AdminDashboard({
   onBack,
   onOpenIconGuide,
@@ -152,6 +227,10 @@ export default function AdminDashboard({
   const [error, setError] = useState('');
   const [logs, setLogs] = useState<VisitLog[]>([]);
   const [visitorSummary, setVisitorSummary] = useState<VisitorSummary | null>(null);
+  /** 실시간 서버 메모리·트래픽 사용량 (#admin 카드) */
+  const [serverUsage, setServerUsage] = useState<ServerUsageSnapshot | null>(null);
+  const [usageLoading, setUsageLoading] = useState(false);
+  const [usageError, setUsageError] = useState('');
   /** 이 브라우저를 관리자·점검으로 셀지 (켜 두면 고객 숫자에서 빠집니다) */
   const [deviceInternal, setDeviceInternal] = useState(false);
   const [loading, setLoading] = useState(false);
@@ -322,6 +401,7 @@ export default function AdminDashboard({
       refreshTimer.current = setInterval(() => {
         fetchLogs(password, true);
         fetchOrders(password, true);
+        fetchServerUsage();
       }, 5000); // refresh every 5s
     } else {
       if (refreshTimer.current) {
@@ -485,6 +565,35 @@ export default function AdminDashboard({
       console.error("Failed to fetch quota config:", err);
     }
   };
+
+  const fetchServerUsage = async (tokenOverride?: string) => {
+    setUsageLoading(true);
+    try {
+      const res = await fetch('/api/admin/usage', {
+        headers: buildAuthHeaders(tokenOverride),
+        cache: 'no-store'
+      });
+      const data = await res.json();
+      if (res.ok && data?.ok) {
+        setServerUsage(data);
+        setUsageError('');
+      } else {
+        setUsageError(data?.error || '사용량을 불러오지 못했습니다.');
+      }
+    } catch (err) {
+      console.error('Failed to fetch server usage:', err);
+      setUsageError('서버 사용량을 불러오지 못했습니다.');
+    } finally {
+      setUsageLoading(false);
+    }
+  };
+
+  // 로그인되면 실시간 서버 메모리·트래픽 사용량을 바로 불러옵니다 (새로고침·5초 자동 갱신 때도 함께 갱신)
+  useEffect(() => {
+    if (isAuthorized) {
+      void fetchServerUsage();
+    }
+  }, [isAuthorized]);
 
   const handleSaveQuotaConfig = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -930,6 +1039,7 @@ export default function AdminDashboard({
             onClick={() => {
               fetchLogs(password);
               fetchOrders(password);
+              fetchServerUsage();
             }}
             disabled={loading}
             className="px-4 py-2 bg-[#0B1426] border border-border-dark hover:border-neon/60 text-xs font-bold text-text-light hover:text-neon transition-all flex items-center gap-1.5 rounded-xl cursor-pointer"
@@ -1939,6 +2049,96 @@ export default function AdminDashboard({
           <h3 className="text-3xl font-black text-emerald-400 font-mono">ACTIVE <span className="text-xs font-normal text-emerald-400/70">ONLINE</span></h3>
           <p className="text-xs text-text-light/50 mt-2">엔진 및 트래픽 실시간 수집 정상 동작 중</p>
         </div>
+      </div>
+
+      {/* 📡 실시간 서버 메모리 · 트래픽 사용량 (Render 무료 플랜 512MB / 월 5GB 기준) */}
+      <div className="bg-[#0B1426] border border-border-dark p-5 sm:p-6 rounded-2xl space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-white/5 pb-4">
+          <div className="flex items-center gap-3">
+            <div className="w-10 h-10 border border-neon/40 bg-neon/10 flex items-center justify-center rounded-xl shrink-0">
+              <Server size={18} className="text-neon" />
+            </div>
+            <div>
+              <h4 className="text-sm sm:text-base font-extrabold text-white">
+                📡 실시간 서버 메모리 · 트래픽 사용량
+              </h4>
+              <p className="text-[11px] text-text-light/50 mt-0.5">
+                Render 무료 플랜(메모리 512MB · 대역폭 월 5GB) 기준
+                {serverUsage ? ` · ${formatKstDateTime(serverUsage.serverTime)} 갱신` : ''}
+              </p>
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => void fetchServerUsage()}
+            disabled={usageLoading}
+            className="px-3.5 py-2 bg-[#070D19] border border-border-dark hover:border-neon/60 text-[11px] font-bold text-text-light hover:text-neon transition-all flex items-center gap-1.5 rounded-xl cursor-pointer self-start sm:self-auto"
+          >
+            <RefreshCw size={12} className={usageLoading ? 'animate-spin' : ''} />
+            사용량 새로고침
+          </button>
+        </div>
+
+        {!serverUsage ? (
+          <p className="text-xs text-text-light/50 py-3 text-center">
+            {usageError || '서버 사용량을 불러오는 중입니다...'}
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {/* 현재 서버 메모리(RAM) */}
+            <div className="bg-[#070D19] border border-border-dark rounded-xl p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                  <Cpu size={13} className="text-neon" /> 현재 메모리(RAM)
+                </span>
+                <span className="text-xs font-mono tabular-nums font-bold text-white">
+                  {formatUsageMB(serverUsage.memory.rssMB)} MB / {serverUsage.memory.limitMB} MB ({serverUsage.memory.usedPercent}%)
+                </span>
+              </div>
+              <div className="h-2.5 w-full rounded-full bg-white/5 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all ${usageBarClass(serverUsage.memory.usedPercent)}`}
+                  style={{ width: `${Math.min(100, serverUsage.memory.usedPercent)}%` }}
+                />
+              </div>
+              <p className="text-[11px] text-text-light/50 font-mono tabular-nums">
+                heap {formatUsageMB(serverUsage.memory.heapUsedMB)} / {formatUsageMB(serverUsage.memory.heapTotalMB)} MB · 서버 가동 {formatUptime(serverUsage.memory.uptimeSeconds)}
+              </p>
+            </div>
+
+            {/* 이번 달 서버 트래픽(측정치) */}
+            <div className="bg-[#070D19] border border-border-dark rounded-xl p-4 space-y-2.5">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-white flex items-center gap-1.5">
+                  <Globe size={13} className="text-neon" /> 이번 달 서버 트래픽(측정치)
+                </span>
+                <span className="text-xs font-mono tabular-nums font-bold text-white">
+                  {formatTrafficMB(serverUsage.traffic.monthBytes)} MB / {serverUsage.traffic.limitMB.toLocaleString()} MB ({serverUsage.traffic.limitGB}GB, {serverUsage.traffic.usedPercent}%)
+                </span>
+              </div>
+              <div className="h-2.5 w-full rounded-full bg-white/5 overflow-hidden">
+                <div
+                  className={`h-full rounded-full transition-all ${usageBarClass(serverUsage.traffic.usedPercent)}`}
+                  style={{ width: `${Math.min(100, serverUsage.traffic.usedPercent)}%` }}
+                />
+              </div>
+              <p className="text-[11px] text-text-light/50">
+                오늘 트래픽{' '}
+                <span className="font-mono tabular-nums text-text-light/75">{formatTrafficMB(serverUsage.traffic.todayBytes)} MB</span>
+                {' '}· 측정 시작{' '}
+                <span className="text-text-light/75">
+                  {formatKstDateTime(serverUsage.traffic.monthTrackingStartedAt || serverUsage.traffic.trackingStartedAt)}
+                </span>
+              </p>
+              <p className="text-[10.5px] text-text-light/40 leading-relaxed">
+                측정 시작일부터 지금까지 서버가 내보낸 양입니다(서버 재시작·재배포 후에도 이어짐). Render 대시보드 공식 청구와 소폭 차이가 있을 수 있음.
+              </p>
+            </div>
+          </div>
+        )}
+        {usageError && serverUsage ? (
+          <p className="text-[11px] text-amber-300/80">{usageError}</p>
+        ) : null}
       </div>
 
       {/* Admin Password Management Card */}

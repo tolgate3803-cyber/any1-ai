@@ -21,6 +21,7 @@ import {
 } from "./manseryeokEngine";
 import { EdgeTTS } from "node-edge-tts";
 import { startStatsSync, type StatsSyncStatus } from "./stats-sync";
+import { createUsageTracker } from "./usage-tracker";
 import {
   LANDING_PAGES,
   getLandingPage,
@@ -81,6 +82,21 @@ async function generatePngIcons() {
 async function startServer() {
   const app = express();
   const PORT = Number(process.env.PORT) || 3000;
+
+  // 실시간 서버 메모리(RAM)·트래픽(대역폭) 사용량 측정 (#admin 「📡 실시간 서버 메모리 · 트래픽 사용량」 카드)
+  // 모든 응답(정적 파일 포함)이 실제로 내보낸 바이트를 세도록 라우트·정적 파일보다 먼저 붙입니다.
+  const USAGE_DATA_FILE = path.join(
+    (process.env.DATA_DIR || "").trim() ? path.resolve((process.env.DATA_DIR || "").trim()) : process.cwd(),
+    "usage_stats.json"
+  );
+  const usageTracker = createUsageTracker({
+    site: "ojust",
+    dataFile: USAGE_DATA_FILE,
+    memoryLimitMB: 512,
+    monthlyTrafficLimitMB: 5120,
+    label: "[usage:ojust]"
+  });
+  app.use(usageTracker.middleware);
 
   // Health check endpoints (used by Render and uptime monitors)
   const healthHandler = (_req: express.Request, res: express.Response) => {
@@ -3904,6 +3920,14 @@ async function startServer() {
     });
   });
 
+  // 실시간 서버 메모리(RAM) · 트래픽(대역폭) 사용량 (#admin 화면 카드)
+  // Render 무료 플랜 한도(메모리 512MB · 대역폭 월 5GB) 대비 지금 쓰는 양을 돌려줍니다.
+  app.get("/api/admin/usage", (req, res) => {
+    if (!authorizeAdminRequest(req, res)) return;
+    res.setHeader("Cache-Control", "no-store");
+    res.json(usageTracker.snapshot());
+  });
+
   // =========================================================================
   // PUBLIC & ADMIN PAYMENT / ORDER ENDPOINTS
   // =========================================================================
@@ -5966,6 +5990,10 @@ async function startServer() {
   await Promise.race([
     visitorStatsSync.hydrate(),
     new Promise((resolve) => setTimeout(resolve, 6000))
+  ]);
+  await Promise.race([
+    usageTracker.ready,
+    new Promise((resolve) => setTimeout(resolve, 4000))
   ]);
 
   app.listen(PORT, "0.0.0.0", () => {
