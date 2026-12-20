@@ -75,6 +75,8 @@ const server = http.createServer((req, res) => {
     return send(res, 200, JSON.stringify({ ok: true, service: "oju-money" }), { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-store" });
   }
 
+  if (pathname === "/favicon.ico") pathname = "/icons/icon.svg";
+
   let rel = pathname === "/" ? "/index.html" : pathname;
   let filePath = path.join(PUBLIC_DIR, path.normalize(rel));
   if (!filePath.startsWith(PUBLIC_DIR + path.sep) && filePath !== PUBLIC_DIR) {
