@@ -54,16 +54,19 @@ self.addEventListener("fetch", function (event) {
     return;
   }
 
+  // 정적 자산: 캐시를 바로 보여 주고(stale-while-revalidate), 뒤에서 최신 파일로 갱신
   event.respondWith(
     caches.match(req).then(function (cached) {
-      if (cached) return cached;
-      return fetch(req).then(function (res) {
+      var network = fetch(req).then(function (res) {
         if (res && res.ok) {
           var copy = res.clone();
           caches.open(CACHE_NAME).then(function (cache) { cache.put(req, copy); });
         }
         return res;
+      }).catch(function () {
+        return cached;
       });
+      return cached || network;
     })
   );
 });
