@@ -306,9 +306,9 @@ async function buildAdminShell() {
       <section id="tab-visitors" class="adm-tabpane" hidden>
         <div class="stat-grid" id="visitorStatGrid"></div>
         <div class="adm-panel">
-          <h2>📊 최근 7일 방문자 (관리자 제외)</h2>
-          <p class="hint">관리자로 로그인한 기기와 검색봇은 방문자 수에서 제외합니다. 방문자 IP는 해시로만 집계하고 원문은 저장하지 않습니다.</p>
-          <div class="table-wrap"><table class="adm-table" id="visitorTable" style="min-width:420px;"></table></div>
+          <h2>📊 최근 7일 방문자 (관리자·테스트 제외)</h2>
+          <p class="hint">관리자로 로그인한 기기·쿠키와 검색봇은 '순수 외부 손님'에서 빼고 '관리자·테스트 방문'으로 따로 셉니다. 관리자 로그인 시 그 기기의 이전 방문 기록도 소급해서 관리자 쪽으로 옮깁니다. 방문자 IP는 해시로만 집계하고 원문은 저장하지 않습니다.</p>
+          <div class="table-wrap"><table class="adm-table" id="visitorTable"></table></div>
         </div>
         <div class="adm-panel">
           <h2>📦 주문·매출 요약</h2>
@@ -399,7 +399,7 @@ function onAdminInput(ev) {
 }
 
 const ACTIONS = {
-  logout: () => { setToken(''); renderLogin('로그아웃되었습니다.'); },
+  logout: () => { setToken(''); fetch('/api/admin/logout', { method: 'POST' }).catch(() => {}); renderLogin('로그아웃되었습니다.'); },
   refresh: async () => { await loadOverview(); showToast('새로고침했어요'); },
 
   'maker-clear': async () => {
@@ -465,8 +465,10 @@ function renderOrdersStats() {
   if (!grid || !state.overview) return;
   const s = state.overview.stats;
   const v = s.visits;
+  const tv = v.today;
+  const av = { visitors: tv.adminVisitors || 0, views: tv.adminViews || 0 };
   grid.innerHTML = `
-    <div class="stat-card"><div class="s-label">오늘 순수 방문자 (관리자 제외)</div><div class="s-value">${v.today.visitors}명</div><div class="s-sub">페이지뷰 ${v.today.views}회 · 어제 ${v.yesterday.visitors}명</div></div>
+    <div class="stat-card main"><div class="s-label">오늘 순수 외부 손님</div><div class="s-value">${tv.visitors}명</div><div class="s-sub">순수 페이지뷰 ${tv.views}회 · 어제 ${v.yesterday.visitors}명</div><div class="s-admin">관리자·테스트 방문 ${av.visitors}명 · ${av.views}회 (제외)</div></div>
     <div class="stat-card"><div class="s-label">오늘 주문</div><div class="s-value">${s.orders.today}건</div><div class="s-sub">누적 주문 ${s.orders.total}건</div></div>
     <div class="stat-card"><div class="s-label">입금대기</div><div class="s-value">${s.orders.pendingCount}건</div><div class="s-sub">입금 확인을 기다리는 주문</div></div>
     <div class="stat-card"><div class="s-label">누적 주문 금액 (취소·대기 제외)</div><div class="s-value">${Number(s.orders.paidTotal || 0).toLocaleString('ko-KR')}원</div><div class="s-sub">입금확인·제작중·발송완료 합계</div></div>`;
@@ -483,7 +485,7 @@ function renderOrdersTable() {
   tbody.innerHTML = orders.map((o) => {
     const made = o.reportReadyAt ? `완료${o.source === 'gemini' ? ' · AI' : o.source === 'fallback' ? ' · 자체' : ''}` : '—';
     return `<tr class="clickable" data-order-id="${escapeHtml(o.id)}">
-      <td><b>${escapeHtml(o.id)}</b></td>
+      <td><b>${escapeHtml(o.id)}</b>${o.test ? ' <small>(테스트)</small>' : ''}</td>
       <td>${escapeHtml(o.createdAtLabel || '')}</td>
       <td>${escapeHtml(o.name)}</td>
       <td>${escapeHtml(o.email || '')}${o.phone ? `<br><small>${escapeHtml(o.phone)}</small>` : ''}</td>
@@ -1038,17 +1040,19 @@ function renderVisitorStats() {
   const v = s.visits;
   const vsGrid = $('#visitorStatGrid');
   if (vsGrid) {
+    const t = v.today;
+    const y = v.yesterday;
     vsGrid.innerHTML = `
-      <div class="stat-card"><div class="s-label">오늘 순수 외부 방문자</div><div class="s-value">${v.today.visitors}명</div><div class="s-sub">${escapeHtml(v.today.date)}</div></div>
-      <div class="stat-card"><div class="s-label">오늘 페이지뷰</div><div class="s-value">${v.today.views}회</div><div class="s-sub">관리자·봇 제외</div></div>
-      <div class="stat-card"><div class="s-label">어제 방문자</div><div class="s-value">${v.yesterday.visitors}명</div><div class="s-sub">${escapeHtml(v.yesterday.date)}</div></div>
-      <div class="stat-card"><div class="s-label">누적 방문자</div><div class="s-value">${v.totalVisitors}명</div><div class="s-sub">누적 페이지뷰 ${v.totalViews}회</div></div>`;
+      <div class="stat-card main"><div class="s-label">오늘 순수 외부 손님</div><div class="s-value">${t.visitors}명</div><div class="s-sub">${escapeHtml(t.date)} · 순수 페이지뷰 ${t.views}회</div><div class="s-admin">관리자·테스트 방문 ${t.adminVisitors || 0}명 · ${t.adminViews || 0}회 (제외됨)</div></div>
+      <div class="stat-card"><div class="s-label">오늘 순수 페이지뷰</div><div class="s-value">${t.views}회</div><div class="s-sub">관리자·테스트·봇 제외</div><div class="s-admin">관리자·테스트 페이지뷰 ${t.adminViews || 0}회 별도</div></div>
+      <div class="stat-card"><div class="s-label">어제 순수 외부 손님</div><div class="s-value">${y.visitors}명</div><div class="s-sub">${escapeHtml(y.date)} · 순수 페이지뷰 ${y.views}회</div><div class="s-admin">관리자·테스트 방문 ${y.adminVisitors || 0}명 · ${y.adminViews || 0}회</div></div>
+      <div class="stat-card"><div class="s-label">누적 순수 외부 손님</div><div class="s-value">${v.totalVisitors}명</div><div class="s-sub">누적 순수 페이지뷰 ${v.totalViews}회</div><div class="s-admin">관리자·테스트 누적 ${v.adminTotalVisitors || 0}명 · ${v.adminTotalViews || 0}회</div></div>`;
   }
   const vt = $('#visitorTable');
   if (vt) {
     const rows = [...v.recent].reverse();
-    vt.innerHTML = `<thead><tr><th>날짜</th><th>순수 방문자</th><th>페이지뷰</th></tr></thead>
-      <tbody>${rows.map((r) => `<tr><td>${escapeHtml(r.date)}${r.date === v.today.date ? ' <small>(오늘)</small>' : ''}</td><td><b>${r.visitors}명</b></td><td>${r.views}회</td></tr>`).join('')}</tbody>`;
+    vt.innerHTML = `<thead><tr><th>날짜</th><th>순수 외부 손님</th><th>순수 페이지뷰</th><th class="th-admin">관리자·테스트</th></tr></thead>
+      <tbody>${rows.map((r) => `<tr><td>${escapeHtml(r.date)}${r.date === v.today.date ? ' <small>(오늘)</small>' : ''}</td><td><b>${r.visitors}명</b></td><td>${r.views}회</td><td class="td-admin"><small>${r.adminVisitors || 0}명 · ${r.adminViews || 0}회</small></td></tr>`).join('')}</tbody>`;
   }
   const os = $('#orderSummaryTable');
   if (os) {

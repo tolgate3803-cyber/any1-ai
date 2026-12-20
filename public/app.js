@@ -8,6 +8,7 @@ const state = {
   category: 'reunion',
   product: 'pdf',
   preview: null, // { cards, cardsCompact, message }
+  previewLoading: false,
   submitting: false
 };
 
@@ -202,12 +203,14 @@ function validateBeforePreview(form) {
 }
 
 async function handlePreview() {
+  if (state.previewLoading) return;
   showFormMessage('');
   const form = collectForm();
   const err = validateBeforePreview(form);
   if (err) { showFormMessage(err); return; }
 
   const btn = $('#btnPreview');
+  state.previewLoading = true;
   btn.disabled = true;
   const original = btn.innerHTML;
   btn.innerHTML = '카드를 섞는 중… <span class="dots">✦</span>';
@@ -227,6 +230,7 @@ async function handlePreview() {
   } catch (e) {
     showFormMessage(e.message || '잠시 후 다시 시도해 주세요.');
   } finally {
+    state.previewLoading = false;
     btn.disabled = false;
     btn.innerHTML = original;
   }

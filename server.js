@@ -12,7 +12,7 @@ import { generateReportWithGemini, generateKakaoWithGemini, geminiConfigured } f
 import { buildLetterPdf } from './lib/pdf.js';
 import {
   initStore, getMeta, flushStore, nextOrderId, addOrder, updateOrder, findOrder,
-  saveReport, getReport, recordVisit, visitSummary, aiBudget, aiCallsToday,
+  saveReport, getReport, recordVisit, recordAdminVisit, visitSummary, aiBudget, aiCallsToday,
   kstDay, ipHash, markAdminIp, isAdminIp, todayStats
 } from './lib/store.js';
 
@@ -52,6 +52,26 @@ function visitorSalt() {
 
 function visitorHash(req) {
   return ipHash(clientIp(req), visitorSalt());
+}
+
+// 관리자 로그인 시 심어 두는 식별 쿠키(방문 집계에서 관리자·테스트로 분류하기 위한 용도)
+const ADMIN_COOKIE = 'oju_tarot_admin';
+function readCookie(req, name) {
+  const parts = String(req.headers.cookie || '').split(';');
+  for (const part of parts) {
+    const i = part.indexOf('=');
+    if (i === -1) continue;
+    if (part.slice(0, i).trim() === name) {
+      try { return decodeURIComponent(part.slice(i + 1).trim()); } catch { return part.slice(i + 1).trim(); }
+    }
+  }
+  return '';
+}
+function isHttps(req) {
+  return Boolean(req.secure) || String(req.headers['x-forwarded-proto'] || '').split(',')[0].trim() === 'https';
+}
+function adminCookieHeader(req, token, maxAgeSec) {
+  return `${ADMIN_COOKIE}=${encodeURIComponent(token)}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAgeSec}${isHttps(req) ? '; Secure' : ''}`;
 }
 
 const BOT_UA = /(bot|crawler|spider|crawl|slurp|bingpreview|facebookexternalhit|kakaotalk-scrap|yeti|daum|naver|curl|wget|python-requests|headless|lighthouse|pagespeed|pingdom|uptime|monitor|axios|node-fetch|go-http-client|okhttp|scrapy|google-inspectiontool|mediapartners)/i;
@@ -135,10 +155,21 @@ app.get('/api/config', (req, res) => {
 
 app.post('/api/visit', (req, res) => {
   try {
-    const token = String(req.headers['x-admin-token'] || '').trim();
-    if (verifyToken(token) || isBot(req)) return res.json({ ok: true, counted: false });
+    if (isBot(req)) return res.json({ ok: true, counted: false });
     const hash = visitorHash(req);
-    if (isAdminIp(hash)) return res.json({ ok: true, counted: false });
+    const token = String(req.headers['x-admin-token'] || '').trim();
+    const cookieToken = readCookie(req, ADMIN_COOKIE);
+    // 관리자 토큰(헤더/쿠키)이 있는 기기 → 관리자·테스트 방문으로 따로 집계
+    if (verifyToken(token) || verifyToken(cookieToken)) {
+      markAdminIp(hash);
+      const r = recordAdminVisit(hash);
+      return res.json({ ok: true, counted: false, admin: true, today: r });
+    }
+    // 이미 관리자로 등록된 IP 해시 → 소급 분리된 뒤로는 관리자·테스트 방문으로만 집계
+    if (isAdminIp(hash)) {
+      const r = recordAdminVisit(hash);
+      return res.json({ ok: true, counted: false, admin: true, today: r });
+    }
     const r = recordVisit(hash);
     return res.json({ ok: true, counted: true, today: r });
   } catch (err) {
@@ -274,9 +305,12 @@ app.post('/api/admin/login', (req, res) => {
   const b = Buffer.from(crypto.createHash('sha256').update(adminPassword()).digest('hex'));
   if (a.length === b.length && crypto.timingSafeEqual(a, b)) {
     loginFails.delete(ip);
+    // 이 기기의 IP 해시를 관리자 목록에 등록하고, 오늘·지난 방문 기록에서도 소급 분리합니다.
     markAdminIp(visitorHash(req));
     const exp = Date.now() + 12 * 3600 * 1000;
-    return res.json({ ok: true, token: signToken(exp), expiresAt: exp });
+    const token = signToken(exp);
+    res.setHeader('Set-Cookie', adminCookieHeader(req, token, 12 * 3600));
+    return res.json({ ok: true, token, expiresAt: exp });
   }
   const prev = loginFails.get(ip) || { count: 0, until: 0 };
   prev.count += 1;
@@ -285,16 +319,23 @@ app.post('/api/admin/login', (req, res) => {
   res.status(401).json({ ok: false, error: '비밀번호가 맞지 않습니다.' });
 });
 
+app.post('/api/admin/logout', (req, res) => {
+  res.setHeader('Set-Cookie', adminCookieHeader(req, '', 0));
+  res.json({ ok: true });
+});
+
 app.get('/api/admin/verify', requireAdmin, (req, res) => res.json({ ok: true }));
 
 app.get('/api/admin/overview', requireAdmin, (req, res) => {
   const meta = getMeta();
   const today = kstDay();
-  const todaysOrders = meta.orders.filter((o) => kstDay(new Date(o.createdAt)) === today);
+  // test: true 로 표시된 테스트 주문은 실제 손님 통계에서 제외합니다.
+  const realOrders = meta.orders.filter((o) => !o.test);
+  const todaysOrders = realOrders.filter((o) => kstDay(new Date(o.createdAt)) === today);
   const statusCounts = {};
   for (const s of ORDER_STATUS) statusCounts[s] = 0;
-  for (const o of meta.orders) statusCounts[o.status] = (statusCounts[o.status] || 0) + 1;
-  const paidTotal = meta.orders.filter((o) => o.status !== '입금대기' && o.status !== '취소').reduce((s, o) => s + (o.amount || 0), 0);
+  for (const o of realOrders) statusCounts[o.status] = (statusCounts[o.status] || 0) + 1;
+  const paidTotal = realOrders.filter((o) => o.status !== '입금대기' && o.status !== '취소').reduce((s, o) => s + (o.amount || 0), 0);
   res.json({
     ok: true,
     brand: BRAND,
@@ -302,7 +343,7 @@ app.get('/api/admin/overview', requireAdmin, (req, res) => {
     stats: {
       visits: visitSummary(),
       orders: {
-        total: meta.orders.length,
+        total: realOrders.length,
         today: todaysOrders.length,
         statusCounts,
         paidTotal,
@@ -315,7 +356,7 @@ app.get('/api/admin/overview', requireAdmin, (req, res) => {
       id: o.id, createdAt: o.createdAt, createdAtLabel: o.createdAtLabel, name: o.name, email: o.email, phone: o.phone,
       category: o.category, product: o.product, productLabel: o.productLabel, amount: o.amount, status: o.status,
       concernPreview: String(o.concern || '').slice(0, 60), paidAt: o.paidAt, reportReadyAt: o.reportReadyAt, sentAt: o.sentAt,
-      source: o.source, model: o.model, chars: o.chars || 0
+      source: o.source, model: o.model, chars: o.chars || 0, test: Boolean(o.test)
     }))
   });
 });
