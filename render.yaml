@@ -1,0 +1,17 @@
+services:
+  - type: web
+    name: ojutarot
+    runtime: node
+    plan: free
+    region: singapore
+    buildCommand: npm install --omit=dev
+    startCommand: npm start
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: ADMIN_PANEL_PASSWORD
+        sync: false
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: SITE_URL
+        value: https://ojutarot.onrender.com

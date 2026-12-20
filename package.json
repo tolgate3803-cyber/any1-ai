@@ -1,0 +1,19 @@
+{
+  "name": "oju-message-tarot",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "오주 메시지 타로 — 5장 타로 카드로 편지형 리포트 PDF와 실시간 카톡 상담을 제공하는 타로 전용 사이트",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "express": "^4.21.2",
+    "pdfkit": "^0.15.2"
+  }
+}

@@ -1,0 +1,197 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <title>오주 메시지 타로 | 5장 타로 카드 편지형 리포트 · 실시간 카톡 상담</title>
+  <meta name="description" content="5장의 타로 카드로 읽어 드리는 맞춤 메시지. 무료 맛보기 후 A4 편지형 리포트 PDF(20,000원) 또는 실시간 카톡 상담(50,000원)을 신청해 보세요. 오주 메시지 타로 · 오주소프트." />
+  <meta name="theme-color" content="#171233" />
+  <meta property="og:title" content="오주 메시지 타로 — 카드가 보내는 한 통의 편지" />
+  <meta property="og:description" content="재회운·연애운·직장·사업운·금전운·인간관계. 5장의 타로 카드로 질문 4개에 답해 드리는 편지형 리포트." />
+  <meta property="og:type" content="website" />
+  <meta property="og:image" content="/og-image.png" />
+  <link rel="icon" href="/favicon.svg" type="image/svg+xml" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <!-- ===================== 고객 화면 ===================== -->
+  <div id="customerApp">
+    <header class="site-header">
+      <a class="brand" href="#top">
+        <span class="brand-mark">🔮</span>
+        <span class="brand-text">오주 메시지 타로</span>
+        <em class="brand-sub">오주소프트</em>
+      </a>
+      <nav class="site-nav">
+        <a href="#products">상품</a>
+        <a href="#order">무료 맛보기</a>
+        <a href="#status">주문 조회</a>
+      </nav>
+    </header>
+
+    <main id="top">
+      <section class="hero">
+        <div class="hero-glow" aria-hidden="true"></div>
+        <span class="hero-badge">✦ 메시지 타로 · PDF 자판기 ✦</span>
+        <h1>당신의 고민에,<br /><span class="gold">카드가 보내는 한 통의 편지</span></h1>
+        <p class="hero-sub">
+          5장의 타로 카드로 읽어 드리는 맞춤 메시지.<br />
+          먼저 <b>무료 맛보기</b>로 오늘의 카드를 펼쳐 보세요.
+        </p>
+        <div class="hero-cta">
+          <a href="#order" class="btn btn-gold btn-big">🔮 무료 맛보기 보기</a>
+          <a href="#products" class="btn btn-line">상품 안내</a>
+        </div>
+        <div class="hero-cards" aria-hidden="true">
+          <div class="mini-back"><span>☾</span></div>
+          <div class="mini-back"><span>✦</span></div>
+          <div class="mini-back"><span>☀</span></div>
+          <div class="mini-back"><span>☽</span></div>
+          <div class="mini-back"><span>✧</span></div>
+        </div>
+      </section>
+
+      <section id="products" class="section">
+        <div class="section-head">
+          <span class="eyebrow">HOW IT WORKS</span>
+          <h2>이렇게 진행됩니다</h2>
+        </div>
+        <ol class="steps">
+          <li><span class="step-no">1</span><b>고민 적기</b><p>이름과 고민 상황을 적으면, 분류에 맞는 질문 4개가 자동으로 준비됩니다.</p></li>
+          <li><span class="step-no">2</span><b>무료 맛보기</b><p>5장의 카드를 뽑아 핵심 메시지를 무료로 먼저 확인하세요.</p></li>
+          <li><span class="step-no">3</span><b>신청 · 입금</b><p>원하는 상품을 골라 주문하고 국민은행 계좌로 입금합니다. (입금자명 뒤 <b>(타로입금)</b>)</p></li>
+          <li><span class="step-no">4</span><b>편지 도착</b><p>입금 확인 후 A4 편지형 PDF를 이메일로 보내 드리거나, 카톡으로 실시간 상담을 드립니다.</p></li>
+        </ol>
+
+        <div id="productCards" class="products"></div>
+      </section>
+
+      <section id="order" class="section">
+        <div class="section-head">
+          <span class="eyebrow">FREE PREVIEW</span>
+          <h2>고민을 적어 주세요</h2>
+          <p class="section-lead">무료 맛보기까지는 <b>0원</b>입니다. 신청 정보는 오주 메시지 타로 상담 외에는 쓰지 않습니다.</p>
+        </div>
+
+        <form id="orderForm" class="card-form" novalidate>
+          <div class="grid-2">
+            <label class="field">
+              <span class="label">이름 <b>*</b></span>
+              <input id="fName" name="name" type="text" autocomplete="name" maxlength="30" placeholder="예) 홍길동" />
+            </label>
+            <label class="field">
+              <span class="label">이메일 <b>*</b></span>
+              <input id="fEmail" name="email" type="email" autocomplete="email" maxlength="120" placeholder="편지 PDF를 받을 이메일" />
+            </label>
+          </div>
+          <label class="field">
+            <span class="label">연락처 <small>선택 · 카톡 상담 안내에 사용</small></span>
+            <input id="fPhone" name="phone" type="tel" autocomplete="tel" maxlength="30" placeholder="010-0000-0000" />
+          </label>
+
+          <div class="field">
+            <span class="label">고민 분류 <b>*</b></span>
+            <div id="categoryChips" class="chips" role="radiogroup" aria-label="고민 분류"></div>
+          </div>
+
+          <label class="field">
+            <span class="label">고민 상황 <b>*</b> <small>편하게 적어 주세요. 자세할수록 편지가 깊어집니다.</small></span>
+            <textarea id="fConcern" name="concern" rows="4" maxlength="1000" placeholder="예) 헤어진 지 두 달이 지났는데, 그 사람이 아직 저를 생각하는지 궁금해요. 다시 연락이 올까요?"></textarea>
+          </label>
+
+          <div class="field">
+            <span class="label">카드에게 물어볼 질문 4개 <small>고민 분류에 맞춰 자동으로 채워 드려요. 자유롭게 고쳐 쓰세요.</small></span>
+            <div id="questionInputs" class="q-grid"></div>
+          </div>
+
+          <div class="form-actions">
+            <button type="button" id="btnPreview" class="btn btn-gold btn-big">🔮 무료 맛보기 보기 <small>(0원)</small></button>
+          </div>
+          <p id="formMessage" class="form-msg" role="alert" hidden></p>
+        </form>
+
+        <div id="previewPanel" class="preview-panel" hidden>
+          <div class="preview-head">
+            <h3>오늘 뽑힌 다섯 장의 카드</h3>
+            <span class="badge-free">무료 맛보기</span>
+          </div>
+          <div id="previewCards" class="card-row"></div>
+          <div class="preview-msg" id="previewMessage"></div>
+
+          <div class="product-choose">
+            <h3>전체 이야기를 받아 보세요</h3>
+            <div id="productOptions" class="product-options" role="radiogroup" aria-label="상품 선택"></div>
+            <button type="button" id="btnOrder" class="btn btn-gold btn-big">주문 접수하고 입금 안내 받기</button>
+            <p class="fine">주문 후 입금 확인이 되면 제작이 시작됩니다. (입금자명 뒤 <b>(타로입금)</b>)</p>
+          </div>
+        </div>
+
+        <div id="orderResult" class="order-result" hidden></div>
+      </section>
+
+      <section id="status" class="section">
+        <div class="section-head">
+          <span class="eyebrow">ORDER TRACKING</span>
+          <h2>주문 진행 상태 확인</h2>
+        </div>
+        <div class="status-check">
+          <input id="sOrderId" type="text" maxlength="30" placeholder="주문번호 (예: T20261220-001)" />
+          <input id="sName" type="text" maxlength="30" placeholder="주문하신 이름" />
+          <button type="button" id="btnStatus" class="btn btn-line">조회</button>
+        </div>
+        <p id="statusResult" class="status-result" hidden></p>
+      </section>
+
+      <section class="section faq">
+        <div class="section-head">
+          <span class="eyebrow">FAQ</span>
+          <h2>자주 묻는 질문</h2>
+        </div>
+        <details>
+          <summary>무료 맛보기와 유료 편지는 무엇이 다른가요?</summary>
+          <p>무료 맛보기는 5장의 카드와 핵심 메시지 1~2문장만 보여 드립니다. 유료 편지는 카드 5장의 자세한 해석, 적어 주신 질문 4개에 대한 답, 앞으로의 조언 3가지, 맺음말을 A4 편지형 PDF로 담아 드립니다.</p>
+        </details>
+        <details>
+          <summary>어떻게 입금하고, 언제 받아 볼 수 있나요?</summary>
+          <p>국민은행 <b>666202-01-980099</b>(예금주 김상술)로 금액을 입금하시고, 입금자명 뒤에 <b>(타로입금)</b>을 붙여 주세요. 입금 확인 후 보통 하루 안에 편지 PDF를 이메일로 보내 드립니다. 카톡 상담은 입금 확인 후 문자·카톡으로 시간을 정해 진행합니다.</p>
+        </details>
+        <details>
+          <summary>환불이나 문의는 어떻게 하나요?</summary>
+          <p>제작을 시작하기 전에는 전액 환불해 드릴 수 있습니다. 문의는 전화·문자 <b>1811-1992</b>, <b>010-2459-9811</b>로 연락 주세요.</p>
+        </details>
+        <details>
+          <summary>타로 결과가 100% 맞나요?</summary>
+          <p>본 서비스는 참고와 위로를 위한 타로 해석입니다. 미래를 단정하지 않으며, 실제 결과와 다를 수 있습니다. 중요한 결정은 본인의 판단으로 신중히 하시기 바랍니다.</p>
+        </details>
+      </section>
+    </main>
+
+    <footer class="site-footer">
+      <div class="foot-brand">🔮 오주 메시지 타로 <span>· 오주소프트</span></div>
+      <div class="foot-info">
+        문의전화/문자 <a href="tel:18111992">1811-1992</a> · <a href="tel:01024599811">010-2459-9811</a><br />
+        무통장 입금: 국민은행 <b>666202-01-980099</b> (김상술) · 입금자명 뒤 <b>(타로입금)</b><br />
+        운영: 오주소프트
+      </div>
+      <p class="disclaimer" id="disclaimerText">본 서비스는 참고와 위로를 위한 타로 해석이며, 실제 결과와 다를 수 있습니다. 중요한 결정은 본인의 판단으로 신중히 하시기 바랍니다.</p>
+      <div class="foot-bottom">
+        <span>© 오주 메시지 타로 · 오주소프트</span>
+        <a href="#admin" class="admin-link">관리자</a>
+      </div>
+    </footer>
+
+    <div class="bottom-bar">
+      <button type="button" id="barCopyAccount">🏦 계좌 복사</button>
+      <a href="tel:18111992">📞 1811-1992</a>
+      <a href="#order">🔮 무료 맛보기</a>
+    </div>
+  </div>
+
+  <!-- ===================== 관리자 화면 (#admin) ===================== -->
+  <div id="adminApp" hidden></div>
+
+  <div id="toast" class="toast" hidden></div>
+  <script type="module" src="/app.js"></script>
+  <script type="module" src="/admin.js"></script>
+</body>
+</html>
