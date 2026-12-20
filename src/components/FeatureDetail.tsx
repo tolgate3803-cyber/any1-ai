@@ -104,6 +104,12 @@ export default function FeatureDetail({ featureId, title, description, suggestio
   const [prompt, setPrompt] = useState('');
   const [response, setResponse] = useState('');
   const [loading, setLoading] = useState(false);
+  const [loadingStep, setLoadingStep] = useState(0);
+  useEffect(() => {
+    if (!loading) { setLoadingStep(0); return; }
+    const timer = window.setInterval(() => setLoadingStep((s) => Math.min(s + 1, 2)), 12000);
+    return () => window.clearInterval(timer);
+  }, [loading]);
   const [isQuotaError, setIsQuotaError] = useState(false);
   const [isApiKeyError, setIsApiKeyError] = useState(false);
   const [embedKeyInput, setEmbedKeyInput] = useState('');
@@ -5686,7 +5692,10 @@ export default function App() {
           {loading ? (
             <div className="h-full flex flex-col items-center justify-center space-y-4">
               <Loader2 className="animate-spin text-neon" size={32} />
-              <span className="text-[11px] font-bold uppercase tracking-[0.35em] text-neon">Neural Processing...</span>
+              {['사주 원국을 계산 중입니다', '2027년 월별 흐름을 분석 중입니다', '결과를 정리 중입니다'].map((label, i) => (
+                <span key={label} className={`text-sm font-bold ${i === loadingStep ? 'text-neon' : 'text-text-light/40'}`}>{i < loadingStep ? '✓ ' : ''}{label}</span>
+              ))}
+              <span className="text-xs text-text-light/60">보통 1분 정도 걸립니다. 이 화면을 닫지 마세요.</span>
             </div>
           ) : (
             <div className="prose prose-invert max-w-none prose-sm md:prose-base">

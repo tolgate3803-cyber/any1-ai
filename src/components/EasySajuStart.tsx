@@ -141,6 +141,7 @@ export const EasySajuStart: React.FC<Props> = ({
     return localStorage.getItem('any1_saju_gender') === 'female' ? 'female' : 'male';
   });
 
+  const [isExampleBirth] = useState(() => typeof window === 'undefined' || !localStorage.getItem('any1_saju_year'));
   const years = useMemo(() => Array.from({ length: 97 }, (_, i) => 2026 - i), []);
   const selectedTopic = EASY_TOPICS.find((t) => t.id === topicId) || EASY_TOPICS[0];
   const isTodayFlow = topicId === 'today';
@@ -184,7 +185,7 @@ export const EasySajuStart: React.FC<Props> = ({
       {/* 제목 */}
       <div className="text-center">
         <span className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/35 bg-emerald-500/10 px-3 py-1 text-[11px] font-bold text-emerald-300">
-          <Check size={12} /> 회원가입·결제 없이 · 30초면 끝
+          <Check size={12} /> 회원가입·결제 없이 · 보통 1분 정도
         </span>
         <h2 className="mt-3 font-serif text-[1.6rem] sm:text-4xl font-bold leading-[1.22] tracking-tight text-white">
           지금 걱정되는 것,
@@ -249,6 +250,11 @@ export const EasySajuStart: React.FC<Props> = ({
             <span className="text-[11px] font-semibold text-text-light/45">이름은 안 써도 돼요</span>
           </div>
 
+          {isExampleBirth && (
+            <p className="mb-2.5 rounded-xl border border-amber-400/40 bg-amber-400/10 px-3 py-2 text-[12px] font-bold text-amber-200">
+              아래 생년월일은 예시입니다. 본인 생년월일로 바꿔 주세요.
+            </p>
+          )}
           <div className="grid grid-cols-3 gap-2.5 sm:grid-cols-4">
             {/* 이름 */}
             <div className="col-span-3 sm:col-span-1">
@@ -388,7 +394,7 @@ export const EasySajuStart: React.FC<Props> = ({
                   : `통합 무료 체험 ${freeRemaining}회 남음`}
             </span>
             <span className="text-text-light/25">·</span>
-            <span>1분 안에 결과</span>
+            <span>보통 1분 정도 걸려요</span>
           </p>
           {isTodayFlow && (
             <button

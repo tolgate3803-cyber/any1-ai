@@ -17,7 +17,7 @@ const PROMO_POSTER = '/intro-promo-poster.jpg';
 const AI_HOST_SRC = '/ojust-ai-host.mp4';
 
 export const IntroPromoVideoCard: React.FC = () => {
-  const [isOpen, setIsOpen] = useState(true);
+  const [isOpen, setIsOpen] = useState(() => typeof window === 'undefined' || window.innerWidth >= 640);
   const [isPlayAllowed, setIsPlayAllowed] = useState(false);
   const [isMuted, setIsMuted] = useState(true);
   const videoRef = useRef<HTMLVideoElement | null>(null);

@@ -1077,7 +1077,7 @@ export default function App() {
                 alt="ANY1 AI"
                 className="lg:hidden w-7 h-7 rounded-lg border border-neon/40 object-cover shrink-0"
               />
-              <span>ANY1 AI</span>
+              <span className="hidden min-[420px]:inline">ANY1 AI</span><span className="min-[420px]:hidden">ojust.kr</span>
             </button>
 
             {/* Universal Back & Forward Buttons on Every Page */}

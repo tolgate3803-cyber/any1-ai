@@ -680,7 +680,7 @@ export default function SiteMembershipCheckoutModal({
                     ANY1 AI 유료 이용권 결제 센터
                   </h3>
                   <p className="text-[11px] text-text-light/60 mt-0.5">
-                    신용·체크카드 결제 또는 무통장 계좌입금으로 원하는 이용권을 간편하게 결제할 수 있습니다.
+                    무통장 계좌입금으로 원하는 이용권을 신청할 수 있습니다. 1. 요금 선택 2. 아래 계좌로 입금 3. 입금자명을 적어 신청하면 확인 후 이용권이 열립니다.
                   </p>
                 </div>
               </div>
@@ -726,7 +726,7 @@ export default function SiteMembershipCheckoutModal({
                   <p className="text-[11px] text-amber-100/85">
                     {upgradeFeatureTitle?.includes('웹 제작')
                       ? '무료 체험 없이 웹·개발 전용 패스(50,000원) 또는 1년 VIP 연간 이용권(89,000원) 결제 후 즉시 이용 가능합니다.'
-                      : '아래에서 카드·계좌 결제로 유료 전환하거나, 이미 결제하셨다면 주문번호로 바로 활성화하세요.'}
+                      : '아래에서 계좌입금으로 유료 전환하거나, 이미 입금하셨다면 주문번호로 바로 활성화하세요.'}
                   </p>
                 </div>
                 {mode !== 'lookup' && (
@@ -753,7 +753,7 @@ export default function SiteMembershipCheckoutModal({
                 }`}
               >
                 <Receipt size={14} />
-                <span>카드·계좌 결제하기</span>
+                <span>계좌입금 신청하기</span>
               </button>
               <button
                 type="button"
@@ -1179,7 +1179,8 @@ export default function SiteMembershipCheckoutModal({
                   <div className="space-y-2.5">
                     <label className="text-xs font-bold text-text-light/85 block">3. 결제 방식 선택</label>
                     <div className="space-y-2">
-                      {/* Card Payment (Toss PG / Card Link / Request) */}
+                      {/* 카드결제는 운영자 결정으로 제공하지 않습니다 (입금 형식 유지) */}
+                      {false && (
                       <button
                         type="button"
                         onClick={() => setPaymentMethod(preferredCardMethod)}
@@ -1227,6 +1228,7 @@ export default function SiteMembershipCheckoutModal({
                           {isCardSelected && <span className="w-1.5 h-1.5 rounded-full bg-bg-dark" />}
                         </span>
                       </button>
+                      )}
 
                       {/* Bank Transfer */}
                       <button
