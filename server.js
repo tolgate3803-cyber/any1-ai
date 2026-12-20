@@ -494,6 +494,7 @@ app.post('/api/admin/draw', requireAdmin, (req, res) => {
     const card = DECK_BY_ID[c.id];
     return {
       id: c.id, reversed: c.reversed, name: card.name, nameEn: card.nameEn, symbol: card.symbol,
+      image: `/cards/${card.id}.webp`,
       arcana: card.arcana, suitName: card.suitName, num: card.num, keywords: card.keywords,
       direction: c.reversed ? '역방향' : '정방향'
     };

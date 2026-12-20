@@ -849,10 +849,11 @@ function renderKakaoPool() {
   wrap.innerHTML = pool.map((c, i) => {
     const used = picked.includes(i);
     if (used) {
-      return `<div class="pick-slot filled" data-pool-index="${i}" title="눌러서 되돌리기" style="opacity:.45;cursor:pointer;"><span style="font-size:22px;">✓</span><span class="slot-label">선택됨 ${picked.indexOf(i) + 1}번</span></div>`;
+      const order = picked.indexOf(i) + 1;
+      return `<div class="pick-slot filled card-back picked" data-pool-index="${i}" title="눌러서 되돌리기" aria-label="카드 ${i + 1} 선택됨 ${order}번"><span class="slot-check">✓</span><span class="slot-label">선택됨 ${order}번</span></div>`;
     }
-    return `<button type="button" class="pick-slot" data-pool-index="${i}" title="눌러서 뒤집기" style="cursor:pointer;">
-      <span style="font-size:24px;">🂠</span><span class="slot-label">카드 ${i + 1}</span>
+    return `<button type="button" class="pick-slot card-back" data-pool-index="${i}" title="눌러서 고르기" aria-label="뒤집힌 카드 ${i + 1} 고르기">
+      <span class="slot-label">카드 ${i + 1}</span>
     </button>`;
   }).join('');
   const hint = $('#kkPickHint');
@@ -869,7 +870,7 @@ function renderKakaoSlots() {
     const c = cards[i];
     if (!c) {
       return `<div class="tarot-wrap"><div class="tarot-pos">${i + 1}. ${labels[i]}<small>${hints[i]}</small></div>
-        <div class="pick-slot" style="aspect-ratio:5/8;border-radius:10px;"><span style="font-size:20px;">✦</span><span class="slot-label">카드를<br>고르세요</span></div></div>`;
+        <div class="pick-slot card-back empty"><span class="slot-label">카드를 고르세요</span></div></div>`;
     }
     return tarotCardHtml({
       ...c, index: i + 1, positionLabel: labels[i], positionHint: hints[i]

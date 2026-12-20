@@ -9,10 +9,18 @@
   3. **스레드(Threads) 홍보 글 생성기** — 주제별 3~4줄 홍보 글 3종 + 사이트 링크 자동 + 복사
   4. **방문자·주문 관리** — 외부 방문자(관리자·봇 제외) 통계, 주문 목록·상태 관리
 
+## 카드 일러스트
+
+- 앞면 78장: 1909년 라이더-웨이트-스미스(Rider-Waite-Smith) 덱 스캔본(퍼블릭 도메인, Pamela Colman Smith 원작)을 300×527 WebP로 `public/cards/{카드ID}.webp`에 번들. 이미지 파일은 [Taro's Tarot tarot-card-data](https://github.com/TaroSchenker/tarot-card-data)의 퍼블릭 도메인 스캔을 사용.
+- 카드 ID 매핑: 메이저 `m00`(바보)~`m21`(세계), 마이너 `wands|cups|swords|pentacles-01`(에이스)~`14`(왕, 11=시종·12=기사·13=여왕).
+- 뒷면: `public/cards/back.svg` (해·달·별·기하학 금장 테두리, 자체 제작).
+- 역방향은 CSS `rotate(180deg)`로 이미지를 뒤집어 표시하고, 카드 아래 라벨에 카드명과 `▲ 정방향`/`▼ 역방향`을 표시.
+
 ## 기술 구성
 
 - Node.js (ESM) + Express 4, 프론트엔드는 바닐라 HTML/CSS/JS (빌드 단계 없음)
 - PDF: `pdfkit` + 나눔명조(Regular/Bold, OFL) — `fonts/`
+- 카드 UI: `public/app.js`의 `tarotCardHtml()`이 `/cards/{id}.webp`와 `back.svg`를 렌더(고객 맛보기 5장, 관리자 제작기 5장, 카톡 상담 보조기 12장 뒷면+5장)
 - 저장: 로컬 JSON(`data/`) + Firebase Firestore REST 미러링(`configs/tarot_v1_meta`, `configs/tarot_v1_report_<주문번호>`)
 - AI: Gemini REST API (`lib/gemini.js`) — 모델 폴백 체인 + 하루 200회 상한, 실패 시 `lib/tarot-engine.js` 자체 해석 엔진
 

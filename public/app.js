@@ -57,26 +57,38 @@ export async function copyText(text, okMessage = '복사했어요!') {
   }
 }
 
+// 카드 ID → 번들된 정통 라이더-웨이트(RWS) 카드 일러스트 경로
+const CARD_IMAGE_VERSION = 'rws1';
+export function cardImagePath(card) {
+  const id = String(card?.id || '');
+  return /^[a-z0-9-]+$/i.test(id) ? `/cards/${id}.webp?v=${CARD_IMAGE_VERSION}` : '';
+}
+
 export function tarotCardHtml(card, opts = {}) {
   const suitClass = card.arcana === 'major' ? 'major' : (card.suitName === '완드' ? 'wands' : card.suitName === '컵' ? 'cups' : card.suitName === '소드' ? 'swords' : 'pentacles');
   const showPos = opts.showPosition !== false;
   const pos = card.positionLabel ? `<div class="tarot-pos">${card.index}. ${escapeHtml(card.positionLabel)}<small>${escapeHtml(card.positionHint || '')}</small></div>` : '';
-  const num = card.num != null ? String(card.num) : '';
+  const img = cardImagePath(card);
+  const name = escapeHtml(card.name || '');
+  const dirLabel = card.reversed ? '▼ 역방향' : '▲ 정방향';
+  const dirWord = card.direction || (card.reversed ? '역방향' : '정방향');
+  const tip = `${card.name || ''} (${dirWord})${(card.keywords && card.keywords.length) ? ' — ' + card.keywords.join(', ') : ''}`;
   return `
-    <div class="tarot-wrap">
+    <div class="tarot-wrap" title="${escapeHtml(tip)}">
       ${showPos ? pos : ''}
-      <div class="tarot-card ${suitClass} ${card.reversed ? 'rv' : ''}" title="${escapeHtml(card.name)} (${escapeHtml(card.direction)}) — ${escapeHtml((card.keywords || []).join(', '))}">
-        <div class="t-inner">
-          <span class="t-num">${escapeHtml(num)}</span>
-          <span class="t-symbol">${escapeHtml(card.symbol || '✦')}</span>
-          <span class="t-name">${escapeHtml(card.name)}</span>
+      <div class="tarot-card ${suitClass} ${card.reversed ? 'rv' : ''}">
+        <div class="t-frame">
+          ${img ? `<img class="t-img" src="${img}" alt="${name} 타로 카드 (${dirWord})" width="300" height="527" loading="lazy" decoding="async" draggable="false" />` : ''}
         </div>
-        <span class="t-dir ${card.reversed ? 'rv' : 'up'}">${card.reversed ? '▼ 역방향' : '▲ 정방향'}</span>
+      </div>
+      <div class="tarot-caption">
+        <span class="t-name">${name}</span>
+        <span class="t-dir ${card.reversed ? 'rv' : 'up'}">${dirLabel}</span>
       </div>
     </div>`;
 }
 
-window.OjuUI = { escapeHtml, copyText, showToast, tarotCardHtml };
+window.OjuUI = { escapeHtml, copyText, showToast, tarotCardHtml, cardImagePath };
 
 // ---------------------------------------------------------------------------
 // 고객 화면
