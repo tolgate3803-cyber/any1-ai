@@ -1,0 +1,13 @@
+{
+  "name": "oju-money",
+  "version": "1.0.0",
+  "private": true,
+  "description": "오주 머니 — 오주소프트 매출·복지 캘린더·수입출금 장부 독립 웹앱(PWA)",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js"
+  },
+  "engines": {
+    "node": ">=20"
+  }
+}

@@ -1,0 +1,202 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+<title>오주 머니 &amp; 복지 캘린더</title>
+<meta name="description" content="오주소프트 매출·부수입, 복지 마감 일정, 수입·출금 장부를 한 곳에서 기록하는 개인용 앱">
+<meta name="theme-color" content="#14181F">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="오주 머니">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/icons/apple-touch-icon.png">
+<link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+<div class="wrap">
+  <section class="hero">
+    <div class="hero-top">
+      <div class="hero-title">
+        <svg class="hero-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+          <path d="M19 7V4a1 1 0 0 0-1-1H5a2 2 0 0 0 0 4h15a1 1 0 0 1 1 1v4h-3a2 2 0 0 0 0 4h3a1 1 0 0 0 1-1v-2a1 1 0 0 0-1-1"/>
+          <path d="M3 5v14a2 2 0 0 0 2 2h15a1 1 0 0 0 1-1v-4"/>
+        </svg>
+        <span>오주소프트 이번 달 실수입 (장부 합계)</span>
+      </div>
+      <span class="hero-date" id="heroMonth">2026년 12월</span>
+    </div>
+    <div class="hero-amount" id="heroNet">0<span class="unit">원</span></div>
+    <div class="hero-stats">
+      <div class="hero-stat">
+        <div class="hero-stat-label">사이트 손님 주문</div>
+        <div class="hero-stat-val">0건</div>
+      </div>
+      <div class="hero-stat">
+        <div class="hero-stat-label">총 외부 방문</div>
+        <div class="hero-stat-val">93명+</div>
+      </div>
+      <div class="hero-stat">
+        <div class="hero-stat-label">연말 마감 복지</div>
+        <div class="hero-stat-val" id="welfareLeftCount">3건</div>
+      </div>
+    </div>
+    <div class="hero-actions">
+      <button type="button" class="btn-hero-main" id="goLedgerBtn">
+        <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M5 12h14"/></svg>
+        수입·지출 기록하기
+      </button>
+      <button type="button" class="btn-hero-sub" id="csvDownloadBtn">
+        <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 4v11M7 11l5 5 5-5M5 20h14"/></svg>
+        장부 백업 (CSV)
+      </button>
+      <button type="button" class="btn-hero-sub hidden" id="installBtn">
+        <svg class="glyph" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2.5" width="12" height="19" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3"/></svg>
+        홈 화면에 앱 설치
+      </button>
+    </div>
+  </section>
+
+  <nav class="tabs" role="tablist" aria-label="화면 전환">
+    <button type="button" class="tab active" role="tab" aria-selected="true" aria-controls="panel-income" data-tab="income">매출 · 부수입</button>
+    <button type="button" class="tab" role="tab" aria-selected="false" aria-controls="panel-welfare" data-tab="welfare">복지 · 마감 일정</button>
+    <button type="button" class="tab" role="tab" aria-selected="false" aria-controls="panel-ledger" data-tab="ledger">수입 · 출금 장부</button>
+  </nav>
+
+  <div id="panel-income" class="two-col" role="tabpanel">
+    <section class="card">
+      <div class="section-head">
+        <h2 class="section-title">
+          <svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg>
+          운영 사이트 3곳
+        </h2>
+        <span class="section-sub">12/20 기준</span>
+      </div>
+      <div class="list">
+        <div class="row">
+          <div class="row-main">
+            <div class="row-title">ojust.kr (사주·운세) <span class="tag tag-green">정상</span></div>
+            <div class="row-desc">입금계좌 국민 666202-01-980099(생계비) · 외부 8명 · 손님 주문 0건</div>
+          </div>
+          <div class="row-right">
+            <a class="link-pill" href="https://ojust.kr/#admin">관리</a>
+          </div>
+        </div>
+        <div class="row">
+          <div class="row-main">
+            <div class="row-title">jip.ojust.kr (건축도면·견적) <span class="tag tag-green">정상</span></div>
+            <div class="row-desc">맞춤계산 1만 · 엑셀 5만(복사방지) · 외부 85명 · 손님 주문 0건</div>
+          </div>
+          <div class="row-right">
+            <a class="link-pill" href="https://jip.ojust.kr/#admin">관리</a>
+          </div>
+        </div>
+        <div class="row">
+          <div class="row-main">
+            <div class="row-title">ojutarot (메시지 타로) <span class="tag tag-green">신규</span></div>
+            <div class="row-desc">정통 타로 78장 편지 PDF 자판기 · 손님 주문 0건</div>
+          </div>
+          <div class="row-right">
+            <a class="link-pill" href="https://ojutarot.onrender.com/#admin">관리</a>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <h2 class="section-title">
+          <svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="6" rx="7" ry="3"/><path d="M5 6v5c0 1.7 3.1 3 7 3s7-1.3 7-3V6"/><path d="M5 11v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/></svg>
+          외부 판매처 4곳
+        </h2>
+        <span class="section-sub">첫 매출 대기</span>
+      </div>
+      <div class="list">
+        <div class="row">
+          <div class="row-main">
+            <div class="row-title">크몽 (#902395 · #915477) <span class="tag tag-green">판매중</span></div>
+            <div class="row-desc">건축견적 엑셀 · 숏폼 기획안 · 누적 판매 0건</div>
+          </div>
+        </div>
+        <div class="row">
+          <div class="row-main">
+            <div class="row-title">미리캔버스 (OJUDESIGN) <span class="tag tag-amber">정산입력</span></div>
+            <div class="row-desc">3종 승인·공개 완료 (사용 0건) · 정산 계좌/신분증 직접 입력 필요</div>
+          </div>
+        </div>
+        <div class="row">
+          <div class="row-main">
+            <div class="row-title">재능넷 (#129638 · #129639) <span class="tag tag-red">보완대기</span></div>
+            <div class="row-desc">12/18 썸네일·AI표기 거절 · 보유 잔고 1,000원</div>
+          </div>
+        </div>
+        <div class="row">
+          <div class="row-main">
+            <div class="row-title">쿠팡파트너스 <span class="tag tag-green">활동중</span></div>
+            <div class="row-desc">활동주소 ojust.kr · 누적 21클릭 · 구매 0건</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </div>
+
+  <div id="panel-welfare" class="hidden" role="tabpanel">
+    <section class="card">
+      <div class="section-head">
+        <h2 class="section-title">
+          <svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M8 3v4M16 3v4M3 10h18"/></svg>
+          복지 · 지원금 · 당첨 확인 일정
+        </h2>
+        <span class="section-sub">누르면 완료 표시</span>
+      </div>
+      <div class="list" id="welfareList"></div>
+    </section>
+  </div>
+
+  <div id="panel-ledger" class="hidden two-col" role="tabpanel">
+    <section class="card">
+      <div class="section-head">
+        <h2 class="section-title">
+          <svg class="section-icon" viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 3h12v18l-3-2-3 2-3-2-3 2V3Z"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>
+          수입 · 지출 빠르게 적기
+        </h2>
+      </div>
+      <div class="presets">
+        <button type="button" class="preset" data-name="ojust.kr 사주 입금" data-type="in">+ ojust 입금</button>
+        <button type="button" class="preset" data-name="jip.ojust.kr 견적·엑셀" data-type="in">+ jip 입금</button>
+        <button type="button" class="preset" data-name="크몽·미리캔버스 정산" data-type="in">+ 판매처 정산</button>
+        <button type="button" class="preset" data-name="복지·지원금 수령" data-type="in">+ 지원금</button>
+      </div>
+      <form id="ledgerForm" class="form-grid">
+        <div class="seg form-full">
+          <button type="button" class="seg-btn active" data-val="in" id="typeIn">수입 (+)</button>
+          <button type="button" class="seg-btn" data-val="out" id="typeOut">지출 (-)</button>
+        </div>
+        <input type="text" id="itemName" class="field form-full" placeholder="내용 (예: ojust 사주 입금)" required>
+        <input type="number" id="itemAmt" class="field" placeholder="금액 (원)" min="1" step="1" inputmode="numeric" required>
+        <input type="date" id="itemDate" class="field" required>
+        <button type="submit" class="btn-main form-full">장부에 저장하기</button>
+      </form>
+    </section>
+
+    <section class="card">
+      <div class="section-head">
+        <h2 class="section-title">기록 내역</h2>
+        <span class="section-sub" id="ledgerSummary">0건</span>
+      </div>
+      <div class="list" id="ledgerList"></div>
+    </section>
+  </div>
+
+  <footer class="foot">
+    기록한 장부와 체크 표시는 이 기기의 브라우저에만 저장돼요. 브라우저 기록을 지우면 함께 지워지니 가끔 <strong>장부 백업 (CSV)</strong>으로 받아 두세요.
+  </footer>
+</div>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script src="/app.js"></script>
+</body>
+</html>

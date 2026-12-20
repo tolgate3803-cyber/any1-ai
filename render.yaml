@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: oju-money
+    runtime: node
+    region: singapore
+    plan: free
+    branch: oju-money
+    buildCommand: ""
+    startCommand: node server.js
+    healthCheckPath: /health
+    autoDeploy: true
