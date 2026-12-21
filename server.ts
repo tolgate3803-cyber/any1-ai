@@ -1832,7 +1832,7 @@ async function startServer() {
       name: "AI 사주 자동 리포트 PDF 발급권 (7일)",
       badge: "단건 체험",
       description: "6부 장문 프리미엄 사주 리포트 발급·PDF 저장 + 전 기능 7일 이용",
-      price: 4900
+      price: 5000
     },
     any1_1month: {
       id: "any1_1month",
@@ -1840,7 +1840,7 @@ async function startServer() {
       name: "ANY1 AI 1개월 무제한 이용권",
       badge: "인기",
       description: "정밀 사주·궁합·작명·관상·풍수지리 + AI 성우·문서요약·여행비서 전 기능 30일 이용",
-      price: 9900
+      price: 10000
     },
     any1_6month: {
       id: "any1_6month",
@@ -1848,7 +1848,7 @@ async function startServer() {
       name: "ANY1 AI 6개월 프리미엄 패스",
       badge: "18% 할인",
       description: "전 기능 180일 무제한 이용 + 우선 응답 및 맞춤 안내 지원",
-      price: 49000
+      price: 50000
     },
     any1_1year: {
       id: "any1_1year",
@@ -1856,7 +1856,7 @@ async function startServer() {
       name: "ANY1 AI 1년 VIP 연간 이용권",
       badge: "최대 혜택",
       description: "365일 전 기능 무제한 + 프로그램·웹 제작 도우미 포함 + VIP 우선 처리",
-      price: 89000
+      price: 90000
     },
     web_dev_pack: {
       id: "web_dev_pack",

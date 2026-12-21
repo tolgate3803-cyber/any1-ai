@@ -84,7 +84,7 @@ const DEFAULT_SITE_PLANS: SitePlanInfo[] = [
     name: 'ANY1 AI 1개월 무제한 이용권',
     badge: '인기',
     description: '정밀 사주·궁합·작명·관상·풍수지리 + AI 성우·문서요약 30일 이용 (웹 제작 도우미 제외)',
-    price: 9900
+    price: 10000
   },
   {
     id: 'web_dev_pack',
@@ -98,14 +98,14 @@ const DEFAULT_SITE_PLANS: SitePlanInfo[] = [
     name: 'ANY1 AI 6개월 프리미엄 패스',
     badge: '18% 할인',
     description: '전 기능 180일 무제한 이용 + 우선 응답 및 맞춤 안내 지원 (웹 제작 도우미 제외)',
-    price: 49000
+    price: 50000
   },
   {
     id: 'any1_1year',
     name: 'ANY1 AI 1년 VIP 연간 이용권',
     badge: '최대 혜택',
     description: '365일 프로그램·웹 제작 도우미 포함 사이트 전 기능 무제한 + VIP 우선 처리',
-    price: 89000
+    price: 90000
   }
 ];
 
@@ -725,7 +725,7 @@ export default function SiteMembershipCheckoutModal({
                   </div>
                   <p className="text-[11px] text-amber-100/85">
                     {upgradeFeatureTitle?.includes('웹 제작')
-                      ? '무료 체험 없이 웹·개발 전용 패스(50,000원) 또는 1년 VIP 연간 이용권(89,000원) 결제 후 즉시 이용 가능합니다.'
+                      ? '무료 체험 없이 웹·개발 전용 패스(50,000원) 또는 1년 VIP 연간 이용권(90,000원) 결제 후 즉시 이용 가능합니다.'
                       : '아래에서 계좌입금으로 유료 전환하거나, 이미 입금하셨다면 주문번호로 바로 활성화하세요.'}
                   </p>
                 </div>
