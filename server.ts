@@ -1829,9 +1829,9 @@ async function startServer() {
     saju_single_pdf: {
       id: "saju_single_pdf",
       category: "site",
-      name: "AI 사주 자동 리포트 PDF 발급권 (7일)",
+      name: "AI 사주 자동 리포트 PDF 발급권 (1일)",
       badge: "단건 체험",
-      description: "6부 장문 프리미엄 사주 리포트 발급·PDF 저장 + 전 기능 7일 이용",
+      description: "6부 장문 프리미엄 사주 리포트 발급·PDF 저장 + 전 기능 1일 이용",
       price: 5000
     },
     any1_1month: {
@@ -2104,7 +2104,7 @@ async function startServer() {
   const FREE_TRIAL_LIMIT = 2;
   const TRIAL_USAGE_FILE_PATH = resolveDataFilePath("trial_usage.json");
   const PLAN_DURATION_DAYS: Record<string, number> = {
-    saju_single_pdf: 7,
+    saju_single_pdf: 1,
     any1_1month: 30,
     any1_6month: 180,
     any1_1year: 365,
