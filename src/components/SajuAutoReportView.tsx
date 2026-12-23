@@ -996,7 +996,7 @@ export default function SajuAutoReportView({
                     className="min-h-[48px] px-5 py-3 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/45 text-amber-200 text-xs sm:text-sm font-black transition-colors cursor-pointer flex items-center justify-center gap-2 shrink-0"
                   >
                     <CreditCard size={15} />
-                    <span>결제 · 이용권 등록 (4,900원~)</span>
+                    <span>결제 · 이용권 등록 (5,000원~)</span>
                   </button>
                 </div>
               </div>
@@ -1164,7 +1164,7 @@ export default function SajuAutoReportView({
                 {
                   step: '03 · 자동 결제 전환',
                   title: '2~6부 잠금 해제 & 결제',
-                  desc: '토스페이먼츠 카드결제 또는 무통장 계좌로 이용권(4,900원 / 9,900원~) 결제를 즉시 접수합니다.'
+                  desc: '토스페이먼츠 카드결제 또는 무통장 계좌로 이용권(5,000원 / 10,000원~) 결제를 즉시 접수합니다.'
                 },
                 {
                   step: '04 · 무인 PDF 납품',

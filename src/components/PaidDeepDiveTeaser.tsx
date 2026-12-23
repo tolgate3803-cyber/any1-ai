@@ -143,7 +143,7 @@ export default function PaidDeepDiveTeaser({
         </button>
 
         <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[10px] sm:text-[11px] text-text-light/65">
-          <span className="font-bold text-neon">1개월 이용권 9,900원</span>
+          <span className="font-bold text-neon">1개월 이용권 10,000원</span>
           <span className="text-text-light/25">·</span>
           <span className="inline-flex items-center gap-1">
             <Copy size={11} /> 계좌번호 원터치 복사
