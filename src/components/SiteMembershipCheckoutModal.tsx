@@ -76,6 +76,8 @@ interface SiteMembershipCheckoutModalProps {
   initialMode?: 'checkout' | 'lookup' | 'admin';
   upgradeReason?: 'exhausted' | 'voluntary' | null;
   upgradeFeatureTitle?: string;
+  /** 열자마자 선택해 둘 요금제 id (예: any1_2027_trial) */
+  initialPlanId?: string;
 }
 
 const DEFAULT_SITE_PLANS: SitePlanInfo[] = [
@@ -153,7 +155,8 @@ export default function SiteMembershipCheckoutModal({
   onClose,
   initialMode = 'checkout',
   upgradeReason = null,
-  upgradeFeatureTitle
+  upgradeFeatureTitle,
+  initialPlanId
 }: SiteMembershipCheckoutModalProps) {
   const [mode, setMode] = useState<'checkout' | 'lookup' | 'admin'>(initialMode);
   const [plans, setPlans] = useState<SitePlanInfo[]>(DEFAULT_SITE_PLANS);
@@ -222,6 +225,9 @@ export default function SiteMembershipCheckoutModal({
       setMode(initialMode);
       if (upgradeFeatureTitle?.includes('웹 제작')) {
         setSelectedPlanId('web_dev_pack');
+      } else if (initialPlanId && plans.some((p) => p.id === initialPlanId)) {
+        // 2026-12-26: 무료 운세 결과 아래 배너처럼 지정한 요금제(any1_2027_trial 2,000원 등)를 바로 선택
+        setSelectedPlanId(initialPlanId);
       } else {
         // 2026-12-25: 첫 결제 문턱을 낮춘 '2027 신년운세 체험권(2,000원)'을 기본 선택
         setSelectedPlanId('any1_2027_trial');
@@ -249,7 +255,7 @@ export default function SiteMembershipCheckoutModal({
         }
       });
     }
-  }, [isOpen, initialMode, upgradeFeatureTitle]);
+  }, [isOpen, initialMode, upgradeFeatureTitle, initialPlanId]);
 
   // 서버가 내려준 요금 목록에 선택한 요금제가 없으면(구버전 캐시 등) 첫 요금제로 안전하게 되돌립니다.
   useEffect(() => {

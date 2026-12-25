@@ -18,6 +18,7 @@ import {
 } from 'lucide-react';
 import { openUpgradeCheckout } from '../utils/membershipClient';
 import PaidDeepDiveTeaser from './PaidDeepDiveTeaser';
+import Trial2027Banner from './Trial2027Banner';
 import { buildFeatureShareUrl, copyTextToClipboard, shareContentToKakaoOrClipboard } from '../utils/shareClient';
 import { drawShareCardQr, SHARE_CARD_SITE_LABEL } from '../utils/shareCardQr';
 
@@ -880,6 +881,10 @@ export default function DailyFortuneView({
                 )}
               </div>
 
+              {/* 2026-12-26: 무료 오늘의 운세 결과 카드 바로 아래 — 2027 신년운세 체험권 2,000원 배너
+                  (버튼 클릭 시 SiteMembershipCheckoutModal 이 any1_2027_trial 선택 상태로 바로 열림) */}
+              <Trial2027Banner featureLabel="2027 신년운세 체험권" />
+
               {/* Score Bars */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 {[
@@ -1011,6 +1016,7 @@ export default function DailyFortuneView({
           </div>
 
           {compatData && (
+            <div className="space-y-5">
             <div className="bg-[#0B1426] border border-neon/35 rounded-2xl p-6 space-y-5">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-white/10 pb-4">
                 <div>
@@ -1128,6 +1134,10 @@ export default function DailyFortuneView({
                   </div>
                 )}
               </div>
+            </div>
+
+            {/* 2026-12-26: 무료 2인 궁합 결과 카드 바로 아래에도 같은 2,000원 체험권 배너를 둡니다. */}
+            <Trial2027Banner featureLabel="2027 신년운세 체험권" />
             </div>
           )}
         </div>

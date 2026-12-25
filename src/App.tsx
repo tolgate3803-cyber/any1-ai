@@ -257,6 +257,8 @@ export default function App() {
   const [accountCopied, setAccountCopied] = useState(false);
   const [upgradeReason, setUpgradeReason] = useState<'exhausted' | 'voluntary' | null>(null);
   const [upgradeFeatureTitle, setUpgradeFeatureTitle] = useState<string | undefined>(undefined);
+  // 2026-12-26: 배너에서 지정한 요금제(예: any1_2027_trial 2,000원 체험권)를 결제창에서 바로 선택
+  const [upgradePlanId, setUpgradePlanId] = useState<string | undefined>(undefined);
   const [trialStatus, setTrialStatus] = useState<TrialStatus>({
     hasWebDevPass: false,
     freeTrialLimit: 2,
@@ -296,6 +298,7 @@ export default function App() {
     setIsSiteCheckoutOpen(false);
     setUpgradeReason(null);
     setUpgradeFeatureTitle(undefined);
+    setUpgradePlanId(undefined);
   }, []);
 
   // 경로형 주소(/saju 등)로 앱이 열린 경우, 새로고침·재방문에도 같은 화면이 유지되도록
@@ -556,6 +559,7 @@ export default function App() {
       const detail = (ev as CustomEvent).detail || {};
       setUpgradeReason(detail.reason === 'exhausted' ? 'exhausted' : 'voluntary');
       setUpgradeFeatureTitle(detail.featureTitle);
+      setUpgradePlanId(typeof detail.planId === 'string' && detail.planId ? detail.planId : undefined);
       setSiteCheckoutInitialMode(detail.reason === 'admin' ? 'admin' : 'checkout');
       setIsSiteCheckoutOpen(true);
     };
@@ -2412,10 +2416,12 @@ export default function App() {
           setIsSiteCheckoutOpen(false);
           setUpgradeReason(null);
           setUpgradeFeatureTitle(undefined);
+          setUpgradePlanId(undefined);
         }}
         initialMode={siteCheckoutInitialMode}
         upgradeReason={upgradeReason}
         upgradeFeatureTitle={upgradeFeatureTitle}
+        initialPlanId={upgradePlanId}
       />
 
       <OfflineIndicator />

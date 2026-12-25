@@ -163,11 +163,15 @@ export function notifyMembershipChanged() {
   window.dispatchEvent(new CustomEvent('any1:membership-changed'));
 }
 
-export function openUpgradeCheckout(reason: 'exhausted' | 'voluntary' | 'admin' = 'voluntary', featureTitle?: string) {
+export function openUpgradeCheckout(
+  reason: 'exhausted' | 'voluntary' | 'admin' = 'voluntary',
+  featureTitle?: string,
+  planId?: string
+) {
   if (typeof window === 'undefined') return;
   window.dispatchEvent(
     new CustomEvent('any1:open-upgrade', {
-      detail: { reason, featureTitle }
+      detail: { reason, featureTitle, planId }
     })
   );
 }
