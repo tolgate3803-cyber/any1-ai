@@ -1826,6 +1826,14 @@ async function startServer() {
   }
 
   const PLAN_CATALOG: Record<string, PlanCatalogItem> = {
+    any1_2027_trial: {
+      id: "any1_2027_trial",
+      category: "site",
+      name: "2027 신년운세 체험권",
+      badge: "🔥 연말·새해 한정 2,000원",
+      description: "2027 정미년 신년운세 정밀 풀이 1회 체험 + 전 기능 1일 이용 (정가 5,000원 → 체험가 2,000원)",
+      price: 2000
+    },
     saju_single_pdf: {
       id: "saju_single_pdf",
       category: "site",
@@ -2104,6 +2112,7 @@ async function startServer() {
   const FREE_TRIAL_LIMIT = 2;
   const TRIAL_USAGE_FILE_PATH = resolveDataFilePath("trial_usage.json");
   const PLAN_DURATION_DAYS: Record<string, number> = {
+    any1_2027_trial: 1,
     saju_single_pdf: 1,
     any1_1month: 30,
     any1_6month: 180,

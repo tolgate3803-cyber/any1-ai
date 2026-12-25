@@ -1,6 +1,7 @@
 import { Lock, Sparkles, ArrowRight, Copy, Check, ShieldCheck } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { fetchMembershipStatus, openUpgradeCheckout } from '../utils/membershipClient';
+import { copyTextToClipboard } from '../utils/shareClient';
 import {
   CONVERSION_TEASERS,
   resolveConversionTeaserId,
@@ -52,10 +53,43 @@ export default function PaidDeepDiveTeaser({
 }: PaidDeepDiveTeaserProps) {
   const [pressed, setPressed] = useState(false);
   const [hiddenForMember, setHiddenForMember] = useState(false);
+  const [account, setAccount] = useState({
+    bankName: '국민은행',
+    accountNumber: '666202-01-980099',
+    accountHolder: '김상술'
+  });
+  const [copiedAcct, setCopiedAcct] = useState(false);
 
   const teaser = CONVERSION_TEASERS[
     variant || resolveConversionTeaserId(featureId || 'saju', consultationTopic)
   ];
+
+  // 입금 계좌는 서버 공개 설정(/api/payment-config)에서 읽어 최신 계좌를 그대로 보여 줍니다.
+  useEffect(() => {
+    let active = true;
+    fetch('/api/payment-config')
+      .then((r) => r.json())
+      .then((d) => {
+        const cfg = d?.paymentConfig;
+        if (!active || !cfg) return;
+        setAccount({
+          bankName: cfg.bankName || '국민은행',
+          accountNumber: cfg.accountNumber || '666202-01-980099',
+          accountHolder: cfg.accountHolder || '김상술'
+        });
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  const handleCopyAcct = async () => {
+    const ok = await copyTextToClipboard(account.accountNumber);
+    if (!ok) return;
+    setCopiedAcct(true);
+    window.setTimeout(() => setCopiedAcct(false), 2200);
+  };
 
   useEffect(() => {
     if (!autoHideForMembers) return;
@@ -89,10 +123,40 @@ export default function PaidDeepDiveTeaser({
 
       <div className="relative space-y-4">
         <div className="flex flex-wrap items-center gap-2">
-          <span className="inline-flex items-center gap-1.5 rounded-full bg-neon text-bg-dark px-3 py-1 text-[11px] font-black">
+          {/* 2026-12-25: 2027 신년운세 체험권(2,000원) 배지 — 잠금 화면에서 가장 먼저 보이게 */}
+          <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-300 to-neon text-bg-dark px-3 py-1 text-[11px] sm:text-xs font-black shadow-[0_4px_16px_rgba(230,194,109,0.35)]">
+            🔥 연말·새해 한정 2,000원
+          </span>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-neon/15 border border-neon/50 text-neon px-3 py-1 text-[11px] font-black">
             <Lock size={12} /> 이용권 전용 심층 풀이
           </span>
           <span className="text-[10px] sm:text-[11px] font-bold text-neon/85">{teaser.badge}</span>
+        </div>
+
+        {/* 2027 신년운세 체험권 한눈 카드: 계좌 복사 → 입금 → 문자 1통 */}
+        <div className="rounded-xl border border-neon/55 bg-gradient-to-r from-[#2A2109] via-[#101B31] to-[#070D19] p-3.5 space-y-2.5">
+          <div className="flex flex-wrap items-center gap-2">
+            <span className="text-sm sm:text-base font-black text-white">2027 신년운세 체험권</span>
+            <span className="font-mono text-base sm:text-lg font-black text-neon tabular-nums">2,000원</span>
+            <span className="text-[11px] text-text-light/50 line-through">정가 5,000원</span>
+          </div>
+          <p className="text-[11px] sm:text-xs text-text-light/80 font-semibold leading-relaxed">
+            계좌 복사 → 2,000원 입금 →{' '}
+            <strong className="text-emerald-300">입금 후 문자 1통이면 바로 오픈 (010-2459-9811)</strong>
+          </p>
+          <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+            <span className="flex-1 rounded-lg bg-[#070D19] border border-border-dark px-3 py-2 text-[11px] sm:text-xs font-mono font-bold text-neon break-all select-all text-center sm:text-left">
+              {account.bankName} {account.accountNumber} ({account.accountHolder})
+            </span>
+            <button
+              type="button"
+              onClick={() => void handleCopyAcct()}
+              className="min-h-[44px] px-3 rounded-lg bg-neon hover:bg-[#f2d488] text-bg-dark text-[11px] sm:text-xs font-black flex items-center justify-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+            >
+              {copiedAcct ? <Check size={14} /> : <Copy size={14} />}
+              <span>{copiedAcct ? '복사 완료! 은행 앱에 붙여넣기' : '📋 계좌번호 원터치 복사'}</span>
+            </button>
+          </div>
         </div>
 
         {/* 결정적 한 줄 — 무료 풀이의 마지막 문장처럼 보이게 */}
@@ -137,12 +201,14 @@ export default function PaidDeepDiveTeaser({
         >
           {pressed ? <Check size={18} className="shrink-0" /> : <Lock size={17} className="shrink-0" />}
           <span>
-            {pressed ? '결제·이용권 센터를 여는 중…' : `🔒 ${teaser.buttonLabel}`}
+            {pressed ? '결제·이용권 센터를 여는 중…' : `🔒 2,000원으로 ${teaser.buttonLabel}`}
           </span>
           <ArrowRight size={17} className="shrink-0" />
         </button>
 
         <div className="flex flex-wrap items-center justify-center gap-x-2.5 gap-y-1 text-[10px] sm:text-[11px] text-text-light/65">
+          <span className="font-bold text-neon">🔥 신년운세 체험권 2,000원</span>
+          <span className="text-text-light/25">·</span>
           <span className="font-bold text-neon">1개월 이용권 10,000원</span>
           <span className="text-text-light/25">·</span>
           <span className="inline-flex items-center gap-1">
@@ -154,7 +220,7 @@ export default function PaidDeepDiveTeaser({
 
         <p className="flex items-start justify-center gap-1.5 text-[10px] text-text-light/45 leading-relaxed text-center">
           <ShieldCheck size={11} className="mt-0.5 shrink-0 text-emerald-400/70" />
-          <span>계좌 복사 후 입금하시면 확인 즉시 열립니다 · 결제·입금 확인 후 무료 체험 횟수와 상관없이 전 기능을 이용할 수 있습니다.</span>
+          <span>계좌 복사 후 입금하고 문자 1통(010-2459-9811)만 보내시면 바로 열립니다 · 결제·입금 확인 후 무료 체험 횟수와 상관없이 전 기능을 이용할 수 있습니다.</span>
         </p>
       </div>
     </section>

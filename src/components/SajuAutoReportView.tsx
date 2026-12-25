@@ -964,6 +964,32 @@ export default function SajuAutoReportView({
                   ))}
                 </div>
 
+                {/* 2026-12-25: 2027 신년운세 체험권(2,000원) — 잠금 화면에서 가장 먼저 눈에 띄는 특가 카드 */}
+                <div className="relative overflow-hidden rounded-2xl border border-neon/60 bg-gradient-to-r from-[#2A2109] via-[#101B31] to-[#070D19] p-4 sm:p-5 space-y-3">
+                  <span className="pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full bg-neon/20 blur-2xl" />
+                  <div className="relative flex flex-wrap items-center gap-2">
+                    <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-300 to-neon text-bg-dark px-2.5 py-1 text-[10px] sm:text-[11px] font-black">
+                      🔥 연말·새해 한정 2,000원
+                    </span>
+                    <span className="text-sm sm:text-base font-black text-white">2027 신년운세 체험권</span>
+                    <span className="font-mono text-base sm:text-lg font-black text-neon tabular-nums">2,000원</span>
+                    <span className="text-[11px] text-text-light/50 line-through">정가 5,000원</span>
+                  </div>
+                  <p className="relative text-[11px] sm:text-xs text-text-light/80 font-semibold leading-relaxed">
+                    국민은행 <span className="font-mono text-neon">666202-01-980099</span>(김상술)로 2,000원 입금 후{' '}
+                    <strong className="text-emerald-300">문자 1통이면 바로 오픈 (010-2459-9811)</strong>
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => openUpgradeCheckout('voluntary', '2027 신년운세 체험권')}
+                    className="relative w-full min-h-[52px] px-4 rounded-xl bg-neon hover:bg-[#f2d488] active:scale-[0.99] text-bg-dark text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-2 cursor-pointer shadow-[0_10px_28px_rgba(230,194,109,0.28)]"
+                  >
+                    <Unlock size={16} />
+                    <span>🔥 2,000원 체험권으로 잠긴 2~6부 열기</span>
+                    <ArrowRight size={15} />
+                  </button>
+                </div>
+
                 {fullError && (
                   <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 p-4 text-xs text-rose-200 leading-relaxed">
                     {fullError}
@@ -996,7 +1022,7 @@ export default function SajuAutoReportView({
                     className="min-h-[48px] px-5 py-3 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/45 text-amber-200 text-xs sm:text-sm font-black transition-colors cursor-pointer flex items-center justify-center gap-2 shrink-0"
                   >
                     <CreditCard size={15} />
-                    <span>결제 · 이용권 등록 (5,000원~)</span>
+                    <span>결제 · 이용권 등록 (2,000원 체험권~)</span>
                   </button>
                 </div>
               </div>

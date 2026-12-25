@@ -80,6 +80,20 @@ interface SiteMembershipCheckoutModalProps {
 
 const DEFAULT_SITE_PLANS: SitePlanInfo[] = [
   {
+    id: 'any1_2027_trial',
+    name: '2027 신년운세 체험권',
+    badge: '🔥 연말·새해 한정 2,000원',
+    description: '2027 정미년 신년운세 정밀 풀이 1회 체험 + 전 기능 1일 이용 (정가 5,000원 → 체험가 2,000원)',
+    price: 2000
+  },
+  {
+    id: 'saju_single_pdf',
+    name: 'AI 사주 자동 리포트 PDF 발급권 (1일)',
+    badge: '단건 체험',
+    description: '6부 장문 프리미엄 사주 리포트 발급·PDF 저장 + 전 기능 1일 이용',
+    price: 5000
+  },
+  {
     id: 'any1_1month',
     name: 'ANY1 AI 1개월 무제한 이용권',
     badge: '인기',
@@ -143,7 +157,7 @@ export default function SiteMembershipCheckoutModal({
 }: SiteMembershipCheckoutModalProps) {
   const [mode, setMode] = useState<'checkout' | 'lookup' | 'admin'>(initialMode);
   const [plans, setPlans] = useState<SitePlanInfo[]>(DEFAULT_SITE_PLANS);
-  const [selectedPlanId, setSelectedPlanId] = useState<string>('any1_1month');
+  const [selectedPlanId, setSelectedPlanId] = useState<string>('any1_2027_trial');
   const [config, setConfig] = useState<PublicPaymentConfig>({
     bankName: '국민은행',
     accountNumber: '666202-01-980099',
@@ -209,7 +223,8 @@ export default function SiteMembershipCheckoutModal({
       if (upgradeFeatureTitle?.includes('웹 제작')) {
         setSelectedPlanId('web_dev_pack');
       } else {
-        setSelectedPlanId('any1_1month');
+        // 2026-12-25: 첫 결제 문턱을 낮춘 '2027 신년운세 체험권(2,000원)'을 기본 선택
+        setSelectedPlanId('any1_2027_trial');
       }
       setFormError('');
       setCreatedOrder(null);
@@ -235,6 +250,13 @@ export default function SiteMembershipCheckoutModal({
       });
     }
   }, [isOpen, initialMode, upgradeFeatureTitle]);
+
+  // 서버가 내려준 요금 목록에 선택한 요금제가 없으면(구버전 캐시 등) 첫 요금제로 안전하게 되돌립니다.
+  useEffect(() => {
+    if (plans.length > 0 && !plans.some((p) => p.id === selectedPlanId)) {
+      setSelectedPlanId(plans[0].id);
+    }
+  }, [plans, selectedPlanId]);
 
   const fetchPaymentConfig = async () => {
     setLoadingConfig(true);
@@ -697,13 +719,52 @@ export default function SiteMembershipCheckoutModal({
             {/* 가치 비교 + 안심 문구 (2026-12-16 유료 전환 개편)
                 - 기존 가격·이용권 구조는 그대로 두고, 결제창 맨 위에서 왜 이 가격인지·입금 후 언제 열리는지만 안내합니다. */}
             {mode === 'checkout' && (
-              <div className="mt-4 rounded-xl border border-neon/40 bg-gradient-to-r from-neon/[0.14] via-[#0B1426] to-transparent p-3.5 space-y-2">
+              <div className="mt-4 rounded-xl border border-neon/40 bg-gradient-to-r from-neon/[0.14] via-[#0B1426] to-transparent p-3.5 space-y-2.5">
+                {/* 2026-12-25: 2027 신년운세 체험권(2,000원) 첫 결제 유도 배지 */}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="inline-flex items-center gap-1 rounded-full bg-neon text-bg-dark px-2.5 py-1 text-[10px] sm:text-[11px] font-black">
+                    🔥 연말·새해 한정 2,000원
+                  </span>
+                  <span className="text-xs sm:text-sm font-black text-white">2027 신년운세 체험권</span>
+                  <span className="text-[11px] text-text-light/50 line-through">정가 5,000원</span>
+                </div>
                 <p className="text-[11px] sm:text-xs font-bold text-white leading-relaxed">
                   철학원 한 번 가면{' '}
                   <span className="text-text-light/60 line-through decoration-text-light/40">5만~10만 원</span>{' '}
                   <span className="text-neon mx-1">→</span>
-                  <strong className="text-neon">커피 한 잔 값</strong>으로 2027년 1년 운세 소장하기
+                  <strong className="text-neon">2,000원</strong>으로 2027년 신년운세 먼저 확인하기
                 </p>
+                {/* 모바일 한눈 배치: 계좌 복사 버튼 + 문자 1통 안내 */}
+                {hasBankAccount && (
+                  <div className="rounded-xl border border-neon/40 bg-[#070D19] p-3 space-y-2">
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <span className="text-[11px] text-text-light/60">
+                        {config.bankName} · {config.accountHolder || '김상술'}
+                      </span>
+                      <span className="font-mono font-black text-neon text-sm sm:text-base break-all select-all">
+                        {config.accountNumber}
+                      </span>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        handleCopy(
+                          config.accountNumber,
+                          'topAcct',
+                          '📋 계좌번호 복사 완료! 은행 앱에 붙여넣기 하세요.'
+                        )
+                      }
+                      className="w-full min-h-[48px] px-3 rounded-xl bg-neon hover:bg-[#f2d488] active:scale-[0.99] text-bg-dark text-xs sm:text-sm font-black transition-all flex items-center justify-center gap-1.5 cursor-pointer"
+                    >
+                      {copiedField === 'topAcct' ? <Check size={16} /> : <Copy size={16} />}
+                      <span>{copiedField === 'topAcct' ? '복사 완료! 은행 앱에 붙여넣기' : '📋 계좌번호 원터치 복사'}</span>
+                    </button>
+                    <p className="rounded-lg border border-emerald-500/40 bg-emerald-500/10 px-3 py-2 text-center text-[11px] sm:text-xs font-black text-emerald-200 leading-relaxed">
+                      입금 후 문자 1통이면 바로 오픈{' '}
+                      <span className="text-white whitespace-nowrap">(010-2459-9811)</span>
+                    </p>
+                  </div>
+                )}
                 <p className="flex items-start gap-1.5 text-[11px] text-emerald-300/90 font-semibold leading-relaxed">
                   <ShieldCheck size={13} className="mt-0.5 shrink-0" />
                   <span>
@@ -996,8 +1057,11 @@ export default function SiteMembershipCheckoutModal({
                                   : '📋 계좌번호 원터치 복사'}
                               </span>
                             </button>
-                            <p className="text-[10.5px] text-emerald-300/85 font-semibold leading-relaxed text-center pt-0.5">
-                              복사 → 은행 앱에 붙여넣기 → 입금. 확인 즉시 열립니다 · 문의 010-2459-9811
+                            <p className="text-[11px] sm:text-xs text-emerald-300 font-black leading-relaxed text-center pt-0.5">
+                              입금 후 문자 1통이면 바로 오픈 (010-2459-9811)
+                            </p>
+                            <p className="text-[10.5px] text-text-light/60 font-semibold leading-relaxed text-center">
+                              복사 → 은행 앱에 붙여넣기 → 입금. 확인 즉시 열립니다
                             </p>
                           </div>
                           <div className="flex justify-between items-center gap-2">
@@ -1090,6 +1154,7 @@ export default function SiteMembershipCheckoutModal({
                     <div className="grid grid-cols-1 gap-2.5">
                       {plans.map((plan) => {
                         const active = selectedPlanId === plan.id;
+                        const isTrialPlan = plan.id === 'any1_2027_trial';
                         return (
                           <button
                             key={plan.id}
@@ -1097,8 +1162,10 @@ export default function SiteMembershipCheckoutModal({
                             onClick={() => setSelectedPlanId(plan.id)}
                             className={`text-left p-3.5 rounded-xl border transition-all cursor-pointer ${
                               active
-                                ? 'bg-neon/10 border-neon'
-                                : 'bg-[#070D19] border-border-dark hover:border-white/25'
+                                ? 'bg-neon/10 border-neon ring-1 ring-neon/40'
+                                : isTrialPlan
+                                  ? 'bg-gradient-to-r from-[#2A2109] to-[#070D19] border-neon/55 hover:border-neon'
+                                  : 'bg-[#070D19] border-border-dark hover:border-white/25'
                             }`}
                           >
                             <div className="flex items-center justify-between gap-3">

@@ -1276,38 +1276,70 @@ export default function App() {
                     그 아래 히어로 배너/설명 → ① 고민 고르기 → ② 이름·생년월일시 → 결과 바로 보기 순서로
                     이어집니다. 4주 예시·퀵 액션·타로 등 부가 기능은 접이식 '더 보기'에 그대로 유지했습니다. */}
                 <section className="navy-gold-hero px-4 sm:px-10 py-6 sm:py-10 border-b border-border-dark">
-                  {/* 2027 정미년 신년운세 시즌 후킹 배너 (맨 위 한 줄) */}
+                  {/* 2027 정미년 신년운세 시즌 후킹 배너 (맨 위 한 줄)
+                      — 2026-12-25: '2027 신년운세 체험권 2,000원' 특가 배지를 맨 앞에 두고
+                        무료 보기(고민 선택으로 이동)와 2,000원 체험권 결제를 나란히 노출합니다. */}
                   <div className="max-w-3xl mx-auto mb-4 sm:mb-5">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEasyTopicId('newyear');
-                        document.getElementById('easy-start')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-                      }}
-                      className="group relative w-full overflow-hidden rounded-2xl border border-neon/55 bg-gradient-to-r from-[#2A2109] via-[#162034] to-[#0B1426] px-4 sm:px-5 py-3 text-left transition-all hover:border-neon hover:shadow-[0_10px_30px_rgba(230,194,109,0.18)] cursor-pointer"
-                    >
+                    <div className="relative overflow-hidden rounded-2xl border border-neon/55 bg-gradient-to-r from-[#2A2109] via-[#162034] to-[#0B1426] px-4 sm:px-5 py-3.5">
                       <span className="pointer-events-none absolute -right-8 -top-10 h-28 w-28 rounded-full bg-neon/20 blur-2xl" />
-                      <span className="relative flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
-                        <span className="flex items-center gap-2 flex-wrap">
-                          <span className="inline-flex items-center gap-1 rounded-full bg-neon text-bg-dark px-2.5 py-1 text-[10px] sm:text-[11px] font-black tracking-tight shrink-0">
-                            <Sparkles size={11} /> 2027 정미년
-                          </span>
-                          <span className="text-[13px] sm:text-[15px] font-black text-white leading-snug">
-                            2027년 신년운세, 지금 미리 보기
-                          </span>
-                          <span className="inline-flex items-center rounded-md border border-neon/40 bg-neon/10 px-1.5 py-0.5 text-[10px] sm:text-[11px] font-black text-neon tabular-nums">
-                            {getNewYearDdayLabel()}
-                          </span>
-                        </span>
-                        <span className="hidden sm:block text-[11px] sm:text-xs text-text-light/70 leading-relaxed sm:flex-1">
-                          생년월일만 넣으면 무료로 바로 확인돼요.
-                        </span>
-                        <span className="inline-flex w-full sm:w-auto items-center justify-center gap-1.5 rounded-xl bg-neon group-hover:bg-[#f2d488] text-bg-dark px-3.5 min-h-[38px] text-xs font-extrabold shrink-0 transition-colors">
-                          신년운세 보기
-                          <ArrowRight size={13} />
-                        </span>
-                      </span>
-                    </button>
+                      <div className="relative flex flex-col gap-3">
+                        <div className="flex flex-col sm:flex-row sm:items-center gap-2 sm:gap-3">
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setEasyTopicId('newyear');
+                              document.getElementById('easy-start')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                            }}
+                            className="group flex-1 min-w-0 text-left cursor-pointer"
+                          >
+                            <span className="flex items-center gap-2 flex-wrap">
+                              <span className="inline-flex items-center gap-1 rounded-full bg-neon text-bg-dark px-2.5 py-1 text-[10px] sm:text-[11px] font-black tracking-tight shrink-0">
+                                <Sparkles size={11} /> 2027 정미년
+                              </span>
+                              <span className="text-[13px] sm:text-[15px] font-black text-white leading-snug">
+                                2027년 신년운세, 지금 미리 보기
+                              </span>
+                              <span className="inline-flex items-center rounded-md border border-neon/40 bg-neon/10 px-1.5 py-0.5 text-[10px] sm:text-[11px] font-black text-neon tabular-nums">
+                                {getNewYearDdayLabel()}
+                              </span>
+                            </span>
+                            <span className="mt-1.5 flex items-center gap-2 flex-wrap">
+                              <span className="inline-flex items-center gap-1 rounded-full bg-gradient-to-r from-amber-300 to-neon text-bg-dark px-2.5 py-1 text-[10px] sm:text-[11px] font-black shadow-[0_4px_14px_rgba(230,194,109,0.35)]">
+                                🔥 연말·새해 한정 2,000원
+                              </span>
+                              <span className="text-[11px] sm:text-xs font-bold text-white/90 leading-relaxed">
+                                2027 신년운세 체험권 · 입금 후 문자 1통이면 바로 오픈 (010-2459-9811)
+                              </span>
+                            </span>
+                          </button>
+                          <div className="flex items-center gap-2 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setEasyTopicId('newyear');
+                                document.getElementById('easy-start')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                              }}
+                              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1 rounded-xl bg-[#0D172B] hover:bg-[#13213D] border border-neon/35 text-text-light/85 hover:text-white px-3 min-h-[42px] text-[11px] sm:text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+                            >
+                              무료로 보기
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setUpgradeReason('voluntary');
+                                setUpgradeFeatureTitle('2027 신년운세 체험권');
+                                setSiteCheckoutInitialMode('checkout');
+                                setIsSiteCheckoutOpen(true);
+                              }}
+                              className="flex-1 sm:flex-none inline-flex items-center justify-center gap-1.5 rounded-xl bg-neon hover:bg-[#f2d488] active:scale-[0.99] text-bg-dark px-3.5 min-h-[42px] text-xs font-black transition-colors cursor-pointer whitespace-nowrap shadow-[0_8px_20px_rgba(230,194,109,0.25)]"
+                            >
+                              🔥 2,000원 체험권
+                              <ArrowRight size={13} />
+                            </button>
+                          </div>
+                        </div>
+                      </div>
+                    </div>
                   </div>
 
                   {/* 첫 화면 메인: 사장님이 직접 편집한 ojust.kr 소개 영상(19초)
@@ -1379,7 +1411,7 @@ export default function App() {
                       className="min-h-[34px] px-3 py-1.5 bg-[#0D172B] hover:bg-[#13213D] text-neon/85 hover:text-neon border border-neon/25 rounded-lg text-[11px] font-semibold transition-colors flex items-center gap-1.5 cursor-pointer"
                     >
                       <CreditCard size={12} />
-                      <span>더 깊은 풀이 이용권</span>
+                      <span>🔥 2027 신년운세 2,000원 체험권</span>
                     </button>
                   </div>
 
