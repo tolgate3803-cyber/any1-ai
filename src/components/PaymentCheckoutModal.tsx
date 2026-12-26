@@ -2,9 +2,7 @@ import { useState, useEffect } from 'react';
 import { motion, AnimatePresence } from 'motion/react';
 import {
   X,
-  CreditCard,
   Landmark,
-  ExternalLink,
   Copy,
   Check,
   CheckCircle2,
@@ -59,46 +57,6 @@ interface PaymentCheckoutModalProps {
   onSuccessToast?: (msg: string) => void;
 }
 
-declare global {
-  interface Window {
-    TossPayments?: (clientKey: string) => {
-      requestPayment: (
-        method: string,
-        options: {
-          amount: number;
-          orderId: string;
-          orderName: string;
-          customerName?: string;
-          customerEmail?: string;
-          successUrl: string;
-          failUrl: string;
-        }
-      ) => Promise<void>;
-    };
-  }
-}
-
-const loadTossPaymentsScript = (): Promise<void> => {
-  return new Promise((resolve, reject) => {
-    if (window.TossPayments) {
-      resolve();
-      return;
-    }
-    const existing = document.querySelector('script[src="https://js.tosspayments.com/v1/payment"]');
-    if (existing) {
-      existing.addEventListener('load', () => resolve());
-      existing.addEventListener('error', () => reject(new Error('토스페이먼츠 SDK 로드 실패')));
-      return;
-    }
-    const script = document.createElement('script');
-    script.src = 'https://js.tosspayments.com/v1/payment';
-    script.async = true;
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error('토스페이먼츠 SDK를 불러올 수 없습니다.'));
-    document.head.appendChild(script);
-  });
-};
-
 export default function PaymentCheckoutModal({
   isOpen,
   onClose,
@@ -131,9 +89,6 @@ export default function PaymentCheckoutModal({
   const [depositorName, setDepositorName] = useState('');
   const [contact, setContact] = useState('');
   const [email, setEmail] = useState('');
-  const [paymentMethod, setPaymentMethod] = useState<
-    'bank_transfer' | 'remittance_link' | 'toss_pg' | 'card_link' | 'card_request'
-  >('bank_transfer');
   const [submitting, setSubmitting] = useState(false);
   const [formError, setFormError] = useState('');
   const [createdOrder, setCreatedOrder] = useState<OrderReceipt | null>(null);
@@ -168,9 +123,6 @@ export default function PaymentCheckoutModal({
         }
         if (data.config) {
           setConfig(data.config);
-          if (!data.config.tossEnabled && paymentMethod === 'toss_pg') {
-            setPaymentMethod(data.config.cardPaymentUrl ? 'card_link' : 'bank_transfer');
-          }
         }
       }
     } catch (err) {
@@ -195,17 +147,6 @@ export default function PaymentCheckoutModal({
 
   const currentPlan = plans.find((p) => p.id === selectedPlanId) || plans[0];
   const hasBankAccount = Boolean(config.bankName && config.accountNumber);
-  const safeCardPaymentUrl = /^https?:\/\//i.test((config.cardPaymentUrl || '').trim())
-    ? config.cardPaymentUrl.trim()
-    : '';
-  const preferredCardMethod: 'toss_pg' | 'card_link' | 'card_request' = config.tossEnabled
-    ? 'toss_pg'
-    : safeCardPaymentUrl
-      ? 'card_link'
-      : 'card_request';
-  const isCardSelected =
-    paymentMethod === 'toss_pg' || paymentMethod === 'card_link' || paymentMethod === 'card_request';
-
   const handleSubmitOrder = async (e: React.FormEvent) => {
     e.preventDefault();
     setFormError('');
@@ -214,13 +155,6 @@ export default function PaymentCheckoutModal({
       setFormError('필수 입력 항목(앱 이름, 입금자명, 연락처, 이메일)을 모두 작성해 주세요.');
       return;
     }
-
-    if (paymentMethod === 'remittance_link' && !config.remittanceUrl) {
-      setFormError('간편 송금 링크가 아직 설정되지 않았습니다. 무통장 계좌이체를 선택해 주세요.');
-      return;
-    }
-
-    const effectiveMethod = isCardSelected ? preferredCardMethod : paymentMethod;
 
     setSubmitting(true);
     try {
@@ -234,7 +168,7 @@ export default function PaymentCheckoutModal({
           depositorName: depositorName.trim(),
           contact: contact.trim(),
           email: email.trim(),
-          paymentMethod: effectiveMethod
+          paymentMethod: 'bank_transfer'
         })
       });
 
@@ -251,32 +185,6 @@ export default function PaymentCheckoutModal({
         localStorage.setItem('any1_last_order_id', order.id);
       } catch {
         // ignore storage errors
-      }
-
-      if (effectiveMethod === 'toss_pg' && config.tossEnabled && config.tossClientKey) {
-        try {
-          await loadTossPaymentsScript();
-          if (window.TossPayments) {
-            const tossPayments = window.TossPayments(config.tossClientKey);
-            await tossPayments.requestPayment('카드', {
-              amount: order.amount,
-              orderId: order.id,
-              orderName: order.planName,
-              customerName: order.depositorName,
-              customerEmail: email.trim(),
-              successUrl: `${window.location.origin}/?tossStatus=success`,
-              failUrl: `${window.location.origin}/?tossStatus=fail`
-            });
-            return;
-          }
-        } catch (pgErr: any) {
-          setFormError(
-            pgErr?.message ||
-              'PG 결제창 호출이 취소되었거나 차단되었습니다. 아래 생성된 주문번호로 무통장 입금 또는 재시도를 진행해 주세요.'
-          );
-          setCreatedOrder(order);
-          return;
-        }
       }
 
       setCreatedOrder(order);
@@ -370,14 +278,14 @@ export default function PaymentCheckoutModal({
             <div className="flex items-start justify-between gap-4 pb-4 border-b border-border-dark">
               <div className="flex items-center gap-3">
                 <div className="w-10 h-10 rounded-xl bg-neon/15 border border-neon/40 flex items-center justify-center text-neon shrink-0">
-                  <CreditCard size={20} />
+                  <Landmark size={20} />
                 </div>
                 <div>
                   <h3 className="text-base sm:text-lg font-black text-white">
                     패스트트랙 서비스 결제 · 신청 센터
                   </h3>
                   <p className="text-[11px] text-text-light/55">
-                    주문 접수 및 실제 입금/카드 결제 후 전담 테스터 배정 상태를 실시간으로 확인할 수 있습니다.
+                    주문 접수 및 실제 입금 확인 후 전담 테스터 배정 상태를 실시간으로 확인할 수 있습니다. (무통장 계좌입금만 받습니다)
                   </p>
                 </div>
               </div>
@@ -477,69 +385,7 @@ export default function PaymentCheckoutModal({
                     </div>
                   </div>
 
-                  {/* Bank Transfer, Card Link, or Remittance Instruction */}
-                  {createdOrder.paymentMethod === 'card_link' && safeCardPaymentUrl ? (
-                    <div className="p-5 rounded-xl bg-[#070D19] border border-neon/40 space-y-3">
-                      <h4 className="text-xs font-bold text-neon flex items-center gap-1.5">
-                        <CreditCard size={14} /> 신용·체크카드 결제 진행하기
-                      </h4>
-                      <p className="text-xs text-text-light/80 leading-relaxed">
-                        아래 버튼을 눌러 카드 결제 페이지에서 <strong>{createdOrder.amount.toLocaleString()}원</strong>을 결제해 주세요. 결제자 성함은{' '}
-                        <strong className="text-white">{createdOrder.depositorName}</strong>으로 맞춰주시면 빠르게 확인됩니다.
-                      </p>
-                      <a
-                        href={safeCardPaymentUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-full py-3 bg-neon hover:bg-[#f2d488] text-bg-dark text-xs font-extrabold rounded-xl flex items-center justify-center gap-2 transition-colors"
-                      >
-                        <CreditCard size={14} />
-                        <span>신용·체크카드 결제창 열기 ({createdOrder.amount.toLocaleString()}원)</span>
-                        <ExternalLink size={14} />
-                      </a>
-                    </div>
-                  ) : createdOrder.paymentMethod === 'card_request' ? (
-                    <div className="p-5 rounded-xl bg-[#070D19] border border-neon/40 space-y-3">
-                      <h4 className="text-xs font-bold text-neon flex items-center gap-1.5">
-                        <CreditCard size={14} /> 카드결제 링크 발송 요청 접수됨
-                      </h4>
-                      <p className="text-xs text-text-light/80 leading-relaxed">
-                        남겨주신 연락처·이메일로 <strong>{createdOrder.amount.toLocaleString()}원</strong> 카드결제 링크를 빠르게 보내드립니다.
-                        바로 배정을 시작하시려면 아래 <strong>{config.bankName}</strong> 계좌 입금도 가능합니다.
-                      </p>
-                      {hasBankAccount && (
-                        <div className="space-y-1.5 bg-[#091121] p-3.5 rounded-xl border border-border-dark text-xs">
-                          <div className="flex justify-between">
-                            <span className="text-text-light/50">은행 / 예금주</span>
-                            <span className="font-bold text-white">{config.bankName} · {config.accountHolder}</span>
-                          </div>
-                          <div className="flex justify-between">
-                            <span className="text-text-light/50">계좌번호</span>
-                            <span className="font-mono font-black text-neon">{config.accountNumber}</span>
-                          </div>
-                        </div>
-                      )}
-                    </div>
-                  ) : createdOrder.paymentMethod === 'remittance_link' && config.remittanceUrl ? (
-                    <div className="p-5 rounded-xl bg-[#070D19] border border-neon/40 space-y-3">
-                      <h4 className="text-xs font-bold text-neon flex items-center gap-1.5">
-                        <ExternalLink size={14} /> 간편 송금 링크로 즉시 송금하기
-                      </h4>
-                      <p className="text-xs text-text-light/80 leading-relaxed">
-                        아래 버튼을 눌러 송금 페이지에서 <strong>{createdOrder.amount.toLocaleString()}원</strong>을 입금해 주세요. 입금자명은 반드시{' '}
-                        <strong className="text-white">{createdOrder.depositorName}</strong>으로 맞춰주세요.
-                      </p>
-                      <a
-                        href={config.remittanceUrl}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        className="w-full py-3 bg-neon hover:bg-[#f2d488] text-bg-dark text-xs font-extrabold rounded-xl flex items-center justify-center gap-2 transition-colors"
-                      >
-                        <span>간편 송금 페이지 열기 ({createdOrder.amount.toLocaleString()}원)</span>
-                        <ExternalLink size={14} />
-                      </a>
-                    </div>
-                  ) : (
+                  {/* 계좌입금 안내 — 무통장 계좌입금만 받습니다 */}
                     <div className="p-5 rounded-xl bg-[#070D19] border border-neon/40 space-y-3">
                       <h4 className="text-xs font-bold text-neon flex items-center gap-1.5">
                         <Landmark size={14} /> 입금 계좌 안내
@@ -607,9 +453,9 @@ export default function PaymentCheckoutModal({
                                 입금자명은 <strong className="text-white">{createdOrder.depositorName}</strong>으로 똑같이 입력합니다.
                               </li>
                               <li>
-                                아래 연락처로 주문번호(
+                                문자 1통(010-2459-9811)으로 주문번호(
                                 <strong className="text-white font-mono">{createdOrder.id}</strong>)와 함께 '입금 완료'를
-                                알려 주세요.
+                                알려 주세요. 입금 확인 후 &lsquo;내 결제·신청 조회&rsquo;(주문번호 조회)에서 상태를 확인할 수 있습니다.
                               </li>
                             </ol>
                           </div>
@@ -623,10 +469,9 @@ export default function PaymentCheckoutModal({
                         <p className="text-[11px] text-text-light/70 leading-relaxed">{config.paymentNotice}</p>
                       )}
                       <p className="text-[11px] text-text-light/50">
-                        결제 및 배정 문의: <strong className="text-white">{config.contactInfo || 'tolgate3803@gmail.com'}</strong>
+                        입금 및 배정 문의: <strong className="text-white">{config.contactInfo || 'tolgate3803@gmail.com'}</strong>
                       </p>
                     </div>
-                  )}
 
                   <p className="text-[11px] text-text-light/45 leading-relaxed">
                     신청 시{' '}
@@ -653,7 +498,7 @@ export default function PaymentCheckoutModal({
                       className="px-4 py-2.5 bg-white/5 hover:bg-white/10 border border-border-dark rounded-lg text-xs font-bold text-white flex items-center gap-1.5 cursor-pointer"
                     >
                       <Search size={14} />
-                      <span>내 주문 상태 조회하기</span>
+                      <span>입금 확인 · 신청 상태 조회하기</span>
                     </button>
                     <button
                       type="button"
@@ -760,123 +605,21 @@ export default function PaymentCheckoutModal({
                     </div>
                   </div>
 
-                  {/* Payment Method Selector */}
+                  {/* 입금 계좌 — 무통장 계좌입금만 받습니다 */}
                   <div className="space-y-2.5">
-                    <label className="text-xs font-bold text-text-light/80 block">3. 결제 수단 선택</label>
-
-                    <div className="space-y-2">
-                      {/* Method 1: Bank Transfer */}
-                      <button
-                        type="button"
-                        onClick={() => setPaymentMethod('bank_transfer')}
-                        className={`w-full text-left p-3.5 rounded-xl border transition-all flex items-start justify-between gap-3 cursor-pointer ${
-                          paymentMethod === 'bank_transfer'
-                            ? 'bg-neon/10 border-neon'
-                            : 'bg-white/[0.02] border-border-dark hover:border-white/25'
-                        }`}
-                      >
-                        <div className="flex items-start gap-2.5">
-                          <Landmark size={16} className="text-neon shrink-0 mt-0.5" />
-                          <div>
-                            <div className="text-xs font-bold text-white">무통장 입금 / 계좌이체 (수수료 0원)</div>
-                            <p className="text-[11px] text-text-light/60 mt-0.5">
-                              {loadingConfig
-                                ? '입금 계좌 정보 확인 중...'
-                                : hasBankAccount
-                                  ? `${config.bankName} ${config.accountNumber} (${config.accountHolder || '예금주 확인'})`
-                                  : `계좌 준비 중 (접수 후 문의처 ${config.contactInfo} 로 계좌 안내)`}
-                            </p>
-                          </div>
-                        </div>
-                        <span
-                          className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${
-                            paymentMethod === 'bank_transfer' ? 'border-neon bg-neon' : 'border-white/30'
-                          }`}
-                        >
-                          {paymentMethod === 'bank_transfer' && <span className="w-1.5 h-1.5 rounded-full bg-bg-dark" />}
-                        </span>
-                      </button>
-
-                      {/* Method 2: Remittance Link (if configured) */}
-                      {config.remittanceUrl && (
-                        <button
-                          type="button"
-                          onClick={() => setPaymentMethod('remittance_link')}
-                          className={`w-full text-left p-3.5 rounded-xl border transition-all flex items-start justify-between gap-3 cursor-pointer ${
-                            paymentMethod === 'remittance_link'
-                              ? 'bg-neon/10 border-neon'
-                              : 'bg-white/[0.02] border-border-dark hover:border-white/25'
-                          }`}
-                        >
-                          <div className="flex items-start gap-2.5">
-                            <ExternalLink size={16} className="text-sky-300 shrink-0 mt-0.5" />
-                            <div>
-                              <div className="text-xs font-bold text-white">토스·카카오페이 간편 송금 링크</div>
-                              <p className="text-[11px] text-text-light/60 mt-0.5">
-                                신청 접수 후 송금 링크 버튼을 눌러 스마트폰으로 바로 송금합니다.
-                              </p>
-                            </div>
-                          </div>
-                          <span
-                            className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${
-                              paymentMethod === 'remittance_link' ? 'border-neon bg-neon' : 'border-white/30'
-                            }`}
-                          >
-                            {paymentMethod === 'remittance_link' && (
-                              <span className="w-1.5 h-1.5 rounded-full bg-bg-dark" />
-                            )}
-                          </span>
-                        </button>
-                      )}
-
-                      {/* Method 3: Card Payment (Toss PG / Card Link / Request) */}
-                      <button
-                        type="button"
-                        onClick={() => setPaymentMethod(preferredCardMethod)}
-                        className={`w-full text-left p-3.5 rounded-xl border transition-all flex items-start justify-between gap-3 cursor-pointer ${
-                          isCardSelected
-                            ? 'bg-neon/10 border-neon'
-                            : 'bg-white/[0.02] border-border-dark hover:border-white/25'
-                        }`}
-                      >
-                        <div className="flex items-start gap-2.5">
-                          <CreditCard size={16} className="text-sky-400 shrink-0 mt-0.5" />
-                          <div>
-                            <div className="text-xs font-bold text-white flex items-center gap-2 flex-wrap">
-                              <span>신용·체크카드 결제 (국내외 카드 · 간편결제)</span>
-                              <span
-                                className={`text-[10px] px-1.5 py-0.5 rounded font-bold ${
-                                  config.tossEnabled
-                                    ? 'bg-emerald-500/15 text-emerald-300'
-                                    : safeCardPaymentUrl
-                                      ? 'bg-sky-500/15 text-sky-300'
-                                      : 'bg-neon/15 text-neon'
-                                }`}
-                              >
-                                {config.tossEnabled
-                                  ? 'PG 즉시 승인'
-                                  : safeCardPaymentUrl
-                                    ? '카드링크 연동됨'
-                                    : '결제링크 신청 가능'}
-                              </span>
-                            </div>
-                            <p className="text-[11px] text-text-light/60 mt-0.5">
-                              {config.tossEnabled
-                                ? '신용·체크카드 및 간편결제로 즉시 결제하고 자동 승인됩니다.'
-                                : safeCardPaymentUrl
-                                  ? '전용 카드결제 페이지로 연결되어 안전하게 카드결제를 진행합니다.'
-                                  : '신청 접수 시 입력하신 연락처·이메일로 카드결제 링크를 바로 보내드립니다.'}
-                            </p>
-                          </div>
-                        </div>
-                        <span
-                          className={`w-4 h-4 rounded-full border flex items-center justify-center shrink-0 mt-0.5 ${
-                            isCardSelected ? 'border-neon bg-neon' : 'border-white/30'
-                          }`}
-                        >
-                          {isCardSelected && <span className="w-1.5 h-1.5 rounded-full bg-bg-dark" />}
-                        </span>
-                      </button>
+                    <label className="text-xs font-bold text-text-light/80 block">3. 입금 계좌 (무통장 계좌입금만 받습니다)</label>
+                    <div className="w-full text-left p-3.5 rounded-xl border border-neon bg-neon/10 flex items-start gap-2.5">
+                      <Landmark size={16} className="text-neon shrink-0 mt-0.5" />
+                      <div>
+                        <div className="text-xs font-bold text-white">무통장 입금 / 계좌이체 (수수료 0원)</div>
+                        <p className="text-[11px] text-text-light/60 mt-0.5">
+                          {loadingConfig
+                            ? '입금 계좌 정보 확인 중...'
+                            : hasBankAccount
+                              ? `${config.bankName} ${config.accountNumber} (${config.accountHolder || '예금주 확인'}) · 입금 후 문자 1통(010-2459-9811) → 입금 확인 후 주문번호로 조회`
+                              : `계좌 준비 중 (접수 후 문의처 ${config.contactInfo} 로 계좌 안내)`}
+                        </p>
+                      </div>
                     </div>
                   </div>
 
@@ -937,13 +680,7 @@ export default function PaymentCheckoutModal({
                           </>
                         ) : (
                           <>
-                            <span>
-                              {isCardSelected
-                                ? preferredCardMethod === 'toss_pg' || preferredCardMethod === 'card_link'
-                                  ? `${currentPlan.price.toLocaleString()}원 카드결제 진행`
-                                  : `${currentPlan.price.toLocaleString()}원 카드결제 링크 요청`
-                                : `${currentPlan.price.toLocaleString()}원 주문 접수 & 계좌 확인`}
-                            </span>
+                            <span>{`${currentPlan.price.toLocaleString()}원 입금 신청하고 계좌 확인`}</span>
                             <ArrowRight size={14} />
                           </>
                         )}
@@ -985,7 +722,7 @@ export default function PaymentCheckoutModal({
 
                 {lookupResults === null ? (
                   <div className="p-8 text-center border border-dashed border-border-dark rounded-xl text-xs text-text-light/50">
-                    신청 시 발급된 <strong>주문번호</strong> 또는 입력하신 <strong>이메일 주소</strong>로 결제 및 테스터 배정 상태를 조회할 수 있습니다.
+                    신청 시 발급된 <strong>주문번호</strong> 또는 입력하신 <strong>이메일 주소</strong>로 입금 확인 및 테스터 배정 상태를 조회할 수 있습니다.
                   </div>
                 ) : lookupResults.length === 0 ? (
                   <div className="p-8 text-center border border-border-dark rounded-xl text-xs text-text-light/50">

@@ -1831,7 +1831,7 @@ async function startServer() {
       category: "site",
       name: "2027 신년운세 체험권",
       badge: "🔥 연말·새해 한정 2,000원",
-      description: "2027 정미년 신년운세 정밀 풀이 1회 체험 + 전 기능 1일 이용 (정가 5,000원 → 체험가 2,000원)",
+      description: "2027 정미년 신년운세 정밀 풀이 1회 + 전 기능 1일 이용 (정가 5,000원 → 체험가 2,000원)",
       price: 2000
     },
     saju_single_pdf: {
@@ -1896,7 +1896,7 @@ async function startServer() {
       remittanceUrl: "",
       cardPaymentUrl: "",
       contactInfo: "010-2459-9811 / tolgate3803@gmail.com",
-      paymentNotice: "입금·결제 확인 후 이용권 승인 및 안내 메일/연락을 빠르게 보내드립니다.",
+      paymentNotice: "입금 확인 후 ‘내 결제·이용권 확인’(주문번호 조회)으로 바로 이용할 수 있도록 빠르게 확인해 드립니다.",
       tossClientKey: process.env.TOSS_CLIENT_KEY || "",
       tossSecretKey: process.env.TOSS_SECRET_KEY || ""
     };

@@ -21,9 +21,7 @@ import { FEATURES, SIDEBAR_ITEMS } from './types';
 import {
   fetchMembershipStatus,
   getMembershipHeaders,
-  notifyMembershipChanged,
   setStoredAdminToken,
-  setStoredMembershipOrderId,
   TrialStatus
 } from './utils/membershipClient';
 import { useAppIconVersion } from './utils/iconVersion';
@@ -674,68 +672,9 @@ export default function App() {
     return () => clearTimeout(timer);
   }, []);
 
-  // Secret Admin Access via URL (?admin=true or ?admin=1) or hotkey (Ctrl+Shift+A) + Toss PG redirect handling
+  // Secret Admin Access via URL (?admin=true or ?admin=1) or hotkey (Ctrl+Shift+A)
+  // 2026-12-26: ojust.kr는 무통장 계좌입금만 받으므로 외부 결제 복귀 처리(tossStatus)는 제거했습니다.
   useEffect(() => {
-    try {
-      const params = new URLSearchParams(window.location.search);
-
-      const tossStatus = params.get('tossStatus');
-      if (tossStatus === 'success') {
-        const paymentKey = params.get('paymentKey');
-        const orderId = params.get('orderId');
-        const amount = params.get('amount');
-        const { stack, index } = navStateRef.current;
-        const curr = stack[index] || 'dashboard';
-        window.history.replaceState(
-          { any1Nav: true, idx: index, activeId: curr },
-          document.title,
-          window.location.pathname + window.location.hash
-        );
-
-        if (paymentKey && orderId && amount) {
-          fetch('/api/payments/toss-confirm', {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ paymentKey, orderId, amount: Number(amount) })
-          })
-            .then((r) => r.json().then((d) => ({ ok: r.ok, data: d })))
-            .then(({ ok, data }) => {
-              if (ok && data.success) {
-                setStoredMembershipOrderId(orderId);
-                notifyMembershipChanged();
-                setPaymentBanner({
-                  type: 'success',
-                  message: `카드/PG 결제가 최종 승인되어 유료 이용권이 즉시 활성화되었습니다! (주문번호: ${orderId})`
-                });
-              } else {
-                setPaymentBanner({
-                  type: 'error',
-                  message: data.error || 'PG 결제 승인 확인 중 오류가 발생했습니다.'
-                });
-              }
-            })
-            .catch(() => {
-              setPaymentBanner({
-                type: 'error',
-                message: 'PG 결제 승인 서버 통신 중 오류가 발생했습니다.'
-              });
-            });
-        }
-      } else if (tossStatus === 'fail') {
-        const failMsg = params.get('message') || '결제가 취소되었거나 실패했습니다.';
-        const { stack, index } = navStateRef.current;
-        const curr = stack[index] || 'dashboard';
-        window.history.replaceState(
-          { any1Nav: true, idx: index, activeId: curr },
-          document.title,
-          window.location.pathname + window.location.hash
-        );
-        setPaymentBanner({ type: 'error', message: failMsg });
-      }
-    } catch (e) {
-      // Ignore if not supported
-    }
-
     const handleKeyDown = (e: KeyboardEvent) => {
       if ((e.ctrlKey || e.altKey) && e.shiftKey && (e.key === 'A' || e.key === 'a')) {
         e.preventDefault();
@@ -1312,7 +1251,7 @@ export default function App() {
                                 🔥 연말·새해 한정 2,000원
                               </span>
                               <span className="text-[11px] sm:text-xs font-bold text-white/90 leading-relaxed">
-                                2027 신년운세 체험권 · 입금 후 문자 1통이면 바로 오픈 (010-2459-9811)
+                                2027 정미년 신년운세 정밀 풀이 1회 + 전 기능 1일 이용 · 입금 후 문자 1통(010-2459-9811) → 입금 확인 후 주문번호로 바로 이용
                               </span>
                             </span>
                           </button>
@@ -1727,6 +1666,9 @@ export default function App() {
                       <p className="mt-1.5 text-[11px] sm:text-xs font-bold text-amber-200 leading-relaxed">
                         입금 시 입금자명을 <span className="text-white">이름(사주입금)</span>으로 적어 주세요{' '}
                         <span className="font-semibold text-amber-100/80">(예: 김영란(사주입금))</span>
+                      </p>
+                      <p className="mt-1.5 text-[11px] sm:text-xs text-emerald-300/90 font-semibold leading-relaxed">
+                        입금 후 문자 1통(010-2459-9811) → 입금 확인 후 &lsquo;내 결제·이용권 확인&rsquo;(주문번호 조회)으로 바로 이용
                       </p>
                       <button
                         type="button"

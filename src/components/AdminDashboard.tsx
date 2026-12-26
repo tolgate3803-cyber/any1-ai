@@ -275,7 +275,6 @@ export default function AdminDashboard({
     tossClientKey: '',
     tossSecretKey: ''
   });
-  const [showTossKeys, setShowTossKeys] = useState(false);
   const [savingPaymentCfg, setSavingPaymentCfg] = useState(false);
   const [paymentCfgMessage, setPaymentCfgMessage] = useState<{ success?: boolean; text?: string }>({});
   const [orderSearch, setOrderSearch] = useState('');
@@ -1447,9 +1446,7 @@ export default function AdminDashboard({
                   : '미등록 (아래에서 설정)'}
               </h3>
               <p className="text-xs text-text-light/50 mt-2">
-                {paymentConfig.tossClientKey && paymentConfig.tossSecretKey
-                  ? '토스페이먼츠 PG 키 연동됨'
-                  : '무통장 계좌 / 간편송금 대기 모드'}
+                무통장 계좌입금 전용 · 입금 확인 후 ‘내 결제·이용권 확인’(주문번호 조회)으로 이용
               </p>
             </div>
           </div>
@@ -1463,10 +1460,10 @@ export default function AdminDashboard({
                 </div>
                 <div>
                   <h4 className="text-sm font-bold text-white">
-                    실제 입금받을 계좌 · 송금링크 · PG 결제 설정
+                    입금받을 은행 계좌 설정 (무통장 계좌입금 전용)
                   </h4>
                   <p className="text-xs text-text-light/55 mt-0.5">
-                    여기에 본인 은행 계좌나 토스/카카오페이 송금 링크, 카드 PG 키를 저장하면 방문자가 유료 이용권 결제 시 즉시 카드결제 또는 계좌입금을 진행할 수 있습니다.
+                    여기에 입금받을 은행 계좌를 저장하면 방문자 결제창과 하단 계좌 안내에 바로 반영됩니다. 방문자는 이 계좌로 무통장 입금만 하며, 입금 확인 후 ‘내 결제·이용권 확인’(주문번호 조회)으로 이용권이 열립니다.
                   </p>
                 </div>
               </div>
@@ -1506,31 +1503,7 @@ export default function AdminDashboard({
                 </div>
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
-                <div>
-                  <label className="block text-text-light/70 font-bold mb-1.5">
-                    카드결제 링크 URL (페이앱·결제선생·토스링크 등 · 선택)
-                  </label>
-                  <input
-                    type="url"
-                    value={paymentConfig.cardPaymentUrl || ''}
-                    onChange={(e) => setPaymentConfig({ ...paymentConfig, cardPaymentUrl: e.target.value })}
-                    placeholder="예: https://... (입력 시 카드결제 즉시 연결)"
-                    className="w-full bg-[#070D19] border border-border-dark px-3.5 py-2.5 text-white rounded-xl outline-none focus:border-neon font-mono"
-                  />
-                </div>
-                <div>
-                  <label className="block text-text-light/70 font-bold mb-1.5">
-                    토스·카카오페이 간편 송금 링크 (선택)
-                  </label>
-                  <input
-                    type="url"
-                    value={paymentConfig.remittanceUrl}
-                    onChange={(e) => setPaymentConfig({ ...paymentConfig, remittanceUrl: e.target.value })}
-                    placeholder="예: https://toss.me/내아이디 또는 https://qr.kakaopay.com/..."
-                    className="w-full bg-[#070D19] border border-border-dark px-3.5 py-2.5 text-white rounded-xl outline-none focus:border-neon font-mono"
-                  />
-                </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
                 <div>
                   <label className="block text-text-light/70 font-bold mb-1.5">고객 문의 연락처 / 이메일</label>
                   <input
@@ -1541,10 +1514,16 @@ export default function AdminDashboard({
                     className="w-full bg-[#070D19] border border-border-dark px-3.5 py-2.5 text-white rounded-xl outline-none focus:border-neon"
                   />
                 </div>
+                <div>
+                  <label className="block text-text-light/70 font-bold mb-1.5">입금 후 절차 안내 (고정)</label>
+                  <div className="w-full bg-[#070D19] border border-border-dark px-3.5 py-2.5 text-text-light/75 rounded-xl leading-relaxed">
+                    계좌입금 → 문자 1통(010-2459-9811) → 입금 확인 후 ‘내 결제·이용권 확인’(주문번호 조회)으로 바로 이용
+                  </div>
+                </div>
               </div>
 
               <div className="text-xs">
-                <label className="block text-text-light/70 font-bold mb-1.5">결제 완료/접수 후 안내 문구</label>
+                <label className="block text-text-light/70 font-bold mb-1.5">입금 확인 후 안내 문구</label>
                 <input
                   type="text"
                   value={paymentConfig.paymentNotice}
@@ -1553,52 +1532,10 @@ export default function AdminDashboard({
                 />
               </div>
 
-              {/* Optional PG API Keys */}
-              <div className="border border-white/10 rounded-xl p-4 bg-[#070D19]">
-                <button
-                  type="button"
-                  onClick={() => setShowTossKeys(!showTossKeys)}
-                  className="w-full flex items-center justify-between text-xs font-bold text-neon cursor-pointer"
-                >
-                  <span className="flex items-center gap-2">
-                    <CreditCard size={14} />
-                    <span>[선택] 토스페이먼츠 PG 카드 자동결제 키 연동 (사업자 가입 완료 시)</span>
-                  </span>
-                  <span>{showTossKeys ? '접기 ▲' : '설정 열기 ▼'}</span>
-                </button>
-
-                {showTossKeys && (
-                  <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mt-4 text-xs">
-                    <div>
-                      <label className="block text-text-light/70 font-bold mb-1.5">Toss Client Key</label>
-                      <input
-                        type="text"
-                        value={paymentConfig.tossClientKey}
-                        onChange={(e) => setPaymentConfig({ ...paymentConfig, tossClientKey: e.target.value })}
-                        placeholder="test_ck_... 또는 live_ck_..."
-                        className="w-full bg-[#0B1426] border border-border-dark px-3.5 py-2.5 text-white rounded-xl outline-none focus:border-neon font-mono"
-                      />
-                    </div>
-                    <div>
-                      <label className="block text-text-light/70 font-bold mb-1.5">
-                        Toss Secret Key (서버 전용 보안 보관)
-                      </label>
-                      <input
-                        type="password"
-                        value={paymentConfig.tossSecretKey}
-                        onChange={(e) => setPaymentConfig({ ...paymentConfig, tossSecretKey: e.target.value })}
-                        placeholder="test_sk_... 또는 live_sk_..."
-                        className="w-full bg-[#0B1426] border border-border-dark px-3.5 py-2.5 text-white rounded-xl outline-none focus:border-neon font-mono"
-                      />
-                    </div>
-                  </div>
-                )}
-              </div>
-
               <div className="p-3.5 rounded-xl bg-blue-500/10 border border-blue-500/25 text-xs text-blue-200 flex items-start gap-2.5 leading-relaxed">
                 <Info size={16} className="shrink-0 mt-0.5 text-blue-300" />
                 <div>
-                  <strong>웹 결제 vs 구글 플레이 앱 결제 안내:</strong> 웹사이트(웹 브라우저)에서 ANY1 AI 유료 이용권 또는 서비스 상품을 판매할 때는 위의 계좌이체·간편송금·토스페이먼츠로 바로 정산받으실 수 있습니다. 단, 구글 플레이 스토어에서 다운받은 <strong>안드로이드 앱 내부에서 앱 자체 디지털 기능/구독을 판매</strong>하실 때는 구글 정책상 Google Play Billing(인앱 결제)을 사용해야 합니다.
+                  <strong>웹 결제 vs 구글 플레이 앱 결제 안내:</strong> 웹사이트(웹 브라우저)에서 ANY1 AI 유료 이용권 또는 서비스 상품을 판매할 때는 위의 무통장 계좌입금으로 바로 정산받으실 수 있습니다. 단, 구글 플레이 스토어에서 다운받은 <strong>안드로이드 앱 내부에서 앱 자체 디지털 기능/구독을 판매</strong>하실 때는 구글 정책상 Google Play Billing(인앱 결제)을 사용해야 합니다.
                 </div>
               </div>
 
@@ -1703,15 +1640,7 @@ export default function AdminDashboard({
                             {new Date(order.createdAt).toLocaleString('ko-KR')}
                           </div>
                           <div className="text-[10px] text-sky-300/90 mt-0.5 font-sans">
-                            {order.paymentMethod === 'toss_pg'
-                              ? '토스PG 카드'
-                              : order.paymentMethod === 'card_link'
-                                ? '카드결제 링크'
-                                : order.paymentMethod === 'card_request'
-                                  ? '카드결제 링크 요청'
-                                  : order.paymentMethod === 'remittance_link'
-                                    ? '간편송금 링크'
-                                    : '무통장입금'}
+                            무통장입금
                           </div>
                         </td>
                         <td className="py-3 px-3">

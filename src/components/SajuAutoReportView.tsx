@@ -975,9 +975,12 @@ export default function SajuAutoReportView({
                     <span className="font-mono text-base sm:text-lg font-black text-neon tabular-nums">2,000원</span>
                     <span className="text-[11px] text-text-light/50 line-through">정가 5,000원</span>
                   </div>
-                  <p className="relative text-[11px] sm:text-xs text-text-light/80 font-semibold leading-relaxed">
+                  <p className="relative text-[12px] sm:text-[13px] font-black text-neon leading-relaxed break-keep">
+                    2027 정미년 신년운세 정밀 풀이 1회 + 전 기능 1일 이용
+                  </p>
+                  <p className="relative text-[11px] sm:text-xs text-text-light/80 font-semibold leading-relaxed break-keep">
                     국민은행 <span className="font-mono text-neon">666202-01-980099</span>(김상술)로 2,000원 입금 후{' '}
-                    <strong className="text-emerald-300">문자 1통이면 바로 오픈 (010-2459-9811)</strong>
+                    <strong className="text-emerald-300">문자 1통(010-2459-9811) → 입금 확인 후 &lsquo;내 결제·이용권 확인&rsquo;(주문번호 조회)으로 바로 이용</strong>
                   </p>
                   <button
                     type="button"
@@ -1190,12 +1193,12 @@ export default function SajuAutoReportView({
                 {
                   step: '03 · 자동 결제 전환',
                   title: '2~6부 잠금 해제 & 결제',
-                  desc: '토스페이먼츠 카드결제 또는 무통장 계좌로 이용권(5,000원 / 10,000원~) 결제를 즉시 접수합니다.'
+                  desc: '무통장 계좌입금으로 이용권(5,000원 / 10,000원~)을 신청하면 주문번호가 발급됩니다. 입금 후 문자 1통(010-2459-9811)을 보내면 입금 확인 후 ‘내 결제·이용권 확인’(주문번호 조회)으로 바로 이용합니다.'
                 },
                 {
                   step: '04 · 무인 PDF 납품',
                   title: '6부 장문 리포트 자동 발급',
-                  desc: '결제가 승인되면 AI가 6부 맞춤 사주 리포트를 즉시 생성하고 고객이 PDF로 바로 저장·인쇄합니다.'
+                  desc: '입금 확인 후 이용권이 활성화되면 AI가 6부 맞춤 사주 리포트를 즉시 생성하고 고객이 PDF로 바로 저장·인쇄합니다.'
                 }
               ].map((card, idx) => (
                 <div
@@ -1216,7 +1219,7 @@ export default function SajuAutoReportView({
                 className="min-h-[42px] px-4 py-2 rounded-xl bg-amber-400/15 hover:bg-amber-400/25 border border-amber-400/45 text-xs font-black text-amber-200 cursor-pointer flex items-center gap-1.5"
               >
                 <CreditCard size={14} />
-                <span>내 결제 계좌·토스PG 연동 설정하기</span>
+                <span>내 입금 계좌·결제 설정 확인하기</span>
               </button>
               <button
                 type="button"

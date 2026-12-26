@@ -133,16 +133,20 @@ export default function PaidDeepDiveTeaser({
           <span className="text-[10px] sm:text-[11px] font-bold text-neon/85">{teaser.badge}</span>
         </div>
 
-        {/* 2027 신년운세 체험권 한눈 카드: 계좌 복사 → 입금 → 문자 1통 */}
+        {/* 2027 신년운세 체험권 한눈 카드: 계좌 복사 → 입금 → 문자 1통 → 입금 확인 후 주문번호 조회로 바로 이용
+            2026-12-26: 실제 혜택(정밀 풀이 1회 + 전 기능 1일 이용)을 명시하고 입금 후 절차를 통일했습니다. */}
         <div className="rounded-xl border border-neon/55 bg-gradient-to-r from-[#2A2109] via-[#101B31] to-[#070D19] p-3.5 space-y-2.5">
           <div className="flex flex-wrap items-center gap-2">
             <span className="text-sm sm:text-base font-black text-white">2027 신년운세 체험권</span>
             <span className="font-mono text-base sm:text-lg font-black text-neon tabular-nums">2,000원</span>
             <span className="text-[11px] text-text-light/50 line-through">정가 5,000원</span>
           </div>
-          <p className="text-[11px] sm:text-xs text-text-light/80 font-semibold leading-relaxed">
+          <p className="text-[12px] sm:text-[13px] font-black text-neon leading-snug break-keep">
+            2027 정미년 신년운세 정밀 풀이 1회 + 전 기능 1일 이용
+          </p>
+          <p className="text-[11px] sm:text-xs text-text-light/80 font-semibold leading-relaxed break-keep">
             계좌 복사 → 2,000원 입금 →{' '}
-            <strong className="text-emerald-300">입금 후 문자 1통이면 바로 오픈 (010-2459-9811)</strong>
+            <strong className="text-emerald-300">문자 1통(010-2459-9811) → 입금 확인 후 &lsquo;내 결제·이용권 확인&rsquo;(주문번호 조회)으로 바로 이용</strong>
           </p>
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
             <span className="flex-1 rounded-lg bg-[#070D19] border border-border-dark px-3 py-2 text-[11px] sm:text-xs font-mono font-bold text-neon break-all select-all text-center sm:text-left">
@@ -215,12 +219,12 @@ export default function PaidDeepDiveTeaser({
             <Copy size={11} /> 계좌번호 원터치 복사
           </span>
           <span className="text-text-light/25">·</span>
-          <span>카드결제 / 무통장 입금</span>
+          <span>무통장 계좌입금</span>
         </div>
 
         <p className="flex items-start justify-center gap-1.5 text-[10px] text-text-light/45 leading-relaxed text-center">
           <ShieldCheck size={11} className="mt-0.5 shrink-0 text-emerald-400/70" />
-          <span>계좌 복사 후 입금하고 문자 1통(010-2459-9811)만 보내시면 바로 열립니다 · 결제·입금 확인 후 무료 체험 횟수와 상관없이 전 기능을 이용할 수 있습니다.</span>
+          <span>계좌 복사 → 입금 → 문자 1통(010-2459-9811) → 입금 확인 후 &lsquo;내 결제·이용권 확인&rsquo;(주문번호 조회)으로 바로 이용 · 결제·입금 확인 후 무료 체험 횟수와 상관없이 전 기능을 이용할 수 있습니다.</span>
         </p>
       </div>
     </section>

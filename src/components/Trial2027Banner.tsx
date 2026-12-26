@@ -17,6 +17,9 @@ import { fetchMembershipStatus, openUpgradeCheckout } from '../utils/membershipC
  * - 버튼을 누르면 기존 SiteMembershipCheckoutModal 이 any1_2027_trial(2,000원) 선택 상태로 바로 열립니다.
  * - 이용권 사용 중·관리자에게는 스스로 숨겨집니다.
  * - 가격은 딱 떨어지는 2,000원만 사용합니다(1,900원 등 단수 가격 금지).
+ * - 2026-12-26: 혜택(2027 정미년 신년운세 정밀 풀이 1회 + 전 기능 1일 이용)을 배너 안에 명시하고,
+ *   입금 후 절차를 ‘계좌입금 → 문자 1통(010-2459-9811) → 입금 확인 후 내 결제·이용권 확인(주문번호 조회)으로 바로 이용’
+ *   흐름으로 통일했습니다.
  */
 
 interface Trial2027BannerProps {
@@ -89,10 +92,16 @@ export default function Trial2027Banner({
           오늘 운세가 맞으셨다면, 내 2027년 1년 운세는 어떨까요?
         </h3>
 
-        <p className="text-[13px] sm:text-sm font-semibold text-text-light/85 leading-relaxed break-keep">
-          재물·건강·인연·월별 흐름까지 한눈에!{' '}
-          <span className="text-neon font-bold">2027 신년운세 체험권</span>
-        </p>
+        {/* 2026-12-26: 실제로 받는 혜택을 한눈에 — 정밀 풀이 1회 + 전 기능 1일 이용 */}
+        <div className="rounded-xl border border-neon/50 bg-[#070D19]/85 px-3 py-2.5 text-center">
+          <p className="text-[13px] sm:text-[15px] font-black text-neon leading-snug break-keep">
+            2027 정미년 신년운세 정밀 풀이 1회 + 전 기능 1일 이용
+          </p>
+          <p className="mt-1 text-[11px] sm:text-xs font-semibold text-text-light/75 leading-relaxed break-keep">
+            재물·건강·인연·월별 흐름까지 한눈에!{' '}
+            <span className="text-white font-bold">2027 신년운세 체험권</span> (정가 5,000원)
+          </p>
+        </div>
 
         <div className="flex flex-wrap gap-1.5">
           {BENEFIT_CHIPS.map((chip) => (
@@ -125,7 +134,10 @@ export default function Trial2027Banner({
 
         <p className="flex items-start justify-center gap-1.5 text-[10px] sm:text-[11px] text-text-light/60 font-semibold leading-relaxed text-center break-keep">
           <ShieldCheck size={11} className="mt-0.5 shrink-0 text-emerald-400/70" />
-          <span>계좌번호 원터치 복사 → 2,000원 입금 → 문자 1통(010-2459-9811)이면 바로 오픈</span>
+          <span>
+            계좌번호 원터치 복사(국민은행 666202-01-980099 김상술) → 2,000원 입금 → 문자 1통(010-2459-9811) →
+            입금 확인 후 &lsquo;내 결제·이용권 확인&rsquo;(주문번호 조회)으로 바로 이용
+          </span>
         </p>
       </div>
     </section>
