@@ -56,6 +56,25 @@ type Options = {
 
 type RemoteDoc = { payload: any; updatedAt: number };
 
+// 이 프로세스에 떠 있는 모든 통계 동기화기의 마지막 저장 함수와 공용 종료 신호 처리기.
+const shutdownFlushers = new Set<() => Promise<void>>();
+let sharedShutdownInstalled = false;
+function installSharedShutdownHandler() {
+  if (sharedShutdownInstalled) return;
+  sharedShutdownInstalled = true;
+  let closing = false;
+  const onSignal = (signal: NodeJS.Signals) => {
+    if (closing) return;
+    closing = true;
+    console.log(`[stats-sync] ${signal} 수신 — 마지막 통계 저장 시도`);
+    const done = () => process.exit(0);
+    Promise.allSettled(Array.from(shutdownFlushers).map((flush) => flush())).then(done, done);
+    setTimeout(done, 8000).unref?.();
+  };
+  process.once("SIGTERM", onSignal);
+  process.once("SIGINT", onSignal);
+}
+
 function resolveConfig() {
   const enabled = String(process.env.STATS_SYNC || "on").toLowerCase() !== "off";
   return {
@@ -204,17 +223,10 @@ export function startStatsSync(options: Options): StatsSync {
     timer.unref?.();
 
     // Render가 재배포·절전으로 보내는 종료 신호에서 마지막 저장을 시도합니다.
-    let closing = false;
-    const onSignal = (signal: NodeJS.Signals) => {
-      if (closing) return;
-      closing = true;
-      console.log(`${label} ${signal} 수신 — 마지막 통계 저장 시도`);
-      const done = () => process.exit(0);
-      flushNow("shutdown").then(done, done);
-      setTimeout(done, 8000).unref?.();
-    };
-    process.once("SIGTERM", onSignal);
-    process.once("SIGINT", onSignal);
+    // 동기화기가 여러 개(방문 통계·사용량·방문 장부)일 때 먼저 끝난 하나가 나머지 저장을
+    // 끊지 않도록, 모듈 하나에서 전부의 저장을 기다린 뒤 종료합니다.
+    shutdownFlushers.add(() => flushNow("shutdown"));
+    installSharedShutdownHandler();
   }
 
   return {

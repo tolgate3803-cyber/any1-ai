@@ -21,6 +21,12 @@ import {
 } from "./manseryeokEngine";
 import { EdgeTTS } from "node-edge-tts";
 import { startStatsSync, type StatsSyncStatus } from "./stats-sync";
+import { classifyVisitInternal, isBotUserAgent, isKnownDatacenterIp } from "./bot-filter";
+import {
+  buildVisitsLedgerSnapshot,
+  extractRemoteVisits,
+  mergeVisitLedgers
+} from "./visits-ledger";
 import { createUsageTracker } from "./usage-tracker";
 import {
   LANDING_PAGES,
@@ -937,6 +943,16 @@ async function startServer() {
     return false;
   };
 
+  // 방문 장부(상세 로그)의 외부 영구 저장 동기화기 — 아래 통계 동기화 구역에서 만듭니다.
+  let visitsLedgerSyncRef: { markDirty: () => void; status: () => StatsSyncStatus } | null = null;
+  const markVisitsLedgerDirty = () => {
+    try {
+      visitsLedgerSyncRef?.markDirty();
+    } catch {
+      /* 저장 표시 실패가 방문 기록을 막지 않게 한다 */
+    }
+  };
+
   // Helper to load visits from file
   const loadVisits = (): any[] => {
     try {
@@ -959,6 +975,7 @@ async function startServer() {
         visits = visits.slice(0, 5000); // Prevent file from growing too large
       }
       fs.writeFileSync(VISITS_FILE_PATH, JSON.stringify(visits, null, 2), "utf-8");
+      markVisitsLedgerDirty();
     } catch (e) {
       console.error("Error saving visit:", e);
     }
@@ -974,13 +991,19 @@ async function startServer() {
     country: string;
     regionName: string;
     city: string;
+    /** ISO 국가코드(예: KR, US) — ip-api 조회 결과일 때만 있습니다. */
+    countryCode?: string;
+    /** ip-api.com 'hosting' — 데이터센터·호스팅 사업자 대역이면 true. */
+    hosting?: boolean;
+    /** ip-api.com 'proxy' — 프록시·VPN 대역이면 true. */
+    proxy?: boolean;
   }
 
   const GEO_CACHE_TTL_MS = 24 * 60 * 60 * 1000;
   const GEO_FAILURE_TTL_MS = 30 * 60 * 1000;
   const GEO_CACHE_MAX_ENTRIES = 2000;
   const GEO_MAX_INFLIGHT = 12;
-  const geoCache = new Map<string, { country: string; regionName: string; city: string; ts: number }>();
+  const geoCache = new Map<string, { country: string; regionName: string; city: string; ts: number; countryCode?: string; hosting?: boolean; proxy?: boolean }>();
   let geoInflight = 0;
 
   const normalizeIpAddress = (value: unknown): string => {
@@ -1146,8 +1169,9 @@ async function startServer() {
     if (!safeIp) return null;
 
     // 1st: ip-api.com (free tier is http-only)
+    // hosting/proxy: 데이터센터·프록시 대역 판정에 씁니다(방문 통계 봇 필터).
     const primary = await fetchJsonWithTimeout(
-      `http://ip-api.com/json/${safeIp}?fields=status,country,countryCode,regionName,city&lang=ko`,
+      `http://ip-api.com/json/${safeIp}?fields=status,country,countryCode,regionName,city,hosting,proxy&lang=ko`,
       1800
     );
     if (primary && primary.status === "success") {
@@ -1157,7 +1181,15 @@ async function startServer() {
         regionName: primary.regionName,
         city: primary.city
       });
-      if (localized) return localized;
+      if (localized) {
+        const cc = String(primary.countryCode || "").trim().toUpperCase();
+        return {
+          ...localized,
+          countryCode: cc || undefined,
+          hosting: primary.hosting === true,
+          proxy: primary.proxy === true
+        };
+      }
     }
 
     // 2nd: ipwho.is
@@ -1169,7 +1201,10 @@ async function startServer() {
         regionName: secondary.region,
         city: secondary.city
       });
-      if (localized) return localized;
+      if (localized) {
+        const cc = String(secondary.country_code || "").trim().toUpperCase();
+        return { ...localized, countryCode: cc || undefined };
+      }
     }
 
     return null;
@@ -1183,7 +1218,14 @@ async function startServer() {
       const age = Date.now() - cached.ts;
       if (cached.country ? age < GEO_CACHE_TTL_MS : age < GEO_FAILURE_TTL_MS) {
         return cached.country
-          ? { country: cached.country, regionName: cached.regionName, city: cached.city }
+          ? {
+              country: cached.country,
+              regionName: cached.regionName,
+              city: cached.city,
+              countryCode: cached.countryCode,
+              hosting: cached.hosting,
+              proxy: cached.proxy
+            }
           : null;
       }
       geoCache.delete(ip);
@@ -1211,6 +1253,49 @@ async function startServer() {
     }
   };
 
+  // 같은 IP에서 3분 안에 서로 다른 방문자(방문자 ID)로 '최초 방문'이 반복되면 자동 반복 접속으로 봅니다.
+  // (해외 IP에만 적용합니다 — 국내 접속은 실제 손님·같은 집 와이파이의 가족일 수 있어 건드리지 않습니다.)
+  const REPEAT_ENTRY_WINDOW_MS = 3 * 60 * 1000;
+  const REPEAT_ENTRY_DISTINCT_LIMIT = 2;
+  const recentEntryVisitorsByIp = new Map<string, Array<{ identity: string; ts: number }>>();
+  const noteEntryVisitorForPattern = (ip: string, identity: string): boolean => {
+    if (!ip || !identity) return false;
+    const now = Date.now();
+    const recent = (recentEntryVisitorsByIp.get(ip) || []).filter(
+      (entry) => now - entry.ts <= REPEAT_ENTRY_WINDOW_MS
+    );
+    recent.push({ identity, ts: now });
+    recentEntryVisitorsByIp.set(ip, recent);
+    if (recentEntryVisitorsByIp.size > 2000) {
+      for (const [key, entries] of recentEntryVisitorsByIp) {
+        const last = entries[entries.length - 1];
+        if (!last || now - last.ts > REPEAT_ENTRY_WINDOW_MS) recentEntryVisitorsByIp.delete(key);
+      }
+    }
+    const distinct = new Set(recent.map((entry) => entry.identity));
+    return distinct.size >= REPEAT_ENTRY_DISTINCT_LIMIT;
+  };
+
+  // 해외 데이터센터(호스팅) 접속 판정 — 국내(KR)는 건드리지 않습니다.
+  // ① 위경도 캐시/ip-api 조회의 hosting·countryCode ② 조회 실패 시 AWS·GCP 공개 대역 목록.
+  const detectDatacenterAccess = async (
+    ip: string,
+    cfCountryCode: string
+  ): Promise<{ datacenter: boolean; geo: GeoLocation | null }> => {
+    if (!ip || !isPublicIpAddress(ip)) return { datacenter: false, geo: null };
+    if (String(cfCountryCode || "").trim().toUpperCase() === "KR") return { datacenter: false, geo: null };
+
+    // ip-api 조회가 느리거나 실패해도 방문 기록이 늦어지지 않도록 최대 1.5초만 기다립니다.
+    const geo = await Promise.race<GeoLocation | null>([
+      getGeoLocationForIp(ip),
+      new Promise<null>((resolve) => setTimeout(() => resolve(null), 1500))
+    ]);
+    if (geo?.countryCode === "KR") return { datacenter: false, geo };
+    if (geo?.hosting === true) return { datacenter: true, geo };
+    if (isKnownDatacenterIp(ip)) return { datacenter: true, geo };
+    return { datacenter: false, geo };
+  };
+
   const updateVisitGeoFields = (visitId: string, geo: GeoLocation): boolean => {
     if (!visitId) return false;
     try {
@@ -1221,6 +1306,7 @@ async function startServer() {
       target.regionName = geo.regionName || target.regionName;
       target.city = geo.city || target.city;
       fs.writeFileSync(VISITS_FILE_PATH, JSON.stringify(visits, null, 2), "utf-8");
+      markVisitsLedgerDirty();
       return true;
     } catch (e) {
       console.error("Failed to update visit geo:", e);
@@ -1279,6 +1365,7 @@ async function startServer() {
           }
           if (touched) {
             fs.writeFileSync(VISITS_FILE_PATH, JSON.stringify(current, null, 2), "utf-8");
+            markVisitsLedgerDirty();
           }
         }
         // Stay well inside ip-api.com's free rate limit (45 requests/minute).
@@ -1305,6 +1392,18 @@ async function startServer() {
     referrerLabel = "API Server Router"
   ) => {
     try {
+      const safeUa = String(req.headers["user-agent"] || "Unknown").slice(0, 300);
+      const resolvedIp = resolveVisitorIp(req);
+      const cfCountry = String(req.headers["cf-ipcountry"] || "").trim().toUpperCase();
+      const cachedHosting = Boolean(resolvedIp && geoCache.get(resolvedIp)?.hosting === true);
+      const hosting =
+        cachedHosting || (cfCountry !== "KR" && isKnownDatacenterIp(resolvedIp)) ? true : null;
+      const verdict = classifyVisitInternal({
+        userAgent: safeUa,
+        internalAuditHeader: req.headers["x-internal-audit"],
+        countryCode: cfCountry,
+        hosting
+      });
       saveVisit({
         id: Math.random().toString(36).substring(2, 11),
         timestamp: new Date().toISOString(),
@@ -1312,9 +1411,11 @@ async function startServer() {
         country: "API Node",
         regionName: "Engine Core",
         city: cityLabel,
-        userAgent: String(req.headers["user-agent"] || "Unknown").slice(0, 300),
+        userAgent: safeUa,
         referrer: referrerLabel,
-        featureAccess: featureAccess.slice(0, 140)
+        featureAccess: featureAccess.slice(0, 140),
+        isInternal: verdict.internal,
+        ...(verdict.internal && verdict.reason ? { internalReason: verdict.reason } : {})
       });
     } catch (e) {
       console.error("Failed to auto-track analysis visit:", e);
@@ -1772,6 +1873,36 @@ async function startServer() {
     }
   });
   visitorStatsSyncRef = visitorStatsSync;
+
+  // =========================================================================
+  // 방문 장부(상세 로그) 영구 보관 — 최근 300건을 Firestore(configs/visits_ojust_v1)에
+  // 이어 두어, Render 재배포로 로컬 visits.json이 저장소 초기본으로 돌아가도 복원합니다.
+  // 쓰기는 60초에 한 번 모아 한 건으로 보내고(PATCH), 종료 신호 때도 마지막 저장을 시도합니다.
+  // =========================================================================
+  const visitsLedgerSync = startStatsSync({
+    site: "ojust",
+    docId: "visits_ojust_v1",
+    label: "[visits-ledger]",
+    intervalMs: 60000,
+    getPayload: () => buildVisitsLedgerSnapshot(loadVisits()),
+    onRemote: (payload) => {
+      const remoteVisits = extractRemoteVisits(payload);
+      if (remoteVisits.length === 0) return;
+      const localVisits = loadVisits();
+      const merged = mergeVisitLedgers(localVisits, remoteVisits);
+      try {
+        fs.writeFileSync(VISITS_FILE_PATH, JSON.stringify(merged, null, 2), "utf-8");
+        console.log(
+          `[visits-ledger] 외부 저장소 ${remoteVisits.length}건 + 로컬 ${localVisits.length}건 → ${merged.length}건 복원`
+        );
+      } catch (e) {
+        console.error("Error saving merged visits ledger:", e);
+      }
+      // 합친 결과를 다음 주기에 외부 저장소로도 돌려룹니다.
+      markVisitsLedgerDirty();
+    }
+  });
+  visitsLedgerSyncRef = visitsLedgerSync;
 
   // =========================================================================
   // PAYMENT & ORDER PERSISTENCE HELPERS
@@ -3647,7 +3778,7 @@ async function startServer() {
   });
 
   // Track page view or feature selection
-  app.post("/api/admin/track-visit", (req, res) => {
+  app.post("/api/admin/track-visit", async (req, res) => {
     try {
       const { country, regionName, city, userAgent, referrer, featureAccess, visitorId, isSiteEntry, isInternal } =
         req.body || {};
@@ -3663,30 +3794,69 @@ async function startServer() {
         Boolean(isSiteEntry) ||
         safeFeature.includes("최초 방문") ||
         safeFeature === "Dashboard Home";
-      // 관리자·점검(사장님·사과·#admin 화면·점검 프로그램)에서 온 접속은 고객 집계에서 뻐니다.
-      const internalFlag =
-        isInternal === true ||
-        String(req.headers["x-internal-audit"] || "").trim() === "1" ||
-        /bot|crawl|spider|headless|playwright|puppeteer|curl|wget|python|pickle|keepalive/i.test(safeUa);
+      const cfCountry = String(req.headers["cf-ipcountry"] || "").trim().toUpperCase();
+
+      // 관리자·점검(사장님·사과·#admin 화면·점검 프로그램)과 봇 UA는 기존처럼 고객 집계에서 뺍니다.
+      let verdict = classifyVisitInternal({
+        userAgent: safeUa,
+        isInternalFlag: isInternal,
+        internalAuditHeader: req.headers["x-internal-audit"]
+      });
+      let lookedUpGeo: GeoLocation | null = null;
+      let countryCode = cfCountry;
+
+      if (!verdict.internal) {
+        // ① 같은 IP에서 3분 안에 서로 다른 방문자로 '최초 방문'이 반복되면 자동 반복 접속으로 봅니다.
+        let repeatEntry = false;
+        if (siteEntryFlag && countryCode !== "KR" && finalIp && finalIp !== "Unknown") {
+          const identity =
+            typeof visitorId === "string" && visitorId.trim().length >= 6
+              ? `vid:${visitorId.trim()}`
+              : `ipua:${finalIp}|${safeUa}`;
+          repeatEntry = noteEntryVisitorForPattern(finalIp, identity);
+        }
+
+        // ② 해외 데이터센터(호스팅)에서 브라우저인 척 들어오는 자동 접속도 내부로 분류합니다.
+        //    국내(KR) 접속은 건드리지 않아 실제 손님·검색 유입을 막지 않습니다.
+        let hosting: boolean | null = null;
+        if (countryCode !== "KR") {
+          const dc = await detectDatacenterAccess(finalIp, cfCountry);
+          hosting = dc.datacenter;
+          lookedUpGeo = dc.geo;
+          if (!countryCode && dc.geo?.countryCode) countryCode = dc.geo.countryCode;
+        }
+
+        verdict = classifyVisitInternal({
+          userAgent: safeUa,
+          countryCode,
+          hosting,
+          repeatEntry
+        });
+      }
+      const internalFlag = verdict.internal;
 
       // The browser does not send a location, so resolve whatever is missing from the IP.
       const providedCountry = cleanGeoField(country);
       const providedRegion = cleanGeoField(regionName);
       const providedCity = cleanGeoField(city);
       // Last-resort country from Cloudflare before the geolocation lookup returns.
-      const headerCountry = geoCountryNameFromCode(req.headers["cf-ipcountry"]);
+      const headerCountry = geoCountryNameFromCode(cfCountry);
+      const lookedUpCountry = cleanGeoField(lookedUpGeo?.country);
+      const lookedUpRegion = cleanGeoField(lookedUpGeo?.regionName);
+      const lookedUpCity = cleanGeoField(lookedUpGeo?.city);
 
       const newVisit = {
         id: Math.random().toString(36).substring(2, 11),
         timestamp: new Date().toISOString(),
         ip: finalIp,
-        country: providedCountry || headerCountry || "Unknown",
-        regionName: providedRegion || "Unknown",
-        city: providedCity || "Unknown",
+        country: providedCountry || lookedUpCountry || headerCountry || "Unknown",
+        regionName: providedRegion || lookedUpRegion || "Unknown",
+        city: providedCity || lookedUpCity || "Unknown",
         userAgent: safeUa,
         referrer: safeReferrer,
         featureAccess: safeFeature,
-        isInternal: internalFlag
+        isInternal: internalFlag,
+        ...(verdict.reason ? { internalReason: verdict.reason } : {})
       };
 
       saveVisit(newVisit);
@@ -3699,7 +3869,7 @@ async function startServer() {
       });
       res.json({ success: true });
 
-      if ((!providedCountry || !providedRegion || !providedCity) && clientIp) {
+      if ((!providedCountry || !providedRegion || !providedCity) && !lookedUpGeo && clientIp) {
         enrichVisitGeoInBackground(newVisit.id, clientIp);
       }
     } catch (err: any) {
@@ -5995,9 +6165,10 @@ async function startServer() {
     });
   }
 
-  // 외부 저장소의 누적 통계를 먼저 불러옵니다(최대 6초만 기다림 — 느려도 사이트는 바로 뜽니다).
+  // 외부 저장소의 누적 통계·방문 장부를 먼저 불러옵니다(최대 6초만 기다림 — 느려도 사이트는 바로 뜽니다).
+  // 방문 장부는 재배포로 로컬 visits.json이 저장소 초기본이 됐을 때 더 최신 기록을 여기서 복원합니다.
   await Promise.race([
-    visitorStatsSync.hydrate(),
+    Promise.all([visitorStatsSync.hydrate(), visitsLedgerSync.hydrate()]),
     new Promise((resolve) => setTimeout(resolve, 6000))
   ]);
   await Promise.race([
