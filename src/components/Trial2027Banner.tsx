@@ -162,7 +162,7 @@ export default function Trial2027Banner({
                 {teaser.basis}
                 {teaser.refill && (
                   <span className="inline-block">
-                    <span className="text-text-light/40">· </span>
+                    <span className="text-text-light/40">{' · '}</span>
                     {teaser.refill}
                   </span>
                 )}
