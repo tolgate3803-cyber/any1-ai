@@ -881,10 +881,6 @@ export default function DailyFortuneView({
                 )}
               </div>
 
-              {/* 2026-12-26: 무료 오늘의 운세 결과 카드 바로 아래 — 2027 신년운세 체험권 2,000원 배너
-                  (버튼 클릭 시 SiteMembershipCheckoutModal 이 any1_2027_trial 선택 상태로 바로 열림) */}
-              <Trial2027Banner featureLabel="2027 신년운세 체험권" />
-
               {/* Score Bars */}
               <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
                 {[
@@ -972,6 +968,11 @@ export default function DailyFortuneView({
                   {shareNotice}
                 </div>
               )}
+
+              {/* 2026-12-26: 무료 오늘의 운세 결과를 다 읽은 맨 끝 — 내 사주(일주·띠·부족한 기운)로 계산한
+                  '2027 정미년 핵심 예고 잠금 카드 3칸' + 2,000원으로 잠금 해제하기 버튼
+                  (버튼 클릭 시 SiteMembershipCheckoutModal 이 any1_2027_trial 선택 상태로 바로 열림) */}
+              <Trial2027Banner featureLabel="2027 신년운세 체험권" dailySaju={dailyData.userSaju} />
             </div>
           )}
         </div>
@@ -1135,39 +1136,42 @@ export default function DailyFortuneView({
                 )}
               </div>
             </div>
-
-            {/* 2026-12-26: 무료 2인 궁합 결과 카드 바로 아래에도 같은 2,000원 체험권 배너를 둡니다. */}
-            <Trial2027Banner featureLabel="2027 신년운세 체험권" />
             </div>
           )}
         </div>
       )}
 
-      {/* 오늘의 운세·궁합 결과 맨 아래: 부족한 기운을 채우는 유료 심층 풀이 잠금 미리보기
+      {/* 궁합 탭과, 오늘의 운세 결과가 아직 없을 때만 보여 주는 부족한 기운 유료 심층 풀이 잠금 미리보기.
+          2026-12-26: 오늘의 운세 결과가 있으면 그 맨 끝의 Trial2027Banner(개인화 핵심 예고 잠금 카드)가
+          같은 2,000원 체험권 역할을 하므로, 같은 2,000원 카드가 아래에 또 쌓이지 않게 여기서는 숨깁니다.
           - 이용권 사용 중·관리자에게는 카드가 스스로 숨겨집니다. */}
-      <PaidDeepDiveTeaser variant="energy" autoHideForMembers featureLabel="오늘의 운세 & 궁합" />
+      {(activeTab !== 'daily' || !dailyData) && (
+        <>
+          <PaidDeepDiveTeaser variant="energy" autoHideForMembers featureLabel="오늘의 운세 & 궁합" />
 
-      {/* Freemium to Paid Conversion Banner */}
-      <div className="bg-gradient-to-r from-amber-500/10 via-neon/5 to-transparent border border-amber-400/35 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="space-y-1">
-          <div className="flex items-center gap-2 text-xs font-black text-amber-300">
-            <Crown size={15} />
-            <span>오늘의 운세·궁합은 무상 기본 기능으로 언제나 무료입니다</span>
+          {/* Freemium to Paid Conversion Banner */}
+          <div className="bg-gradient-to-r from-amber-500/10 via-neon/5 to-transparent border border-amber-400/35 rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="space-y-1">
+              <div className="flex items-center gap-2 text-xs font-black text-amber-300">
+                <Crown size={15} />
+                <span>오늘의 운세·궁합은 무상 기본 기능으로 언제나 무료입니다</span>
+              </div>
+              <p className="text-xs text-text-light/70 leading-relaxed">
+                더 깊은 <strong>평생 정밀 사주 · AI 작명 · 관상 · 풍수 · AI 성우 낭독</strong> 기능은 전체 서비스 통합 2회 무료 체험 후 유료 이용권으로 무제한 전환할 수 있습니다.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => openUpgradeCheckout('voluntary', '오늘의 운세 & 궁합')}
+              className="px-4 py-2.5 bg-amber-400/20 hover:bg-amber-400 text-amber-200 hover:text-bg-dark border border-amber-400/50 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
+            >
+              <Crown size={14} />
+              <span>유료 이용권 전환하기</span>
+              <ArrowRight size={14} />
+            </button>
           </div>
-          <p className="text-xs text-text-light/70 leading-relaxed">
-            더 깊은 <strong>평생 정밀 사주 · AI 작명 · 관상 · 풍수 · AI 성우 낭독</strong> 기능은 전체 서비스 통합 2회 무료 체험 후 유료 이용권으로 무제한 전환할 수 있습니다.
-          </p>
-        </div>
-        <button
-          type="button"
-          onClick={() => openUpgradeCheckout('voluntary', '오늘의 운세 & 궁합')}
-          className="px-4 py-2.5 bg-amber-400/20 hover:bg-amber-400 text-amber-200 hover:text-bg-dark border border-amber-400/50 rounded-xl text-xs font-black transition-all flex items-center gap-1.5 shrink-0 cursor-pointer"
-        >
-          <Crown size={14} />
-          <span>유료 이용권 전환하기</span>
-          <ArrowRight size={14} />
-        </button>
-      </div>
+        </>
+      )}
     </div>
   );
 }
