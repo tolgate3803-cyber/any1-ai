@@ -6166,9 +6166,13 @@ async function startServer() {
   }
 
   // 외부 저장소의 누적 통계·방문 장부를 먼저 불러옵니다(최대 6초만 기다림 — 느려도 사이트는 바로 뜽니다).
-  // 방문 장부는 재배포로 로컬 visits.json이 저장소 초기본이 됐을 때 더 최신 기록을 여기서 복원합니다.
+  // 순서가 중요합니다: 방문 통계(로컬 초기본 백필)를 먼저 불러온 뒤 방문 장부를 복원해야
+  // 복원된 최근 방문이 방문 통계에 중복 해시로 다시 더해지지 않습니다.
   await Promise.race([
-    Promise.all([visitorStatsSync.hydrate(), visitsLedgerSync.hydrate()]),
+    (async () => {
+      await visitorStatsSync.hydrate();
+      await visitsLedgerSync.hydrate();
+    })(),
     new Promise((resolve) => setTimeout(resolve, 6000))
   ]);
   await Promise.race([
